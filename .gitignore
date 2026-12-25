@@ -19,3 +19,13 @@ debug.keystore
 .android-preview/
 *-debug.log
 
+
+# Native multiplatform local Firebase configuration (public client config)
+shared/src/jvmMain/resources/firebase-desktop.properties
+iosApp/GoogleService-Info.plist
+
+# Xcode generated files
+iosApp/build/
+iosApp/DerivedData/
+*.xcuserstate
+xcuserdata/
