@@ -161,9 +161,11 @@ fun decodeBase64ToBitmap(base64: String?): Bitmap? {
 suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Result<String> {
     return try {
         val (front, back) = withContext(Dispatchers.Main.immediate) {
-            val activity = generateSequence(context as android.content.Context?) { current ->
-                (current as? android.content.ContextWrapper)?.baseContext
-            }.filterIsInstance<android.app.Activity>().firstOrNull()
+            var currentContext: android.content.Context? = context
+            while (currentContext != null && currentContext !is android.app.Activity) {
+                currentContext = (currentContext as? android.content.ContextWrapper)?.baseContext
+            }
+            val activity = currentContext as? android.app.Activity
                 ?: throw IllegalStateException("Unable to render card from the current screen.")
 
             val host = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
