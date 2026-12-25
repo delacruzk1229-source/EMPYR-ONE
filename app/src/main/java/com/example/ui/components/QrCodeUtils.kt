@@ -348,14 +348,15 @@ fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Resul
                         )
                     }
                 }
+                // Let the attached ComposeView create its composition before measuring it.
+                kotlinx.coroutines.delay(100L)
                 composeView.measure(
                     android.view.View.MeasureSpec.makeMeasureSpec(viewWidth, android.view.View.MeasureSpec.EXACTLY),
                     android.view.View.MeasureSpec.makeMeasureSpec(viewHeight, android.view.View.MeasureSpec.EXACTLY)
                 )
                 composeView.layout(0, 0, viewWidth, viewHeight)
-                // Allow Compose to attach, lay out, and finish the card-flip animation
-                // before taking the frame so the back is captured face-on.
-                kotlinx.coroutines.runBlocking { kotlinx.coroutines.delay(if (flipped) 700L else 120L) }
+                // Allow the card-flip animation to finish before capturing the back face.
+                kotlinx.coroutines.delay(if (flipped) 700L else 120L)
                 val bitmap = Bitmap.createBitmap(viewWidth, viewHeight, Bitmap.Config.ARGB_8888)
                 composeView.draw(AndroidCanvas(bitmap))
                 return Bitmap.createBitmap(bitmap, marginPx, marginPx, cardWidthPx, cardHeightPx)
