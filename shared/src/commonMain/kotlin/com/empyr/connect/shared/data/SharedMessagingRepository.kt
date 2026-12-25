@@ -10,6 +10,7 @@ import dev.gitlive.firebase.firestore.Timestamp
 import dev.gitlive.firebase.firestore.toMilliseconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
 /**
@@ -56,16 +57,13 @@ class SharedMessagingRepository(
             .document(conversation.id)
             .collection(FirestoreSchema.MESSAGES)
             .document(messageId)
-            .set(
-                mapOf<String, Any?>(
-                    "conversationId" to conversation.id,
-                    "participantUids" to conversation.participantUids,
-                    "senderUid" to senderUid,
-                    "senderScreenName" to senderScreenName.take(100),
-                    "body" to clean,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                )
-            )
+            .set(MessageWrite(
+                conversationId = conversation.id,
+                participantUids = conversation.participantUids,
+                senderUid = senderUid,
+                senderScreenName = senderScreenName.take(100),
+                body = clean,
+            ))
 
         val unread = conversation.unreadCounts.toMutableMap()
         conversation.participantUids.forEach { participant ->
@@ -76,16 +74,14 @@ class SharedMessagingRepository(
         } else {
             clean.take(180)
         }
-        db.collection(FirestoreSchema.CONVERSATIONS).document(conversation.id).update(
-            mapOf<String, Any?>(
-                "lastMessage" to preview,
-                "lastSenderUid" to senderUid,
-                "lastMessageAt" to FieldValue.serverTimestamp(),
-                "unreadCounts" to unread,
-                "deletedFor" to emptyList<String>(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-            )
-        )
+        db.collection(FirestoreSchema.CONVERSATIONS).document(conversation.id).updateFields {
+            "lastMessage" to preview
+            "lastSenderUid" to senderUid
+            "lastMessageAt" to FieldValue.serverTimestamp()
+            "unreadCounts" to unread
+            "deletedFor" to emptyList<String>()
+            "updatedAt" to FieldValue.serverTimestamp()
+        }
     }
 
     suspend fun createGroupConversation(
@@ -117,23 +113,26 @@ class SharedMessagingRepository(
         }
 
         val id = "grp_${newId()}"
-        val payload = mutableMapOf<String, Any?>(
-            "isGroup" to true,
-            "groupName" to cleanName,
-            "createdByUid" to creatorUid,
-            "participantUids" to participantIds,
-            "participantNames" to names,
-            "participantInitials" to initials,
-            "participantPhotos" to photos,
-            "lastMessage" to "${creatorScreenName.take(24)} created the group \"$cleanName\"",
-            "lastSenderUid" to creatorUid,
-            "unreadCounts" to unread,
-            "deletedFor" to emptyList<String>(),
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp(),
+        db.collection(FirestoreSchema.CONVERSATIONS).document(id).set(
+            GroupConversationWrite(
+                isGroup = true,
+                groupName = cleanName,
+                createdByUid = creatorUid,
+                participantUids = participantIds,
+                participantNames = names,
+                participantInitials = initials,
+                participantPhotos = photos,
+                lastMessage = "${creatorScreenName.take(24)} created the group \\\"$cleanName\\\"".replace("\\\\", "\\"),
+                lastSenderUid = creatorUid,
+                unreadCounts = unread,
+                deletedFor = emptyList(),
+            )
         )
-        if (!groupPhotoData.isNullOrBlank()) payload["groupPhotoData"] = groupPhotoData
-        db.collection(FirestoreSchema.CONVERSATIONS).document(id).set(payload)
+        if (!groupPhotoData.isNullOrBlank()) {
+            db.collection(FirestoreSchema.CONVERSATIONS).document(id).updateFields {
+                "groupPhotoData" to groupPhotoData
+            }
+        }
         return id
     }
 
@@ -169,17 +168,14 @@ class SharedMessagingRepository(
                 photos[member.ownerUid] = member.photoData.orEmpty()
                 unread[member.ownerUid] = 0L
             }
-            update(
-                ref,
-                mapOf<String, Any?>(
-                    "participantUids" to ids,
-                    "participantNames" to names,
-                    "participantInitials" to initials,
-                    "participantPhotos" to photos,
-                    "unreadCounts" to unread,
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                )
-            )
+            updateFields(ref) {
+                "participantUids" to ids
+                "participantNames" to names
+                "participantInitials" to initials
+                "participantPhotos" to photos
+                "unreadCounts" to unread
+                "updatedAt" to FieldValue.serverTimestamp()
+            }
         }
     }
 
@@ -202,17 +198,14 @@ class SharedMessagingRepository(
             require(callerUid in conversation.participantUids) { "You must be a member of this group." }
             require(memberUid in conversation.participantUids) { "That member is no longer in this group." }
 
-            update(
-                ref,
-                mapOf<String, Any?>(
-                    "participantUids" to (conversation.participantUids - memberUid),
-                    "participantNames" to (conversation.participantNames - memberUid),
-                    "participantInitials" to (conversation.participantInitials - memberUid),
-                    "participantPhotos" to (conversation.participantPhotos - memberUid),
-                    "unreadCounts" to (conversation.unreadCounts - memberUid),
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                )
-            )
+            updateFields(ref) {
+                "participantUids" to (conversation.participantUids - memberUid)
+                "participantNames" to (conversation.participantNames - memberUid)
+                "participantInitials" to (conversation.participantInitials - memberUid)
+                "participantPhotos" to (conversation.participantPhotos - memberUid)
+                "unreadCounts" to (conversation.unreadCounts - memberUid)
+                "updatedAt" to FieldValue.serverTimestamp()
+            }
         }
     }
 
@@ -233,18 +226,15 @@ class SharedMessagingRepository(
                 val fresh = get(ref)
                 if (!fresh.exists) return@runTransaction
                 val conversation = toConversation(fresh)
-                update(
-                    ref,
-                    mapOf<String, Any?>(
-                        "participantUids" to (conversation.participantUids - deletedUid),
-                        "participantNames" to (conversation.participantNames - deletedUid),
-                        "participantInitials" to (conversation.participantInitials - deletedUid),
-                        "participantPhotos" to (conversation.participantPhotos - deletedUid),
-                        "unreadCounts" to (conversation.unreadCounts - deletedUid),
-                        "deletedFor" to (conversation.deletedFor - deletedUid),
-                        "updatedAt" to FieldValue.serverTimestamp(),
-                    )
-                )
+                updateFields(ref) {
+                    "participantUids" to (conversation.participantUids - deletedUid)
+                    "participantNames" to (conversation.participantNames - deletedUid)
+                    "participantInitials" to (conversation.participantInitials - deletedUid)
+                    "participantPhotos" to (conversation.participantPhotos - deletedUid)
+                    "unreadCounts" to (conversation.unreadCounts - deletedUid)
+                    "deletedFor" to (conversation.deletedFor - deletedUid)
+                    "updatedAt" to FieldValue.serverTimestamp()
+                }
             }
         }
     }
