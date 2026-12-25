@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.DirectoryMember
 import com.example.data.OFFICIAL_STARSHIP_NAME
 import com.example.data.Starship
@@ -157,16 +158,28 @@ fun DirectoryScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            items(statusOptions) { st ->
+            statusOptions.forEach { st ->
                 FilterChip(
                     selected = selectedStatus == st,
                     onClick = { selectedStatus = st },
-                    label = { Text(if (st == "ALL") "ALL STATUS" else st) },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    label = {
+                        Text(
+                            text = if (st == "ALL") "ALL" else st,
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = cs.surface,
                         labelColor = cs.onSurfaceVariant,
