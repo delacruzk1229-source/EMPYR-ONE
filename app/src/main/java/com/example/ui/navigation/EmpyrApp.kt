@@ -171,13 +171,18 @@ fun AppContent(
     isDarkTheme: Boolean = true,
     onThemeModeChanged: (String) -> Unit = {},
     deepLinkVerifyToken: String? = null,
-    onConsumeDeepLink: () -> Unit = {}
+    onConsumeDeepLink: () -> Unit = {},
+    onSignedOut: () -> Unit = {}
 ) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+            val nextUser = auth.currentUser
+            if (currentUser != null && nextUser == null) {
+                onSignedOut()
+            }
+            currentUser = nextUser
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
