@@ -274,6 +274,15 @@ private fun AuthenticatedEmpyrShell(
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
     val navController = rememberNavController()
+    var openBirthdayCenterAfterLogin by remember { mutableStateOf(false) }
+    LaunchedEffect(postLoginStep, openBirthdayCenterAfterLogin) {
+        if (postLoginStep == PostLoginStep.READY && openBirthdayCenterAfterLogin) {
+            openBirthdayCenterAfterLogin = false
+            navController.navigate(EmpyrRoutes.BIRTHDAYS) {
+                launchSingleTop = true
+            }
+        }
+    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { primaryTabs.size })
@@ -449,8 +458,10 @@ private fun AuthenticatedEmpyrShell(
                     celebrants = todayCelebrants,
                     onSendWish = { rec, msg -> viewModel.sendBirthdayWish(rec, msg) },
                     onViewAllBirthdays = {
+                        // The NavHost is intentionally not composed during the login overlay.
+                        // Defer navigation until READY so the destination graph is mounted.
+                        openBirthdayCenterAfterLogin = true
                         viewModel.advancePostLoginStep(PostLoginStep.READY)
-                        navController.navigate(EmpyrRoutes.BIRTHDAYS)
                     },
                     onContinue = { viewModel.advancePostLoginStep(PostLoginStep.COMMUNITY_INTRO) }
                 )
@@ -904,6 +915,7 @@ private fun AuthenticatedEmpyrShell(
                                     ChatDetailScreen(
                                         conversation = activeConv,
                                         currentUserId = currentUserId,
+                                        directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
                                         observeMessages = viewModel::observeMessages,
                                         onMarkRead = viewModel::markConversationRead,
                                         onSendMessage = viewModel::sendMessage,
