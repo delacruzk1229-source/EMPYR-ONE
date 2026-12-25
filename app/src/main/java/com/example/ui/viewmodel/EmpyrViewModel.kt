@@ -578,6 +578,12 @@ class EmpyrViewModel(
         }
     }
 
+    fun adminDeleteMember(target: UserProfile) {
+        runAction("Member account and access removed for ${target.publicScreenName}.") {
+            socialRepository.adminDeleteMember(target.userId)
+        }
+    }
+
     fun adminSaveStarship(
         existingId: String?,
         name: String,
