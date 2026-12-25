@@ -194,9 +194,10 @@ fun MessagingInboxScreen(
                                 }
                                 val photoData = if (isGroupConversation) {
                                     conv.groupPhotoData?.takeIf { it.isNotBlank() }
+                                        ?: conv.createdByUid?.let { conv.participantPhotos[it]?.takeIf { photo -> photo.isNotBlank() } }
                                 } else {
-                                    directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData
-                                        ?: conv.participantPhotos[otherUid]
+                                    directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData?.takeIf { it.isNotBlank() }
+                                        ?: conv.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
                                 }
                                 val unread = conv.unreadCounts[currentUserId] ?: 0L
                                 EmpyrSurfaceCard(onClick = { onOpenConversation(conv) }) {
@@ -380,8 +381,9 @@ fun ChatDetailScreen(
     }
     val headerPhoto = if (isGroupConversation) {
         conversation.groupPhotoData?.takeIf { it.isNotBlank() }
+            ?: conversation.createdByUid?.let { conversation.participantPhotos[it]?.takeIf { photo -> photo.isNotBlank() } }
     } else {
-        otherMemberPhoto ?: conversation.participantPhotos[otherUid]
+        otherMemberPhoto?.takeIf { it.isNotBlank() } ?: conversation.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
     }
     val messages by observeMessages(conversation.id).collectAsStateWithLifecycle(initialValue = emptyList())
     var draft by remember { mutableStateOf("") }
@@ -437,7 +439,7 @@ fun ChatDetailScreen(
                 EmpyrEmptyState(
                     icon = Icons.Default.Chat,
                     title = "Start the Conversation",
-                    description = if (conversation.isGroup) {
+                    description = if (isGroupConversation) {
                         "Send the first message to $headerTitle."
                     } else {
                         "Send a private message to $headerTitle."
@@ -467,8 +469,8 @@ fun ChatDetailScreen(
                             MemberAvatarBadge(
                                 initials = conversation.participantInitials[msg.senderUid] ?: "EM",
                                 size = 30.dp,
-                                photoData = directoryMembers.firstOrNull { it.ownerUid == msg.senderUid }?.photoData
-                                    ?: conversation.participantPhotos[msg.senderUid],
+                                photoData = directoryMembers.firstOrNull { it.ownerUid == msg.senderUid }?.photoData?.takeIf { it.isNotBlank() }
+                                    ?: conversation.participantPhotos[msg.senderUid]?.takeIf { it.isNotBlank() },
                                 modifier = Modifier.clickable { onOpenMemberProfile(msg.senderUid) }
                             )
                             Spacer(Modifier.width(7.dp))
