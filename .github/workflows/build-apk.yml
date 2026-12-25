@@ -91,6 +91,20 @@ jobs:
           echo "- **CI Signing SHA-1:** \`$SHA1\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Add this SHA-1 in Firebase Console (Project Settings -> Android app -> Add fingerprint) so Google Sign-In works on phones." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Restore app/google-services.json from secret
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -f app/google-services.json ]; then
+            echo "Found app/google-services.json in repository."
+          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Wrote app/google-services.json from GOOGLE_SERVICES_JSON secret."
+          else
+            echo "::error::Missing app/google-services.json! Add GitHub Actions secret GOOGLE_SERVICES_JSON with the contents of app/google-services.json from AI Studio so Firebase and Google Sign-In work."
+            exit 1
+          fi
+
       - name: Ensure .env exists for Secrets Gradle Plugin
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then
