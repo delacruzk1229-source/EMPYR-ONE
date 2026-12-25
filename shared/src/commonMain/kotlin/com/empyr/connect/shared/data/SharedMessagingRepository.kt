@@ -13,6 +13,33 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
+@Serializable
+private data class MessageWrite(
+    val conversationId: String,
+    val participantUids: List<String>,
+    val senderUid: String,
+    val senderScreenName: String,
+    val body: String,
+    val createdAt: FieldValue = FieldValue.serverTimestamp(),
+)
+
+@Serializable
+private data class GroupConversationWrite(
+    val isGroup: Boolean,
+    val groupName: String,
+    val createdByUid: String,
+    val participantUids: List<String>,
+    val participantNames: Map<String, String>,
+    val participantInitials: Map<String, String>,
+    val participantPhotos: Map<String, String>,
+    val lastMessage: String,
+    val lastSenderUid: String,
+    val unreadCounts: Map<String, Long>,
+    val deletedFor: List<String>,
+    val createdAt: FieldValue = FieldValue.serverTimestamp(),
+    val updatedAt: FieldValue = FieldValue.serverTimestamp(),
+)
+
 /**
  * Shared Firestore messaging adapter for Android, iOS, Windows, and macOS.
  * It uses the existing conversations/{id}/messages/{id} document layout.
