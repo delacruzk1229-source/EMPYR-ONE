@@ -73,9 +73,11 @@ fun AnnouncementsScreen(
     isAdmin: Boolean,
     onDeleteAnnouncement: (Announcement) -> Unit,
     onOpenAdminPublish: () -> Unit,
-    onBack: () -> Unit
+    onBack: (() -> Unit)? = null
 ) {
-    BackHandler(onBack = onBack)
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
 
     val categories = listOf("ALL", "EXECUTIVE", "STARSHIP", "EVENT", "POLICY", "RECOGNITION")
     var selectedCategory by remember { mutableStateOf("ALL") }

@@ -1,9 +1,16 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,17 +30,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,10 +45,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -62,17 +62,21 @@ import com.example.data.onGoogleSignInClicked
 import com.example.ui.components.AsyncBannerImage
 import com.example.ui.components.EmpyrErrorBanner
 import com.example.ui.components.GoldHairlineDivider
+import com.example.ui.components.MetallicEmblem3D
 import com.example.ui.components.MetallicGoldButton
+import com.example.ui.components.MetallicShimmerText
+import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.CinzelFontFamily
-import com.example.ui.theme.EmpyrCard
-import com.example.ui.theme.EmpyrDivider
 import com.example.ui.theme.EmpyrGold
-import com.example.ui.theme.EmpyrGoldBright
-import com.example.ui.theme.EmpyrGoldContainer
-import com.example.ui.theme.EmpyrGraySecondary
-import com.example.ui.theme.EmpyrGrayTertiary
+import com.example.ui.theme.EmpyrGoldSpecular
 import com.example.ui.theme.EmpyrIvory
 import com.example.ui.theme.EmpyrObsidian
+import com.example.ui.theme.EmpyrSilverDark
+import com.example.ui.theme.EmpyrSilverLight
+import kotlin.math.PI
+import kotlin.math.sin
+
+private data class GoldParticle(val xFraction: Float, val yOffset: Float, val radius: Float, val alpha: Float, val speed: Float)
 
 @Composable
 fun AuthScreen(
@@ -81,10 +85,56 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val reducedMotion = rememberReducedMotion()
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var visible by remember { mutableStateOf(false) }
+
+    val particles = remember {
+        listOf(
+            GoldParticle(0.12f, 0.15f, 2.2f, 0.45f, 0.9f),
+            GoldParticle(0.24f, 0.48f, 1.6f, 0.30f, 0.6f),
+            GoldParticle(0.36f, 0.25f, 2.8f, 0.38f, 0.75f),
+            GoldParticle(0.51f, 0.72f, 1.9f, 0.28f, 0.5f),
+            GoldParticle(0.64f, 0.18f, 2.4f, 0.42f, 0.85f),
+            GoldParticle(0.76f, 0.56f, 1.7f, 0.32f, 0.65f),
+            GoldParticle(0.88f, 0.31f, 2.5f, 0.36f, 0.7f),
+            GoldParticle(0.18f, 0.82f, 1.8f, 0.25f, 0.55f),
+            GoldParticle(0.82f, 0.84f, 2.1f, 0.29f, 0.8f),
+            GoldParticle(0.47f, 0.08f, 2.0f, 0.35f, 0.6f)
+        )
+    }
+
+    val driftPhase = if (!reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "ambient_gold")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 14000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "particle_drift"
+        ).value
+    } else {
+        0.35f
+    }
+
+    val ambientGlow = if (!reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "ambient_sweep")
+        transition.animateFloat(
+            initialValue = -0.3f,
+            targetValue = 1.3f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 9000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "ambient_glow_x"
+        ).value
+    } else {
+        0.5f
+    }
 
     LaunchedEffect(Unit) {
         visible = true
@@ -102,29 +152,66 @@ fun AuthScreen(
             .fillMaxSize()
             .background(EmpyrObsidian)
     ) {
-        // Atmospheric obsidian-gold architectural hero art
+        // Architectural backdrop
         AsyncBannerImage(
             resId = R.drawable.img_empyr_hero,
-            contentDescription = "EMPYR International architectural atrium",
+            contentDescription = "EMPYR INTERNATIONAL headquarters backdrop",
             modifier = Modifier
                 .fillMaxWidth()
-                .height(420.dp),
+                .height(440.dp),
             contentScale = ContentScale.Crop
         )
+
+        // Deep cinematic black-to-charcoal metallic vignette
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to Color(0x550B0B0B),
-                            0.32f to Color(0xCC0B0B0B),
-                            0.55f to EmpyrObsidian,
+                            0.0f to Color(0x66080808),
+                            0.28f to Color(0xCC080808),
+                            0.52f to EmpyrObsidian,
                             1.0f to EmpyrObsidian
                         )
                     )
                 )
         )
+
+        // Subtle flowing gold ambient reflection + delicate floating golden dust particles
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val glowCenter = Offset(size.width * ambientGlow, size.height * 0.22f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(EmpyrGold.copy(alpha = 0.16f), Color.Transparent),
+                    center = glowCenter,
+                    radius = size.width * 0.72f
+                ),
+                radius = size.width * 0.72f,
+                center = glowCenter
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(EmpyrSilverLight.copy(alpha = 0.06f), Color.Transparent),
+                    center = Offset(size.width * (1f - ambientGlow), size.height * 0.42f),
+                    radius = size.width * 0.5f
+                ),
+                radius = size.width * 0.5f,
+                center = Offset(size.width * (1f - ambientGlow), size.height * 0.42f)
+            )
+            particles.forEachIndexed { idx, p ->
+                val yNorm = (p.yOffset - driftPhase * p.speed + 2f) % 1f
+                val sway = sin((driftPhase * 2 * PI + idx).toDouble()).toFloat() * 14f
+                val px = p.xFraction * size.width + sway
+                val py = yNorm * size.height * 0.72f
+                val fade = sin((yNorm * PI).toDouble()).toFloat().coerceIn(0f, 1f)
+                drawCircle(
+                    color = EmpyrGoldSpecular.copy(alpha = p.alpha * fade),
+                    radius = p.radius * density * 0.85f,
+                    center = Offset(px, py)
+                )
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -138,107 +225,66 @@ fun AuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
 
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn() + slideInVertically { it / 4 }
+                enter = fadeIn(tween(700)) + slideInVertically(tween(700)) { it / 5 }
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    // Crest Emblem inside glowing gold ring
-                    Box(
-                        modifier = Modifier
-                            .size(132.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xE60B0B0B))
-                            .border(
-                                width = 1.5.dp,
-                                brush = Brush.linearGradient(listOf(EmpyrGoldBright, EmpyrGold.copy(alpha = 0.45f))),
-                                shape = CircleShape
-                            )
-                            .padding(4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AsyncBannerImage(
-                            resId = R.drawable.ic_empyr_crest,
-                            contentDescription = "EMPYR official logo crest",
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
-                    }
+                    MetallicEmblem3D(
+                        size = 152.dp,
+                        showLightSweep = true
+                    )
 
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(24.dp))
 
-                    Text(
-                        text = "EMPYR ONE",
+                    MetallicShimmerText(
+                        text = "EMPYR CONNECT",
                         style = MaterialTheme.typography.displayLarge.copy(
                             fontFamily = CinzelFontFamily,
-                            letterSpacing = 5.sp
+                            fontSize = 33.sp,
+                            letterSpacing = 3.2.sp,
+                            fontWeight = FontWeight.Bold
                         ),
-                        color = EmpyrGoldBright,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        durationMillis = 3200,
+                        boldEmboss = true
                     )
+
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "THE OFFICIAL EMPYR INTERNATIONAL PLATFORM",
-                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 2.sp),
-                        color = EmpyrIvory.copy(alpha = 0.85f),
+                        text = "EMPYR INTERNATIONAL",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            letterSpacing = 2.6.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = EmpyrSilverLight,
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(Modifier.height(20.dp))
-                    GoldHairlineDivider(strong = true, modifier = Modifier.width(180.dp))
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
+                    GoldHairlineDivider(strong = true, modifier = Modifier.width(196.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     Text(
-                        text = "Private governance, Starship command, digital credentials, and executive communications for verified members and administrators.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = EmpyrGraySecondary,
+                        text = "One Organization. One Community. One Connection.",
+                        style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.3.sp),
+                        color = EmpyrIvory.copy(alpha = 0.9f),
                         textAlign = TextAlign.Center
                     )
                 }
             }
 
-            Spacer(Modifier.height(28.dp))
-
-            // Prestige Feature Highlights Card
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = EmpyrCard.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, EmpyrDivider)
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    AuthFeatureRow(
-                        icon = Icons.Default.Badge,
-                        title = "Digital Membership Credential",
-                        detail = "Verified ID card with Starship affiliation & tier"
-                    )
-                    GoldHairlineDivider()
-                    AuthFeatureRow(
-                        icon = Icons.Default.RocketLaunch,
-                        title = "Starship & Directory Network",
-                        detail = "Global roster, executive briefings & honors"
-                    )
-                    GoldHairlineDivider()
-                    AuthFeatureRow(
-                        icon = Icons.Default.Shield,
-                        title = "Role-Based Security",
-                        detail = "Protected member PII & executive admin console"
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(48.dp))
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 errorMessage?.let { msg ->
-                    EmpyrErrorBanner(message = msg, modifier = Modifier.padding(bottom = 14.dp))
+                    EmpyrErrorBanner(message = msg)
                 }
 
                 MetallicGoldButton(
@@ -270,36 +316,23 @@ fun AuthScreen(
                         .testTag("google_sign_in_button")
                 )
 
-                Spacer(Modifier.height(14.dp))
                 Text(
-                    text = "Exclusive access • Secured by Google Sign-In & Cloud Firestore",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = EmpyrGrayTertiary,
+                    text = "VERIFIED MEMBER ACCESS",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp),
+                    color = EmpyrSilverLight.copy(alpha = 0.65f),
                     textAlign = TextAlign.Center
                 )
             }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-}
 
-@Composable
-private fun AuthFeatureRow(icon: ImageVector, title: String, detail: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(EmpyrGoldContainer)
-                .border(0.75.dp, EmpyrGold.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = EmpyrIvory)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+            Spacer(Modifier.height(24.dp))
+
+            Text(
+                text = "Powered by EMPYR INTERNATIONAL.",
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                color = EmpyrSilverDark,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(10.dp))
         }
     }
 }

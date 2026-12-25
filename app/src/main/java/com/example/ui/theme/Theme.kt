@@ -5,21 +5,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val ColorElevatedSurface = androidx.compose.ui.graphics.Color(0xFF282520)
+private val ColorElevatedHighest = Color(0xFF2B2B2B)
 
 private val EmpyrDarkColorScheme = darkColorScheme(
     primary = EmpyrGold,
     onPrimary = EmpyrObsidian,
     primaryContainer = EmpyrGoldContainer,
     onPrimaryContainer = EmpyrGoldBright,
-    secondary = EmpyrGoldBright,
+    secondary = EmpyrSilverLight,
     onSecondary = EmpyrObsidian,
     secondaryContainer = EmpyrCardElevated,
     onSecondaryContainer = EmpyrIvory,
-    tertiary = EmpyrGoldDeep,
-    onTertiary = EmpyrWhite,
+    tertiary = EmpyrGoldBright,
+    onTertiary = EmpyrObsidian,
     background = EmpyrObsidian,
     onBackground = EmpyrWhite,
     surface = EmpyrCard,
@@ -27,10 +28,10 @@ private val EmpyrDarkColorScheme = darkColorScheme(
     surfaceVariant = EmpyrCardElevated,
     onSurfaceVariant = EmpyrGraySecondary,
     surfaceContainerLowest = EmpyrObsidian,
-    surfaceContainerLow = EmpyrCardSoft,
+    surfaceContainerLow = EmpyrRichBlack,
     surfaceContainer = EmpyrCard,
     surfaceContainerHigh = EmpyrCardElevated,
-    surfaceContainerHighest = ColorElevatedSurface,
+    surfaceContainerHighest = ColorElevatedHighest,
     outline = EmpyrDividerStrong,
     outlineVariant = EmpyrDivider,
     error = EmpyrUrgent,

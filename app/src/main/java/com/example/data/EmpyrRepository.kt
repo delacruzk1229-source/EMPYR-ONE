@@ -31,7 +31,7 @@ class EmpyrRepository(
 
     private fun requireUserId(): String =
         auth.currentUser?.uid
-            ?: throw IllegalStateException("Authentication required before accessing EMPYR ONE data.")
+            ?: throw IllegalStateException("Authentication required before accessing EMPYR CONNECT data.")
 
     private fun isBootstrappedAdmin(): Boolean {
         val user = auth.currentUser ?: return false
@@ -286,7 +286,7 @@ class EmpyrRepository(
                     actorUid = uid,
                     actorName = cleanName,
                     action = "MEMBER_REGISTERED",
-                    summary = if (adminBootstrap) "Director General initialized EMPYR ONE session." else "$cleanName registered for membership approval."
+                    summary = if (adminBootstrap) "Director General initialized EMPYR CONNECT session." else "$cleanName registered for membership approval."
                 )
             }
             Result.success(Unit)

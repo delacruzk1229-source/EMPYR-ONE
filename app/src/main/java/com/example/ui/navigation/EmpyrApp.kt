@@ -14,13 +14,13 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material3.Icon
@@ -63,6 +63,8 @@ import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.EmpyrRepository
 import com.example.data.UiState
+import com.example.ui.components.EmpyrLoadingScreen
+import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.screens.AdminConsoleScreen
 import com.example.ui.screens.AnnouncementsScreen
 import com.example.ui.screens.AuthScreen
@@ -74,6 +76,7 @@ import com.example.ui.screens.RecognitionScreen
 import com.example.ui.screens.ResourcesScreen
 import com.example.ui.screens.StarshipDetailScreen
 import com.example.ui.screens.StarshipsScreen
+import com.example.ui.screens.UpdatesHubScreen
 import com.example.ui.theme.EmpyrCard
 import com.example.ui.theme.EmpyrGold
 import com.example.ui.theme.EmpyrGoldBright
@@ -95,6 +98,7 @@ object EmpyrRoutes {
     const val STARSHIP_DETAIL = "starship_detail/{starshipId}"
     const val ANNOUNCEMENTS = "announcements"
     const val EVENTS = "events"
+    const val UPDATES = "updates"
     const val RECOGNITION = "recognition"
     const val RESOURCES = "resources"
     const val PROFILE = "profile"
@@ -113,11 +117,11 @@ private data class BottomNavDestination(
 )
 
 private val primaryDestinations = listOf(
-    BottomNavDestination(EmpyrRoutes.DASHBOARD, "Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
-    BottomNavDestination(EmpyrRoutes.DIRECTORY, "Directory", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_directory"),
-    BottomNavDestination(EmpyrRoutes.STARSHIPS, "Starships", Icons.Filled.RocketLaunch, Icons.Outlined.RocketLaunch, "nav_starships"),
-    BottomNavDestination(EmpyrRoutes.EVENTS, "Events", Icons.Filled.Event, Icons.Outlined.Event, "nav_events"),
-    BottomNavDestination(EmpyrRoutes.PROFILE, "Profile", Icons.Filled.Badge, Icons.Outlined.Badge, "nav_profile")
+    BottomNavDestination(EmpyrRoutes.DASHBOARD, "HOME", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
+    BottomNavDestination(EmpyrRoutes.DIRECTORY, "MEMBERS", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_directory"),
+    BottomNavDestination(EmpyrRoutes.STARSHIPS, "STARSHIPS", Icons.Filled.RocketLaunch, Icons.Outlined.RocketLaunch, "nav_starships"),
+    BottomNavDestination(EmpyrRoutes.UPDATES, "UPDATES", Icons.Filled.Campaign, Icons.Outlined.Campaign, "nav_updates"),
+    BottomNavDestination(EmpyrRoutes.PROFILE, "PROFILE", Icons.Filled.Badge, Icons.Outlined.Badge, "nav_profile")
 )
 
 @Composable
@@ -210,6 +214,11 @@ private fun AuthenticatedEmpyrShell(
         }
     }
 
+    if (profileState is UiState.Loading) {
+        EmpyrLoadingScreen("Preparing your EMPYR CONNECT workspace...")
+        return
+    }
+
     val showChromeBar = primaryDestinations.any { it.route == currentRoute }
 
     BoxWithConstraints(
@@ -234,11 +243,13 @@ private fun AuthenticatedEmpyrShell(
             },
             bottomBar = {
                 if (showChromeBar && !useRail) {
-                    NavigationBar(
-                        containerColor = EmpyrCard,
-                        tonalElevation = 0.dp,
-                        windowInsets = WindowInsets.navigationBars
-                    ) {
+                    androidx.compose.foundation.layout.Column {
+                        GoldHairlineDivider(strong = true)
+                        NavigationBar(
+                            containerColor = EmpyrCard,
+                            tonalElevation = 0.dp,
+                            windowInsets = WindowInsets.navigationBars
+                        ) {
                         primaryDestinations.forEach { dest ->
                             val selected = currentRoute == dest.route
                             NavigationBarItem(
@@ -266,6 +277,7 @@ private fun AuthenticatedEmpyrShell(
                                 ),
                                 modifier = Modifier.testTag(dest.testTag)
                             )
+                        }
                         }
                     }
                 }
@@ -373,6 +385,20 @@ private fun AuthenticatedEmpyrShell(
                                 onDeleteAnnouncement = viewModel::adminDeleteAnnouncement,
                                 onOpenAdminPublish = { navController.navigate(EmpyrRoutes.admin("BROADCASTS")) },
                                 onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable(EmpyrRoutes.UPDATES) {
+                            UpdatesHubScreen(
+                                announcementsState = announcementsState,
+                                eventsState = eventsState,
+                                registrationsState = userRegsState,
+                                isAdmin = isAdmin,
+                                onDeleteAnnouncement = viewModel::adminDeleteAnnouncement,
+                                onOpenAdminPublish = { navController.navigate(EmpyrRoutes.admin("BROADCASTS")) },
+                                onRsvp = viewModel::rsvpToEvent,
+                                onCheckIn = viewModel::checkInToEvent,
+                                onCancelRsvp = viewModel::cancelRsvp
                             )
                         }
 

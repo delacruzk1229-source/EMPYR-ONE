@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "EMPYR ONE"
+rootProject.name = "EMPYR CONNECT"
 
 include(":app")

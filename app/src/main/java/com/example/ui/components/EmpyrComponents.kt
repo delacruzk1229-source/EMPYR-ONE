@@ -1,13 +1,22 @@
 package com.example.ui.components
 
+import android.provider.Settings
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,20 +39,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -52,9 +61,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,18 +79,26 @@ import com.example.ui.theme.EmpyrCard
 import com.example.ui.theme.EmpyrCardElevated
 import com.example.ui.theme.EmpyrCardSheen
 import com.example.ui.theme.EmpyrDivider
-import com.example.ui.theme.EmpyrDividerStrong
 import com.example.ui.theme.EmpyrGold
+import com.example.ui.theme.EmpyrGoldBevelGradient
 import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrGoldContainer
 import com.example.ui.theme.EmpyrGoldDeep
 import com.example.ui.theme.EmpyrGoldGradient
+import com.example.ui.theme.EmpyrGoldShadow
+import com.example.ui.theme.EmpyrGoldSpecular
 import com.example.ui.theme.EmpyrGraySecondary
 import com.example.ui.theme.EmpyrGrayTertiary
 import com.example.ui.theme.EmpyrInfo
 import com.example.ui.theme.EmpyrInfoBg
 import com.example.ui.theme.EmpyrIvory
+import com.example.ui.theme.EmpyrMetallicSurfaceGradient
 import com.example.ui.theme.EmpyrObsidian
+import com.example.ui.theme.EmpyrRichBlack
+import com.example.ui.theme.EmpyrSilverBevel
+import com.example.ui.theme.EmpyrSilverBevelGradient
+import com.example.ui.theme.EmpyrSilverDark
+import com.example.ui.theme.EmpyrSilverLight
 import com.example.ui.theme.EmpyrSuccess
 import com.example.ui.theme.EmpyrSuccessBg
 import com.example.ui.theme.EmpyrUrgent
@@ -86,6 +106,22 @@ import com.example.ui.theme.EmpyrUrgentBg
 import com.example.ui.theme.EmpyrWarning
 import com.example.ui.theme.EmpyrWarningBg
 import com.example.ui.theme.EmpyrWhite
+
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (_: Exception) {
+            false
+        }
+    }
+}
 
 @Composable
 fun AsyncBannerImage(
@@ -105,6 +141,180 @@ fun AsyncBannerImage(
     )
 }
 
+/**
+ * Animated metallic gold light-sweep title typography.
+ * Respects Android reduced-motion settings automatically.
+ */
+@Composable
+fun MetallicShimmerText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Start,
+    maxLines: Int = 2,
+    durationMillis: Int = 3400,
+    boldEmboss: Boolean = false
+) {
+    val reducedMotion = rememberReducedMotion()
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val shimmerBrush = if (reducedMotion) {
+        Brush.linearGradient(
+            colors = listOf(EmpyrGold, EmpyrGoldBright, EmpyrGold),
+            start = Offset(0f, 0f),
+            end = Offset(600f, 80f)
+        )
+    } else {
+        val transition = rememberInfiniteTransition(label = "gold_title_sweep")
+        val progress by transition.animateFloat(
+            initialValue = -0.6f,
+            targetValue = 1.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "gold_sweep_offset"
+        )
+        Brush.linearGradient(
+            colors = listOf(
+                EmpyrGold,
+                EmpyrGoldBright,
+                EmpyrGoldSpecular,
+                EmpyrGoldBright,
+                EmpyrGold
+            ),
+            start = Offset(progress * 900f - 280f, 0f),
+            end = Offset(progress * 900f + 260f, 120f)
+        )
+    }
+
+    if (boldEmboss) {
+        val fontSizeVal = if (style.fontSize.value > 0f) style.fontSize.value else 22f
+        val strokePx = (fontSizeVal * 0.052f * density).coerceIn(1.1f, 5.5f)
+        Box(modifier = modifier) {
+            // Subtle dark carved depth shadow
+            Text(
+                text = text,
+                style = style.copy(
+                    color = Color.Black.copy(alpha = 0.8f),
+                    drawStyle = Stroke(
+                        width = strokePx * 1.4f,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Round
+                    )
+                ),
+                modifier = Modifier.offset(y = 1.5.dp),
+                textAlign = textAlign,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis
+            )
+            // Sculpted bold thickening stroke in the same animated metallic gold brush
+            Text(
+                text = text,
+                style = style.copy(
+                    brush = shimmerBrush,
+                    drawStyle = Stroke(
+                        width = strokePx,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Round
+                    )
+                ),
+                textAlign = textAlign,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis
+            )
+            // Crisp metallic gold fill face
+            Text(
+                text = text,
+                style = style.copy(brush = shimmerBrush),
+                textAlign = textAlign,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    } else {
+        Text(
+            text = text,
+            style = style.copy(brush = shimmerBrush),
+            modifier = modifier,
+            textAlign = textAlign,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Official EMPYR emblem preserved intact inside a 3D brushed dark-silver & champagne-gold bezel
+ * with subtle reflective metallic light sweep.
+ */
+@Composable
+fun MetallicEmblem3D(
+    size: Dp,
+    modifier: Modifier = Modifier,
+    showLightSweep: Boolean = true,
+    ringWidth: Dp = 3.dp
+) {
+    val reducedMotion = rememberReducedMotion()
+    val sweepProgress = if (showLightSweep && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "emblem_sheen")
+        transition.animateFloat(
+            initialValue = -1.2f,
+            targetValue = 2.2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "emblem_sheen_pos"
+        ).value
+    } else {
+        -2f
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .shadow(
+                elevation = if (size >= 80.dp) 14.dp else 4.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = 0.85f),
+                spotColor = Color.Black.copy(alpha = 0.9f)
+            )
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        // Original official EMPYR artwork preserved uncropped & undistorted
+        AsyncBannerImage(
+            resId = R.drawable.ic_empyr_crest,
+            contentDescription = "Official EMPYR INTERNATIONAL emblem",
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape),
+            contentScale = ContentScale.Fit
+        )
+
+        // Subtle moving metallic specular reflection
+        if (showLightSweep && !reducedMotion) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+            ) {
+                val cx = size.toPx() * sweepProgress
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            EmpyrGoldSpecular.copy(alpha = 0.18f),
+                            Color.White.copy(alpha = 0.12f),
+                            Color.Transparent
+                        ),
+                        start = Offset(cx - this.size.width * 0.4f, 0f),
+                        end = Offset(cx + this.size.width * 0.15f, this.size.height)
+                    )
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun GoldHairlineDivider(
     modifier: Modifier = Modifier,
@@ -117,11 +327,11 @@ fun GoldHairlineDivider(
             .background(
                 if (strong) {
                     Brush.horizontalGradient(
-                        listOf(Color.Transparent, EmpyrGold.copy(alpha = 0.7f), Color.Transparent)
+                        listOf(Color.Transparent, EmpyrGoldBright.copy(alpha = 0.8f), EmpyrSilverLight.copy(alpha = 0.5f), Color.Transparent)
                     )
                 } else {
                     Brush.horizontalGradient(
-                        listOf(EmpyrDivider.copy(alpha = 0.3f), EmpyrDivider, EmpyrDivider.copy(alpha = 0.3f))
+                        listOf(EmpyrDivider.copy(alpha = 0.2f), EmpyrSilverDark.copy(alpha = 0.45f), EmpyrDivider.copy(alpha = 0.2f))
                     )
                 }
             )
@@ -145,9 +355,10 @@ fun EmpyrTopBar(
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
+                    .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(EmpyrCard)
-                    .border(1.dp, EmpyrDivider, CircleShape)
+                    .background(EmpyrMetallicSurfaceGradient)
+                    .border(1.dp, EmpyrSilverBevelGradient, CircleShape)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -159,18 +370,19 @@ fun EmpyrTopBar(
             Spacer(Modifier.width(12.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(
+            MetallicShimmerText(
                 text = title.uppercase(),
                 style = MaterialTheme.typography.headlineMedium,
-                color = EmpyrIvory,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                durationMillis = 4800,
+                boldEmboss = true
             )
             if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = EmpyrGraySecondary,
+                    color = EmpyrSilverLight.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -230,6 +442,10 @@ fun SectionHeader(
     }
 }
 
+/**
+ * 3D elevated luxury card with charcoal metallic surface, dark-silver/gold beveled border,
+ * subtle specular top rim, and tactile press feedback when clickable.
+ */
 @Composable
 fun EmpyrSurfaceCard(
     modifier: Modifier = Modifier,
@@ -239,27 +455,87 @@ fun EmpyrSurfaceCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && onClick != null) 0.985f else 1f,
+        animationSpec = spring(stiffness = 700f, dampingRatio = 0.72f),
+        label = "card_press_scale"
+    )
+    val pressOffsetY by animateFloatAsState(
+        targetValue = if (pressed && onClick != null) 2f else 0f,
+        animationSpec = spring(stiffness = 700f, dampingRatio = 0.72f),
+        label = "card_press_y"
+    )
+
     val border = if (featured) {
-        BorderStroke(1.dp, Brush.linearGradient(listOf(EmpyrGoldBright.copy(alpha = 0.7f), EmpyrGoldDeep.copy(alpha = 0.5f))))
+        BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(EmpyrGoldBright.copy(alpha = 0.8f), EmpyrSilverDark.copy(alpha = 0.45f), EmpyrGoldDeep.copy(alpha = 0.7f))
+            )
+        )
     } else {
-        BorderStroke(1.dp, EmpyrDivider)
+        BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(EmpyrSilverLight.copy(alpha = 0.22f), EmpyrDivider, Color(0xFF141414))
+            )
+        )
     }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+                translationY = pressOffsetY * density
+            }
+            .shadow(
+                elevation = if (featured) 10.dp else 4.dp,
+                shape = shape,
+                ambientColor = if (featured) EmpyrGold.copy(alpha = 0.28f) else Color.Black,
+                spotColor = if (featured) EmpyrGold.copy(alpha = 0.32f) else Color.Black
+            )
             .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = androidx.compose.material3.ripple(color = EmpyrGoldBright.copy(alpha = 0.25f)),
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         shape = shape,
         color = EmpyrCard,
         border = border,
-        tonalElevation = if (featured) 4.dp else 1.dp
+        tonalElevation = 0.dp
     ) {
-        Column(
-            modifier = Modifier
-                .background(if (featured) EmpyrCardSheen else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
-                .padding(contentPadding),
-            content = content
-        )
+        Box(modifier = Modifier.background(EmpyrMetallicSurfaceGradient)) {
+            if (featured) {
+                Box(modifier = Modifier.matchParentSize().background(EmpyrCardSheen))
+            }
+            // Subtle top chrome rim highlight for realistic 3D bevel
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            if (featured) listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.45f), Color.Transparent)
+                            else listOf(Color.Transparent, EmpyrSilverLight.copy(alpha = 0.16f), Color.Transparent)
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                content = content
+            )
+        }
     }
 }
 
@@ -270,12 +546,12 @@ fun StatusPill(
     tone: StatusTone = StatusTone.GOLD
 ) {
     val (bg, fg, border) = when (tone) {
-        StatusTone.GOLD -> Triple(EmpyrGoldContainer, EmpyrGoldBright, EmpyrGold.copy(alpha = 0.45f))
-        StatusTone.SUCCESS -> Triple(EmpyrSuccessBg, EmpyrSuccess, EmpyrSuccess.copy(alpha = 0.4f))
-        StatusTone.WARNING -> Triple(EmpyrWarningBg, EmpyrWarning, EmpyrWarning.copy(alpha = 0.4f))
-        StatusTone.URGENT -> Triple(EmpyrUrgentBg, EmpyrUrgent, EmpyrUrgent.copy(alpha = 0.4f))
-        StatusTone.INFO -> Triple(EmpyrInfoBg, EmpyrInfo, EmpyrInfo.copy(alpha = 0.4f))
-        StatusTone.NEUTRAL -> Triple(EmpyrCardElevated, EmpyrGraySecondary, EmpyrDivider)
+        StatusTone.GOLD -> Triple(EmpyrGoldContainer, EmpyrGoldBright, EmpyrGold.copy(alpha = 0.5f))
+        StatusTone.SUCCESS -> Triple(EmpyrSuccessBg, EmpyrSuccess, EmpyrSuccess.copy(alpha = 0.45f))
+        StatusTone.WARNING -> Triple(EmpyrWarningBg, EmpyrWarning, EmpyrWarning.copy(alpha = 0.45f))
+        StatusTone.URGENT -> Triple(EmpyrUrgentBg, EmpyrUrgent, EmpyrUrgent.copy(alpha = 0.45f))
+        StatusTone.INFO -> Triple(EmpyrInfoBg, EmpyrInfo, EmpyrInfo.copy(alpha = 0.45f))
+        StatusTone.NEUTRAL -> Triple(EmpyrCardElevated, EmpyrSilverLight, EmpyrSilverDark.copy(alpha = 0.4f))
     }
     Surface(
         modifier = modifier,
@@ -313,22 +589,27 @@ fun MemberAvatarBadge(
     Box(
         modifier = Modifier
             .size(size)
+            .shadow(4.dp, CircleShape)
             .clip(CircleShape)
             .background(
                 Brush.linearGradient(
-                    if (highlightGold) listOf(EmpyrGoldBright, EmpyrGoldDeep)
-                    else listOf(Color(0xFF2B2416), Color(0xFF181612))
+                    if (highlightGold) listOf(EmpyrGoldBright, EmpyrGold, EmpyrGoldDeep)
+                    else listOf(Color(0xFF2D2D2D), Color(0xFF151515))
                 )
             )
             .border(
                 width = if (highlightGold) 1.5.dp else 1.dp,
-                color = if (highlightGold) EmpyrGoldBright else EmpyrGold.copy(alpha = 0.55f),
+                brush = if (highlightGold) {
+                    Brush.linearGradient(listOf(EmpyrGoldSpecular, EmpyrGoldDeep))
+                } else {
+                    Brush.linearGradient(listOf(EmpyrGold.copy(alpha = 0.7f), EmpyrSilverDark.copy(alpha = 0.4f)))
+                },
                 shape = CircleShape
             ),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = initials.ifBlank { "EM" }.take(2).uppercase(),
+            text = initials.ifBlank { "EC" }.take(2).uppercase(),
             style = MaterialTheme.typography.titleSmall.copy(
                 fontFamily = CinzelFontFamily,
                 fontWeight = FontWeight.Bold
@@ -338,6 +619,10 @@ fun MemberAvatarBadge(
     }
 }
 
+/**
+ * Tactile 3D beveled metallic gold primary button with underside shadow lip, top specular rim,
+ * and smooth spring press-down animation.
+ */
 @Composable
 fun MetallicGoldButton(
     text: String,
@@ -347,40 +632,120 @@ fun MetallicGoldButton(
     loading: Boolean = false,
     icon: ImageVector? = null
 ) {
-    Button(
-        onClick = onClick,
-        enabled = enabled && !loading,
-        modifier = modifier.heightIn(min = 50.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = EmpyrGold,
-            contentColor = EmpyrObsidian,
-            disabledContainerColor = EmpyrDividerStrong,
-            disabledContentColor = EmpyrGrayTertiary
-        ),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+    val interactive = enabled && !loading
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val lipHeight = 4.dp
+    val pressTravel by animateFloatAsState(
+        targetValue = if (pressed && interactive) 3f else 0f,
+        animationSpec = spring(stiffness = 900f, dampingRatio = 0.65f),
+        label = "gold_btn_press"
+    )
+    val shape = RoundedCornerShape(13.dp)
+
+    Box(
+        modifier = modifier
+            .heightIn(min = 54.dp)
+            .padding(bottom = lipHeight)
     ) {
-        if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
-                color = EmpyrObsidian,
-                strokeWidth = 2.dp
-            )
-        } else {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+        // Bottom 3D bevel lip
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(y = lipHeight)
+                .shadow(
+                    elevation = if (pressed) 2.dp else 10.dp,
+                    shape = shape,
+                    ambientColor = EmpyrGold.copy(alpha = 0.45f),
+                    spotColor = EmpyrGoldBright.copy(alpha = 0.45f)
+                )
+                .clip(shape)
+                .background(if (interactive) EmpyrGoldShadow else Color(0xFF1D1D1D))
+        )
+
+        // Beveled metallic gold face
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+                .graphicsLayer { translationY = pressTravel * density }
+                .clip(shape)
+                .background(
+                    if (interactive) EmpyrGoldBevelGradient
+                    else Brush.verticalGradient(listOf(EmpyrCardElevated, EmpyrCard))
+                )
+                .border(
+                    width = 1.dp,
+                    brush = if (interactive) {
+                        Brush.verticalGradient(listOf(EmpyrGoldSpecular.copy(alpha = 0.85f), EmpyrGoldDeep))
+                    } else {
+                        Brush.verticalGradient(listOf(EmpyrDivider, EmpyrDivider))
+                    },
+                    shape = shape
+                )
+                .clickable(
+                    enabled = interactive,
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(color = EmpyrObsidian.copy(alpha = 0.25f)),
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            // Top chrome/gold bevel highlight line
+            if (interactive) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 1.dp)
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.9f), Color.Transparent)
+                            )
+                        )
+                )
             }
-            Text(
-                text = text.uppercase(),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = EmpyrObsidian,
+                        strokeWidth = 2.2.dp
+                    )
+                } else {
+                    if (icon != null) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = if (interactive) EmpyrObsidian else EmpyrGrayTertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = text.uppercase(),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp
+                        ),
+                        color = if (interactive) EmpyrObsidian else EmpyrGrayTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }
 
+/**
+ * Tactile 3D dark-charcoal & brushed-silver secondary button.
+ */
 @Composable
 fun OutlinedGoldButton(
     text: String,
@@ -389,23 +754,133 @@ fun OutlinedGoldButton(
     enabled: Boolean = true,
     icon: ImageVector? = null
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, if (enabled) EmpyrGold.copy(alpha = 0.7f) else EmpyrDivider),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = EmpyrGoldBright)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val lipHeight = 3.dp
+    val pressTravel by animateFloatAsState(
+        targetValue = if (pressed && enabled) 2.5f else 0f,
+        animationSpec = spring(stiffness = 900f, dampingRatio = 0.65f),
+        label = "silver_btn_press"
+    )
+    val shape = RoundedCornerShape(13.dp)
+
+    Box(
+        modifier = modifier
+            .heightIn(min = 51.dp)
+            .padding(bottom = lipHeight)
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(y = lipHeight)
+                .clip(shape)
+                .background(Color(0xFF0C0C0C))
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .graphicsLayer { translationY = pressTravel * density }
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(EmpyrCardElevated, EmpyrRichBlack)))
+                .border(
+                    width = 1.dp,
+                    brush = if (enabled) {
+                        Brush.linearGradient(listOf(EmpyrSilverLight.copy(alpha = 0.5f), EmpyrGold.copy(alpha = 0.55f), EmpyrSilverDark.copy(alpha = 0.4f)))
+                    } else {
+                        Brush.linearGradient(listOf(EmpyrDivider, EmpyrDivider))
+                    },
+                    shape = shape
+                )
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(color = EmpyrGoldBright.copy(alpha = 0.25f)),
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = if (enabled) EmpyrGoldBright else EmpyrGrayTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    text = text.uppercase(),
+                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.sp),
+                    color = if (enabled) EmpyrIvory else EmpyrGrayTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Full-screen branded EMPYR CONNECT loading splash.
+ */
+@Composable
+fun EmpyrLoadingScreen(label: String = "Entering EMPYR CONNECT...") {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF1E1A11), EmpyrObsidian, EmpyrObsidian)
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(32.dp)
+        ) {
+            MetallicEmblem3D(size = 112.dp, showLightSweep = true)
+            Spacer(Modifier.height(22.dp))
+            MetallicShimmerText(
+                text = "EMPYR CONNECT",
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontFamily = CinzelFontFamily,
+                    letterSpacing = 3.2.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                textAlign = TextAlign.Center,
+                boldEmboss = true
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "ONE ORGANIZATION. ONE COMMUNITY. ONE CONNECTION.",
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp),
+                color = EmpyrSilverLight.copy(alpha = 0.85f),
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(28.dp))
+            CircularProgressIndicator(
+                color = EmpyrGoldBright,
+                trackColor = EmpyrSilverBevel.copy(alpha = 0.5f),
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(label, style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
         }
         Text(
-            text = text.uppercase(),
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            text = "Powered by EMPYR INTERNATIONAL.",
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+            color = EmpyrSilverDark,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 36.dp)
         )
     }
 }
@@ -430,7 +905,7 @@ fun EmpyrEmptyState(
                 .size(64.dp)
                 .clip(CircleShape)
                 .background(EmpyrGoldContainer)
-                .border(1.dp, EmpyrGold.copy(alpha = 0.45f), CircleShape),
+                .border(1.dp, EmpyrGold.copy(alpha = 0.5f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(28.dp))
@@ -439,13 +914,15 @@ fun EmpyrEmptyState(
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,
-            color = EmpyrIvory
+            color = EmpyrIvory,
+            textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = description,
             style = MaterialTheme.typography.bodyMedium,
-            color = EmpyrGraySecondary
+            color = EmpyrGraySecondary,
+            textAlign = TextAlign.Center
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(18.dp))
@@ -462,7 +939,12 @@ fun EmpyrLoadingBox(label: String = "Synchronizing EMPYR records...") {
             .padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        CircularProgressIndicator(color = EmpyrGold, strokeWidth = 2.5.dp, modifier = Modifier.size(32.dp))
+        CircularProgressIndicator(
+            color = EmpyrGoldBright,
+            trackColor = EmpyrSilverBevel,
+            strokeWidth = 2.5.dp,
+            modifier = Modifier.size(32.dp)
+        )
         Spacer(Modifier.height(12.dp))
         Text(label, style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
     }
@@ -488,7 +970,8 @@ fun EmpyrErrorBanner(message: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Interactive front/back Digital Membership Card rendered on custom gold-filigree obsidian art.
+ * Interactive 3D front/back Digital Membership Card with embossed gold & brushed silver rim,
+ * official uncropped EMPYR crest, and QR-style verification matrix.
  */
 @Composable
 fun DigitalMembershipCard(
@@ -497,65 +980,137 @@ fun DigitalMembershipCard(
     onFlip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = rememberReducedMotion()
     val rotation by animateFloatAsState(
         targetValue = if (flipped) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 260f),
         label = "card_flip"
     )
+    val sheenOffset = if (!reducedMotion && !flipped) {
+        val transition = rememberInfiniteTransition(label = "card_metallic_sheen")
+        transition.animateFloat(
+            initialValue = -0.8f,
+            targetValue = 1.8f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "card_sheen_x"
+        ).value
+    } else -2f
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(1.586f) // ISO/IEC 7810 ID-1 card ratio
+            .aspectRatio(1.586f)
             .graphicsLayer {
                 rotationY = rotation
                 cameraDistance = 14f * density
             }
+            .shadow(
+                elevation = 16.dp,
+                shape = RoundedCornerShape(20.dp),
+                ambientColor = EmpyrGold.copy(alpha = 0.35f),
+                spotColor = EmpyrGoldBright.copy(alpha = 0.3f)
+            )
             .clip(RoundedCornerShape(20.dp))
             .border(
                 width = 1.5.dp,
-                brush = Brush.linearGradient(listOf(EmpyrGoldBright, EmpyrGoldDeep, EmpyrGold)),
+                brush = Brush.linearGradient(listOf(EmpyrGoldBright, EmpyrSilverLight.copy(alpha = 0.55f), EmpyrGoldDeep, EmpyrGold)),
                 shape = RoundedCornerShape(20.dp)
             )
             .clickable(onClick = onFlip)
     ) {
         if (rotation <= 90f) {
-            // FRONT FACE
-            AsyncBannerImage(
-                resId = R.drawable.img_gold_obsidian_card,
-                contentDescription = "EMPYR obsidian membership card background",
-                modifier = Modifier.fillMaxSize()
-            )
+            // Pure symmetrical brushed-obsidian metal card face (edge-to-edge, zero skew)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF232323), Color(0xFF121212), EmpyrObsidian),
+                        center = Offset(w * 0.5f, h * 0.48f),
+                        radius = w * 0.72f
+                    )
+                )
+                // Subtle horizontal brushed-metal grain
+                val lineStep = 3.dp.toPx()
+                var y = 0f
+                while (y < h) {
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.018f),
+                        start = Offset(0f, y),
+                        end = Offset(w, y),
+                        strokeWidth = 0.75f
+                    )
+                    y += lineStep
+                }
+                // Symmetrical mirrored gold filigree corner arcs
+                val arcCount = 7
+                val baseR = h * 0.34f
+                val stepR = h * 0.048f
+                val corners = listOf(
+                    Offset(0f, 0f),
+                    Offset(w, 0f),
+                    Offset(0f, h),
+                    Offset(w, h)
+                )
+                corners.forEach { corner ->
+                    for (i in 0 until arcCount) {
+                        val r = baseR + i * stepR
+                        drawCircle(
+                            color = if (i % 2 == 0) EmpyrGold.copy(alpha = 0.11f) else EmpyrSilverLight.copy(alpha = 0.06f),
+                            radius = r,
+                            center = corner,
+                            style = Stroke(width = 0.9.dp.toPx())
+                        )
+                    }
+                }
+                // Crisp symmetrical inset metallic hairline frame
+                val inset = 8.dp.toPx()
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        listOf(
+                            EmpyrGoldBright.copy(alpha = 0.38f),
+                            EmpyrSilverLight.copy(alpha = 0.16f),
+                            EmpyrGold.copy(alpha = 0.28f),
+                            EmpyrSilverLight.copy(alpha = 0.16f),
+                            EmpyrGoldBright.copy(alpha = 0.38f)
+                        )
+                    ),
+                    topLeft = Offset(inset, inset),
+                    size = Size(w - inset * 2f, h - inset * 2f),
+                    cornerRadius = CornerRadius(13.dp.toPx(), 13.dp.toPx()),
+                    style = Stroke(width = 0.75.dp.toPx())
+                )
+                // Moving metallic specular light sheen
+                if (!reducedMotion) {
+                    val x = w * sheenOffset
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.11f), Color.Transparent),
+                            start = Offset(x - w * 0.24f, 0f),
+                            end = Offset(x + w * 0.14f, h)
+                        )
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0x880B0B0B), Color(0x660B0B0B), Color(0xD80B0B0B))
-                        )
-                    )
                     .padding(20.dp)
             ) {
-                // Top Row: Brand & Status
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AsyncBannerImage(
-                            resId = R.drawable.ic_empyr_crest,
-                            contentDescription = "EMPYR official crest",
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .border(0.75.dp, EmpyrGold.copy(alpha = 0.6f), CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
-                        Spacer(Modifier.width(8.dp))
+                        MetallicEmblem3D(size = 40.dp, showLightSweep = false, ringWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "EMPYR ONE",
+                                text = "EMPYR CONNECT",
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = CinzelFontFamily,
                                     letterSpacing = 2.sp,
@@ -564,9 +1119,9 @@ fun DigitalMembershipCard(
                                 color = EmpyrGoldBright
                             )
                             Text(
-                                text = "INTERNATIONAL",
-                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.2.sp),
-                                color = EmpyrIvory.copy(alpha = 0.78f)
+                                text = "EMPYR INTERNATIONAL",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp),
+                                color = EmpyrSilverLight.copy(alpha = 0.9f)
                             )
                         }
                     }
@@ -576,7 +1131,6 @@ fun DigitalMembershipCard(
                     )
                 }
 
-                // Metallic Smart Chip Motif (Middle Left)
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
@@ -585,7 +1139,6 @@ fun DigitalMembershipCard(
                     GoldEmvChip(modifier = Modifier.size(width = 40.dp, height = 30.dp))
                 }
 
-                // Bottom Member Credentials
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -604,40 +1157,66 @@ fun DigitalMembershipCard(
                     Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        Column {
-                            Text("MEMBER ID", style = MaterialTheme.typography.labelSmall, color = EmpyrGraySecondary)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("MEMBER ID", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
                             Text(
                                 text = profile.memberId,
-                                style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.3.sp),
-                                color = EmpyrGoldBright
+                                style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.2.sp),
+                                color = EmpyrGoldBright,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("STARSHIP", style = MaterialTheme.typography.labelSmall, color = EmpyrGraySecondary)
+                        Column(
+                            modifier = Modifier.weight(1.1f),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text("STARSHIP", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
                             Text(
                                 text = profile.starshipName.ifBlank { "Unassigned" }.uppercase(),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = EmpyrIvory,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
             }
         } else {
-            // BACK FACE (mirrored horizontally so text reads correctly after 180deg flip)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { rotationY = 180f }
-                    .background(Brush.linearGradient(listOf(Color(0xFF14120E), EmpyrObsidian)))
-                    .padding(20.dp)
             ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF1F1F1F), Color(0xFF101010), EmpyrObsidian),
+                            center = Offset(w * 0.5f, h * 0.5f),
+                            radius = w * 0.72f
+                        )
+                    )
+                    val inset = 8.dp.toPx()
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            listOf(EmpyrGoldBright.copy(alpha = 0.35f), EmpyrSilverLight.copy(alpha = 0.16f), EmpyrGold.copy(alpha = 0.28f))
+                        ),
+                        topLeft = Offset(inset, inset),
+                        size = Size(w - inset * 2f, h - inset * 2f),
+                        cornerRadius = CornerRadius(13.dp.toPx(), 13.dp.toPx()),
+                        style = Stroke(width = 0.75.dp.toPx())
+                    )
+                }
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
@@ -657,7 +1236,7 @@ fun DigitalMembershipCard(
                         Text(
                             text = "EST. ${profile.joinedYear}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = EmpyrGraySecondary
+                            color = EmpyrSilverLight
                         )
                     }
 
@@ -667,13 +1246,13 @@ fun DigitalMembershipCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("STANDING", style = MaterialTheme.typography.labelSmall, color = EmpyrGraySecondary)
+                            Text("STANDING", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
                             Text(profile.membershipStatus, style = MaterialTheme.typography.titleMedium, color = EmpyrIvory)
                             Spacer(Modifier.height(10.dp))
-                            Text("DESIGNATION", style = MaterialTheme.typography.labelSmall, color = EmpyrGraySecondary)
+                            Text("DESIGNATION", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
                             Text(profile.position, style = MaterialTheme.typography.titleSmall, color = EmpyrGoldBright)
                             Spacer(Modifier.height(10.dp))
-                            Text("ACCESS ROLE", style = MaterialTheme.typography.labelSmall, color = EmpyrGraySecondary)
+                            Text("ACCESS ROLE", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
                             Text(
                                 text = if (profile.isAdminRole) "EXECUTIVE ADMINISTRATOR" else "REGISTERED MEMBER",
                                 style = MaterialTheme.typography.labelMedium,
@@ -681,14 +1260,13 @@ fun DigitalMembershipCard(
                             )
                         }
                         Spacer(Modifier.width(14.dp))
-                        // Deterministic geometric credential matrix seal
-                        CredentialSealMatrix(seed = profile.memberId, modifier = Modifier.size(86.dp))
+                        CredentialSealMatrix(seed = profile.memberId, modifier = Modifier.size(90.dp))
                     }
 
                     Text(
-                        text = "Property of EMPYR International. Tap card to flip.",
+                        text = "Powered by EMPYR INTERNATIONAL • Tap card to flip",
                         style = MaterialTheme.typography.labelSmall,
-                        color = EmpyrGrayTertiary
+                        color = EmpyrSilverDark
                     )
                 }
             }
@@ -700,7 +1278,7 @@ fun DigitalMembershipCard(
 private fun GoldEmvChip(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         drawRoundRect(
-            brush = Brush.linearGradient(listOf(EmpyrGoldBright, EmpyrGold, EmpyrGoldDeep)),
+            brush = Brush.linearGradient(listOf(EmpyrGoldSpecular, EmpyrGoldBright, EmpyrGold, EmpyrGoldDeep)),
             cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
         )
         drawRoundRect(
@@ -729,16 +1307,31 @@ private fun CredentialSealMatrix(seed: String, modifier: Modifier = Modifier) {
                 .fillMaxSize()
                 .padding(8.dp)
         ) {
-            val grid = 7
+            val grid = 9
             val cell = size.width / grid
             val hash = seed.hashCode()
+            fun drawFinder(r0: Int, c0: Int) {
+                for (r in 0..2) for (c in 0..2) {
+                    if (r == 1 && c == 1) continue
+                    drawRect(
+                        color = EmpyrObsidian,
+                        topLeft = Offset((c0 + c) * cell + 0.5f, (r0 + r) * cell + 0.5f),
+                        size = Size(cell - 1f, cell - 1f)
+                    )
+                }
+            }
+            drawFinder(0, 0)
+            drawFinder(0, grid - 3)
+            drawFinder(grid - 3, 0)
             for (r in 0 until grid) {
                 for (c in 0 until grid) {
-                    val isCorner = (r < 2 && c < 2) || (r < 2 && c >= grid - 2) || (r >= grid - 2 && c < 2)
-                    val bit = ((hash shr ((r * grid + c) % 30)) and 1) == 1
-                    if (isCorner || bit || (r == 3 && c == 3)) {
+                    val inFinder = (r < 3 && c < 3) || (r < 3 && c >= grid - 3) || (r >= grid - 3 && c < 3)
+                    if (inFinder) continue
+                    val bit = ((hash xor (r * 31 + c * 17)) and 1) == 1
+                    val centerGold = r == grid / 2 && c == grid / 2
+                    if (bit || centerGold) {
                         drawRect(
-                            color = if (r == 3 && c == 3) EmpyrGold else EmpyrObsidian,
+                            color = if (centerGold) EmpyrGold else EmpyrObsidian,
                             topLeft = Offset(c * cell + 0.5f, r * cell + 0.5f),
                             size = Size(cell - 1f, cell - 1f)
                         )

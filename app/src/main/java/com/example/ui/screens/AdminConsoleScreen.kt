@@ -343,7 +343,7 @@ fun AdminConsoleScreen(
                                     StatusPill(label = evt.status, tone = statusToneFor(evt.status))
                                     Spacer(Modifier.height(6.dp))
                                     Text(evt.title, style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
-                                    Text("${evt.dateLabel} • ${evt.registeredCount}/${evt.capacity} seats", style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+                                    Text("${evt.dateLabel} • ${evt.registeredCount}/${evt.capacity} ${if (evt.capacity == 1L) "seat" else "seats"}", style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
                                 }
                             }
                             if (evt.status == "UPCOMING") {

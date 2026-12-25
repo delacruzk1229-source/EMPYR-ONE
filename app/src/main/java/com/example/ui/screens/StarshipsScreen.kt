@@ -127,8 +127,11 @@ fun StarshipsScreen(
                                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp),
                                             color = EmpyrGoldBright
                                         )
+                                        val shipWord = if (ships.size == 1) "Active Starship" else "Active Starships"
+                                        val totalFellows = ships.sumOf { it.memberCount }
+                                        val fellowWord = if (totalFellows == 1L) "Affiliated Fellow" else "Affiliated Fellows"
                                         Text(
-                                            text = "${ships.size} Active Starships • ${ships.sumOf { it.memberCount }} Affiliated Fellows",
+                                            text = "${ships.size} $shipWord • $totalFellows $fellowWord",
                                             style = MaterialTheme.typography.titleMedium,
                                             color = EmpyrWhite
                                         )
@@ -297,7 +300,7 @@ fun StarshipDetailScreen(
                     DetailInfoRow("Headquarters", starship.headquarters)
                     DetailInfoRow("Specialty", starship.specialty)
                     DetailInfoRow("Chartered", starship.foundedYear.toString())
-                    DetailInfoRow("Total Strength", "${starship.memberCount} Members")
+                    DetailInfoRow("Total Strength", "${starship.memberCount} ${if (starship.memberCount == 1L) "Member" else "Members"}")
                 }
             }
 

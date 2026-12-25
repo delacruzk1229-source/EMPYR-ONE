@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,31 +24,38 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import com.example.R
 import com.example.data.Announcement
 import com.example.data.DirectoryMember
@@ -59,6 +68,8 @@ import com.example.ui.components.AsyncBannerImage
 import com.example.ui.components.EmpyrSurfaceCard
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.components.MemberAvatarBadge
+import com.example.ui.components.MetallicEmblem3D
+import com.example.ui.components.MetallicShimmerText
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StatusTone
@@ -72,7 +83,11 @@ import com.example.ui.theme.EmpyrGoldContainer
 import com.example.ui.theme.EmpyrGraySecondary
 import com.example.ui.theme.EmpyrHeroOverlay
 import com.example.ui.theme.EmpyrIvory
+import com.example.ui.theme.EmpyrMetallicSurfaceGradient
 import com.example.ui.theme.EmpyrObsidian
+import com.example.ui.theme.EmpyrSilverBevelGradient
+import com.example.ui.theme.EmpyrSilverDark
+import com.example.ui.theme.EmpyrSilverLight
 import com.example.ui.theme.EmpyrWhite
 
 @Composable
@@ -100,6 +115,8 @@ fun DashboardScreen(
     val events = (eventsState as? UiState.Success)?.data.orEmpty()
     val recognitions = (recognitionsState as? UiState.Success)?.data.orEmpty()
 
+    val activeMembersCount = members.count { it.status.equals("ACTIVE", ignoreCase = true) }
+    val upcomingEventsCount = events.count { it.status == "UPCOMING" }
     val pinnedAnnouncement = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
     val featuredEvent = events.firstOrNull { it.status == "UPCOMING" }
 
@@ -110,66 +127,104 @@ fun DashboardScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Brand Header Row
+        // Brand Header Row with 3D Emblem, Notification Icon & Profile Shortcut
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AsyncBannerImage(
-                        resId = R.drawable.ic_empyr_crest,
-                        contentDescription = "EMPYR official logo",
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, EmpyrGold.copy(alpha = 0.55f), CircleShape),
-                        contentScale = ContentScale.Crop
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    MetallicEmblem3D(size = 44.dp, showLightSweep = true, ringWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text(
-                            text = "EMPYR ONE",
+                        MetallicShimmerText(
+                            text = "EMPYR CONNECT",
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontFamily = CinzelFontFamily,
-                                letterSpacing = 2.4.sp,
+                                fontSize = 17.sp,
+                                letterSpacing = 1.7.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = EmpyrGoldBright
+                            maxLines = 1,
+                            durationMillis = 3800,
+                            boldEmboss = true
                         )
                         Text(
                             text = "EMPYR INTERNATIONAL",
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
-                            color = EmpyrGraySecondary
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                            color = EmpyrSilverLight.copy(alpha = 0.8f),
+                            maxLines = 1
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenProfile)
-                        .testTag("dashboard_avatar_button")
-                ) {
-                    MemberAvatarBadge(
-                        initials = profile?.avatarInitials ?: "EM",
-                        size = 48.dp,
-                        highlightGold = isAdmin
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        IconButton(
+                            onClick = onOpenAnnouncements,
+                            modifier = Modifier
+                                .shadow(4.dp, CircleShape)
+                                .clip(CircleShape)
+                                .background(EmpyrMetallicSurfaceGradient)
+                                .border(1.dp, EmpyrSilverBevelGradient, CircleShape)
+                                .testTag("dashboard_notifications_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = "Announcements & notifications",
+                                tint = EmpyrGoldBright,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (announcements.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 8.dp, end = 8.dp)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(EmpyrGoldBright)
+                                    .border(1.dp, EmpyrObsidian, CircleShape)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenProfile)
+                            .testTag("dashboard_avatar_button")
+                    ) {
+                        MemberAvatarBadge(
+                            initials = profile?.avatarInitials ?: "EC",
+                            size = 48.dp,
+                            highlightGold = isAdmin
+                        )
+                    }
                 }
             }
         }
 
-        // Personalized Hero Welcome Banner
+        // Personalized Hero Welcome Section
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(188.dp)
+                    .height(194.dp)
+                    .shadow(
+                        elevation = 12.dp,
+                        shape = RoundedCornerShape(20.dp),
+                        ambientColor = EmpyrGold.copy(alpha = 0.25f)
+                    )
                     .clip(RoundedCornerShape(20.dp))
                     .border(
                         width = 1.dp,
-                        brush = Brush.linearGradient(listOf(EmpyrGoldBright.copy(alpha = 0.7f), EmpyrDivider)),
+                        brush = Brush.linearGradient(
+                            listOf(EmpyrGoldBright.copy(alpha = 0.8f), EmpyrSilverDark.copy(alpha = 0.4f), EmpyrGold.copy(alpha = 0.35f))
+                        ),
                         shape = RoundedCornerShape(20.dp)
                     )
             ) {
@@ -219,7 +274,7 @@ fun DashboardScreen(
                             Text(
                                 text = "${profile?.position ?: "Registered Fellow"} • ${profile?.starshipName ?: "EMPYR Fleet"}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = EmpyrIvory.copy(alpha = 0.85f),
+                                color = EmpyrSilverLight,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -229,20 +284,23 @@ fun DashboardScreen(
             }
         }
 
-        // Organization KPI Strip
+        // Organization Overview (4 exact metrics from specification)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MetricTile("Members", members.size.toString(), Modifier.weight(1f), onOpenDirectory)
-                MetricTile("Starships", starships.size.toString(), Modifier.weight(1f), onOpenStarships)
-                MetricTile("Events", events.count { it.status == "UPCOMING" }.toString(), Modifier.weight(1f), onOpenEvents)
-                MetricTile("Honors", recognitions.size.toString(), Modifier.weight(1f), onOpenRecognitions)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(title = "Organization Overview")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MetricTile("Registered", members.size.toString(), Modifier.weight(1f), onOpenDirectory)
+                    MetricTile("Active", activeMembersCount.toString(), Modifier.weight(1f), onOpenDirectory)
+                    MetricTile("Starships", starships.size.toString(), Modifier.weight(1f), onOpenStarships)
+                    MetricTile("Upcoming", upcomingEventsCount.toString(), Modifier.weight(1f), onOpenEvents)
+                }
             }
         }
 
-        // Executive Admin Banner (Only for Admin Role)
+        // Executive Admin Banner (Only for Authorized Admin Role)
         if (isAdmin) {
             item {
                 EmpyrSurfaceCard(
@@ -259,7 +317,7 @@ fun DashboardScreen(
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(EmpyrGoldContainer)
-                                .border(1.dp, EmpyrGold.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
+                                .border(1.dp, EmpyrGold.copy(alpha = 0.65f), RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(26.dp))
@@ -272,7 +330,7 @@ fun DashboardScreen(
                                 color = EmpyrGoldBright
                             )
                             Text(
-                                text = "Approve members, edit Starships, publish notices & review audit logs",
+                                text = "Manage members, Starships, announcements, events & audit logs",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = EmpyrGraySecondary
                             )
@@ -282,32 +340,32 @@ fun DashboardScreen(
             }
         }
 
-        // Quick Access Module Grid
+        // Quick Access (All 6 requested centers)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(title = "Executive Modules")
+                SectionHeader(title = "Quick Access")
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickAccessTile("Member Directory", Icons.Default.Groups, onOpenDirectory, Modifier.weight(1f).testTag("quick_directory"))
+                    QuickAccessTile("Starship Center", Icons.Default.RocketLaunch, onOpenStarships, Modifier.weight(1f).testTag("quick_starships"))
+                }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickAccessTile("Announcements", Icons.Default.Campaign, onOpenAnnouncements, Modifier.weight(1f).testTag("quick_announcements"))
+                    QuickAccessTile("Events & Activities", Icons.Default.Event, onOpenEvents, Modifier.weight(1f).testTag("quick_events"))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickAccessTile("Recognition", Icons.Default.WorkspacePremium, onOpenRecognitions, Modifier.weight(1f).testTag("quick_recognition"))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickAccessTile("Resources", Icons.Default.FolderCopy, onOpenResources, Modifier.weight(1f).testTag("quick_resources"))
-                    QuickAccessTile("Digital Card", Icons.Default.Badge, onOpenProfile, Modifier.weight(1f).testTag("quick_digital_card"))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickAccessTile("Directory", Icons.Default.Groups, onOpenDirectory, Modifier.weight(1f).testTag("quick_directory"))
-                    QuickAccessTile("Starships", Icons.Default.RocketLaunch, onOpenStarships, Modifier.weight(1f).testTag("quick_starships"))
                 }
             }
         }
 
-        // Pinned Executive Directive
+        // Latest Announcements (Featured Pinned Notice)
         pinnedAnnouncement?.let { notice ->
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        title = "Executive Directive",
-                        actionLabel = "All Notices",
+                        title = "Latest Announcements",
+                        actionLabel = "View All",
                         onAction = onOpenAnnouncements
                     )
                     EmpyrSurfaceCard(
@@ -320,10 +378,9 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Default.PushPin, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(6.dp))
-                                StatusPill(label = notice.priority, tone = statusToneFor(notice.priority))
+                                StatusPill(label = notice.category, tone = statusToneFor(notice.priority))
                             }
                             Text(notice.publishedLabel, style = MaterialTheme.typography.labelSmall, color = EmpyrGraySecondary)
                         }
@@ -340,40 +397,55 @@ fun DashboardScreen(
                         Spacer(Modifier.height(12.dp))
                         GoldHairlineDivider()
                         Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "${notice.authorName} • ${notice.authorRole}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = EmpyrGoldBright
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${notice.authorName} • ${notice.authorRole}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = EmpyrSilverLight,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "READ MORE",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = EmpyrGoldBright
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Featured Upcoming Summit
+        // Upcoming Activities
         featuredEvent?.let { evt ->
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        title = "Upcoming Convocation",
+                        title = "Upcoming Activities",
                         actionLabel = "Calendar",
                         onAction = onOpenEvents
                     )
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .shadow(10.dp, RoundedCornerShape(18.dp))
                             .clip(RoundedCornerShape(18.dp))
                             .clickable(onClick = onOpenEvents)
                             .testTag("dashboard_featured_event"),
                         shape = RoundedCornerShape(18.dp),
                         color = EmpyrCard,
-                        border = BorderStroke(1.dp, EmpyrDivider)
+                        border = BorderStroke(1.dp, EmpyrSilverBevelGradient)
                     ) {
                         Column {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(132.dp)
+                                    .height(136.dp)
                             ) {
                                 AsyncBannerImage(
                                     resId = R.drawable.img_empyr_summit,
@@ -384,7 +456,7 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .background(
-                                            Brush.verticalGradient(listOf(Color(0x220B0B0B), Color(0xEE171717)))
+                                            Brush.verticalGradient(listOf(Color(0x22080808), Color(0xF0191919)))
                                         )
                                         .padding(14.dp)
                                 ) {
@@ -429,11 +501,11 @@ fun DashboardScreen(
             }
         }
 
-        // Additional Recent Updates
-        if (announcements.size > 1) {
+        // Recent Organization Activity
+        if (announcements.size > 1 || recognitions.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(title = "Recent Organization Updates")
+                    SectionHeader(title = "Recent Organization Activity")
                     announcements.drop(1).take(2).forEach { ann ->
                         EmpyrSurfaceCard(onClick = onOpenAnnouncements) {
                             Row(
@@ -456,11 +528,36 @@ fun DashboardScreen(
                             )
                         }
                     }
+                    recognitions.firstOrNull()?.let { rec ->
+                        EmpyrSurfaceCard(onClick = onOpenRecognitions) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(22.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(rec.awardTitle, style = MaterialTheme.typography.titleSmall, color = EmpyrGoldBright)
+                                    Text("Awarded to ${rec.recipientName} • ${rec.seasonLabel}", style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        item { Spacer(Modifier.height(16.dp)) }
+        // Branded Footer
+        item {
+            Spacer(Modifier.height(6.dp))
+            GoldHairlineDivider()
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "One Organization. One Community. One Connection.\nPowered by EMPYR INTERNATIONAL.",
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp, lineHeight = 16.sp),
+                color = EmpyrSilverDark,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(16.dp))
+        }
     }
 }
 
@@ -471,32 +568,55 @@ private fun MetricTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(stiffness = 800f, dampingRatio = 0.7f),
+        label = "metric_press"
+    )
+
     Surface(
         modifier = modifier
-            .heightIn(min = 72.dp)
+            .heightIn(min = 76.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .shadow(6.dp, RoundedCornerShape(14.dp), ambientColor = EmpyrGold.copy(alpha = 0.16f))
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(color = EmpyrGoldBright.copy(alpha = 0.25f)),
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(14.dp),
         color = EmpyrCard,
-        border = BorderStroke(1.dp, EmpyrDivider)
+        border = BorderStroke(1.dp, EmpyrSilverBevelGradient)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineLarge.copy(fontFamily = CinzelFontFamily),
-                color = EmpyrGoldBright
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                color = EmpyrGraySecondary,
-                maxLines = 1
-            )
+        Box(modifier = Modifier.background(EmpyrMetallicSurfaceGradient)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                MetallicShimmerText(
+                    text = value,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontFamily = CinzelFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1,
+                    durationMillis = 5200
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp),
+                    color = EmpyrGraySecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -508,36 +628,53 @@ private fun QuickAccessTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressY by animateFloatAsState(
+        targetValue = if (pressed) 2f else 0f,
+        animationSpec = spring(stiffness = 800f, dampingRatio = 0.7f),
+        label = "quick_press"
+    )
+
     Surface(
         modifier = modifier
             .heightIn(min = 64.dp)
+            .graphicsLayer { translationY = pressY * density }
+            .shadow(5.dp, RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(color = EmpyrGoldBright.copy(alpha = 0.25f)),
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(14.dp),
         color = EmpyrCard,
-        border = BorderStroke(1.dp, EmpyrDivider)
+        border = BorderStroke(1.dp, Brush.linearGradient(listOf(EmpyrSilverLight.copy(alpha = 0.25f), EmpyrDivider)))
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(EmpyrGoldContainer),
-                contentAlignment = Alignment.Center
+        Box(modifier = Modifier.background(EmpyrMetallicSurfaceGradient)) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(19.dp))
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(EmpyrGoldContainer)
+                        .border(0.75.dp, EmpyrGold.copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(19.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = EmpyrIvory,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                color = EmpyrIvory,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

@@ -235,7 +235,7 @@ fun EventsScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("${event.registeredCount} / ${event.capacity} Seats Confirmed", style = MaterialTheme.typography.labelSmall, color = EmpyrIvory)
+                                    Text("${event.registeredCount} / ${event.capacity} ${if (event.capacity == 1L) "Seat" else "Seats"} Confirmed", style = MaterialTheme.typography.labelSmall, color = EmpyrIvory)
                                     Text(event.dressCode, style = MaterialTheme.typography.labelSmall, color = EmpyrGoldBright)
                                 }
                                 Spacer(Modifier.height(6.dp))

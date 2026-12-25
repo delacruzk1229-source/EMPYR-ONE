@@ -76,15 +76,18 @@ fun DirectoryScreen(
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedStarshipId by remember { mutableStateOf("ALL") }
+    var selectedStatus by remember { mutableStateOf("ALL") }
     var selectedMember by remember { mutableStateOf<DirectoryMember?>(null) }
 
+    val statusOptions = listOf("ALL", "ACTIVE", "PENDING", "SUSPENDED")
     val starships = (starshipsState as? UiState.Success)?.data.orEmpty()
     val members = (directoryState as? UiState.Success)?.data.orEmpty()
 
-    val filteredMembers by remember(members, searchQuery, selectedStarshipId) {
+    val filteredMembers by remember(members, searchQuery, selectedStarshipId, selectedStatus) {
         derivedStateOf {
             members.filter { m ->
                 val matchesShip = selectedStarshipId == "ALL" || m.starshipId == selectedStarshipId
+                val matchesStatus = selectedStatus == "ALL" || m.status.equals(selectedStatus, ignoreCase = true)
                 val q = searchQuery.trim().lowercase()
                 val matchesQuery = q.isEmpty() ||
                     m.fullName.lowercase().contains(q) ||
@@ -92,7 +95,7 @@ fun DirectoryScreen(
                     m.position.lowercase().contains(q) ||
                     m.starshipName.lowercase().contains(q) ||
                     m.division.lowercase().contains(q)
-                matchesShip && matchesQuery
+                matchesShip && matchesStatus && matchesQuery
             }
         }
     }
@@ -102,16 +105,21 @@ fun DirectoryScreen(
             .fillMaxSize()
             .background(EmpyrObsidian)
     ) {
+        val profileCountLabel = when (members.size) {
+            0 -> "No official EMPYR profiles yet"
+            1 -> "1 official EMPYR profile"
+            else -> "${members.size} official EMPYR profiles"
+        }
         EmpyrTopBar(
             title = "Member Directory",
-            subtitle = "${members.size} official EMPYR profiles"
+            subtitle = profileCountLabel
         )
 
         // Search Bar
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search name, ID, position or Starship", color = EmpyrGraySecondary) },
+            placeholder = { Text("Search name, ID, position, or Starship", color = EmpyrGraySecondary) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = EmpyrGold) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -186,7 +194,36 @@ fun DirectoryScreen(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
+
+        // Membership Status Filter Chips
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(statusOptions) { st ->
+                FilterChip(
+                    selected = selectedStatus == st,
+                    onClick = { selectedStatus = st },
+                    label = { Text(if (st == "ALL") "ALL STATUS" else st) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = EmpyrCard,
+                        labelColor = EmpyrGraySecondary,
+                        selectedContainerColor = EmpyrGoldContainer,
+                        selectedLabelColor = EmpyrGoldBright
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selectedStatus == st,
+                        borderColor = EmpyrDivider,
+                        selectedBorderColor = EmpyrGold
+                    )
+                )
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
 
         when (directoryState) {
             is UiState.Loading -> EmpyrLoadingBox("Loading official directory...")
@@ -199,7 +236,7 @@ fun DirectoryScreen(
                         description = if (members.isEmpty()) {
                             "The official member roster will appear here once published by leadership."
                         } else {
-                            "Try adjusting your search query or Starship filter."
+                            "Try adjusting your search or filters."
                         }
                     )
                 } else {
