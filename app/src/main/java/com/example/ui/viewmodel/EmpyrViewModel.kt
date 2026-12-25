@@ -454,7 +454,9 @@ class EmpyrViewModel(
                 myInitials = currentMemberInitials(),
                 otherUid = member.ownerUid,
                 otherScreenName = member.publicScreenName,
-                otherInitials = member.avatarInitials.ifBlank { "EM" }
+                otherInitials = member.avatarInitials.ifBlank { "EM" },
+                myPhotoData = (userProfile.value as? UiState.Success)?.data?.photoData,
+                otherPhotoData = member.photoData
             )
             _isBusy.value = false
             res.fold(
