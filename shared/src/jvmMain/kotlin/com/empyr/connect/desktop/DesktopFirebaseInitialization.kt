@@ -13,9 +13,6 @@ import java.util.Properties
  * public Firebase client configuration, never a service-account key.
  */
 fun initializeDesktopFirebase() {
-    val context = Application()
-    if (Firebase.apps(context).isNotEmpty()) return
-
     val properties = Properties()
     val stream = object {}.javaClass.classLoader
         ?.getResourceAsStream("firebase-desktop.properties")
@@ -36,6 +33,9 @@ fun initializeDesktopFirebase() {
             println("[EMPYR CONNECT Firebase] $msg")
         }
     })
+
+    val context = Application()
+    if (Firebase.apps(context).isNotEmpty()) return
 
     Firebase.initialize(
         context = context,
