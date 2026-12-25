@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
@@ -629,7 +631,15 @@ private fun AuthenticatedEmpyrShell(
                         composable(EmpyrRoutes.MAIN) {
                             HorizontalPager(
                                 state = pagerState,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize(),
+                                // Require a deliberate drag to change the main tab and never fling
+                                // across multiple destinations. Nested horizontal scrollers retain
+                                // their normal Compose nested-scroll priority.
+                                flingBehavior = PagerDefaults.flingBehavior(
+                                    state = pagerState,
+                                    pagerSnapDistance = PagerSnapDistance.atMost(1),
+                                    snapPositionalThreshold = 0.65f
+                                )
                             ) { page ->
                                 when (page) {
                                     0 -> DashboardScreen(
