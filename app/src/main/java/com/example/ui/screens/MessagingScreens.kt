@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -358,6 +359,7 @@ fun ChatDetailScreen(
     onMarkRead: (Conversation) -> Unit,
     onSendMessage: (Conversation, String) -> Unit,
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
+    onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
     onOpenMemberProfile: (String) -> Unit = {},
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
@@ -395,6 +397,7 @@ fun ChatDetailScreen(
     val messages by observeMessages(conversation.id).collectAsStateWithLifecycle(initialValue = emptyList())
     var draft by remember { mutableStateOf("") }
     var showEditGroup by remember { mutableStateOf(false) }
+    var showAddMembers by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(conversation.id, messages.size) {
@@ -426,6 +429,16 @@ fun ChatDetailScreen(
                         } else Modifier
                     )
                     if (isGroupConversation) {
+                        IconButton(
+                            onClick = { showAddMembers = true },
+                            modifier = Modifier.testTag("chat_add_members_btn")
+                        ) {
+                            Icon(
+                                Icons.Default.GroupAdd,
+                                contentDescription = "Add members to group",
+                                tint = if (dark) EmpyrGoldBright else cs.primary
+                            )
+                        }
                         IconButton(
                             onClick = { showEditGroup = true },
                             modifier = Modifier.testTag("chat_edit_group_btn")
@@ -544,6 +557,100 @@ fun ChatDetailScreen(
                     }
                 }
             }
+        }
+
+        if (showAddMembers && isGroupConversation) {
+            var memberQuery by remember { mutableStateOf("") }
+            var selectedUids by remember { mutableStateOf(setOf<String>()) }
+            val existingUids = conversation.participantUids.toSet()
+            val candidates = directoryMembers.filter { member ->
+                member.ownerUid.isNotBlank() &&
+                    member.ownerUid !in existingUids &&
+                    member.ownerUid != currentUserId &&
+                    (member.status == "ACTIVE" || member.status == "HONORARY") &&
+                    (memberQuery.isBlank() || member.publicScreenName.contains(memberQuery, ignoreCase = true))
+            }
+            AlertDialog(
+                onDismissRequest = { showAddMembers = false },
+                containerColor = cs.surface,
+                title = { Text("Add Members", color = cs.onSurface) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Choose approved members who are not in this group yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = memberQuery,
+                            onValueChange = { memberQuery = it },
+                            placeholder = { Text("Search members") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (candidates.isEmpty()) {
+                            Text(
+                                if (memberQuery.isBlank()) "Everyone eligible is already in this group."
+                                else "No matching approved members found.",
+                                color = cs.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                candidates.take(30).forEach { member ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            selectedUids = if (member.ownerUid in selectedUids) {
+                                                selectedUids - member.ownerUid
+                                            } else {
+                                                selectedUids + member.ownerUid
+                                            }
+                                        }.padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = member.ownerUid in selectedUids,
+                                            onCheckedChange = { checked ->
+                                                selectedUids = if (checked) selectedUids + member.ownerUid
+                                                else selectedUids - member.ownerUid
+                                            }
+                                        )
+                                        MemberAvatarBadge(
+                                            initials = member.avatarInitials,
+                                            size = 34.dp,
+                                            photoData = member.photoData
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            member.publicScreenName,
+                                            color = cs.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = selectedUids.isNotEmpty(),
+                        onClick = {
+                            val selected = directoryMembers.filter { it.ownerUid in selectedUids }
+                            showAddMembers = false
+                            onAddGroupMembers(conversation.id, selected)
+                        }
+                    ) {
+                        Text("Add ${selectedUids.size} Member${if (selectedUids.size == 1) "" else "s"}")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddMembers = false }) { Text("Cancel") }
+                }
+            )
         }
 
         if (showEditGroup && isGroupConversation) {
