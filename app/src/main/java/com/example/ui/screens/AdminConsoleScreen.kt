@@ -83,6 +83,7 @@ fun AdminConsoleScreen(
     initialTab: String = "OVERVIEW",
     onSeedSampleData: () -> Unit,
     onUpdateMember: (UserProfile, String, String, String, String, String, String) -> Unit,
+    onDeleteMember: (UserProfile) -> Unit = {},
     onSaveStarship: (String?, String, String, String, String, String, String, String, String, String, Long, Long) -> Unit,
     onPublishAnnouncement: (String, String, String, String, Boolean, String) -> Unit,
     onDeleteAnnouncement: (Announcement) -> Unit,
@@ -432,7 +433,8 @@ fun AdminConsoleScreen(
             onSave = { status, tier, shipId, shipName, pos, role ->
                 onUpdateMember(member, status, tier, shipId, shipName, pos, role)
                 editingMember = null
-            }
+            },
+            onDeleteMember = onDeleteMember
         )
     }
 
