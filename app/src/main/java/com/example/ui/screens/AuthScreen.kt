@@ -252,14 +252,18 @@ fun AuthScreen(
                     )
 
                     Spacer(Modifier.height(6.dp))
-                    Text(
+                    MetallicShimmerText(
                         text = "EMPYR INTERNATIONAL",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            letterSpacing = 2.6.sp,
-                            fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = CinzelFontFamily,
+                            fontSize = 17.sp,
+                            letterSpacing = 2.1.sp,
+                            fontWeight = FontWeight.Black
                         ),
-                        color = EmpyrSilverLight,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        durationMillis = 3400,
+                        boldEmboss = true
                     )
 
                     Spacer(Modifier.height(14.dp))
