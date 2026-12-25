@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/app-improvements
+      - fix/message-avatars-group-name-birthdays
   workflow_dispatch:
 
 permissions:
