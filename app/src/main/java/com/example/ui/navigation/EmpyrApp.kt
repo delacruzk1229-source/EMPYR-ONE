@@ -922,6 +922,7 @@ private fun AuthenticatedEmpyrShell(
                                         onMarkRead = viewModel::markConversationRead,
                                         onSendMessage = viewModel::sendMessage,
                                         onUpdateGroupDetails = viewModel::updateGroupDetails,
+                                        onAddGroupMembers = viewModel::addGroupMembers,
                                         onOpenMemberProfile = { uid ->
                                             navController.navigate(EmpyrRoutes.memberProfile(uid))
                                         },
