@@ -53,7 +53,8 @@ fun ManageMemberDialog(
     member: UserProfile,
     starships: List<Starship>,
     onDismiss: () -> Unit,
-    onSave: (status: String, tier: String, starshipId: String, starshipName: String, position: String, role: String) -> Unit
+    onSave: (status: String, tier: String, starshipId: String, starshipName: String, position: String, role: String) -> Unit,
+    onDeleteMember: (UserProfile) -> Unit = {}
 ) {
     val statuses = listOf("PENDING", "ACTIVE", "HONORARY", "SUSPENDED")
     val tiers = listOf("APPLICANT", "MEMBER", "OFFICER", "ADMIN", "COMMANDER", "CO-FOUNDER", "FOUNDER")
@@ -66,6 +67,7 @@ fun ManageMemberDialog(
     var selectedShipId by remember { mutableStateOf(member.starshipId.ifBlank { starships.firstOrNull()?.id.orEmpty() }) }
     var position by remember { mutableStateOf(member.position) }
     var showSuspendConfirmation by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     val selectedShipName = starships.firstOrNull { it.id == selectedShipId }?.name ?: member.starshipName
 
@@ -125,6 +127,11 @@ fun ManageMemberDialog(
                     colors = adminFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (!isFounderAdmin) {
+                    TextButton(onClick = { showDeleteConfirmation = true }) {
+                        Text("PERMANENTLY DELETE MEMBER", color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         },
         confirmButton = {
@@ -147,6 +154,34 @@ fun ManageMemberDialog(
             TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) }
         }
     )
+
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Permanently Delete Member?", color = MaterialTheme.colorScheme.error) },
+            text = {
+                Text(
+                    "This permanently deletes ${member.publicScreenName}'s Firebase sign-in account and removes their member profile, directory entry, birthday listing, verification tokens, and device tokens. Their existing conversation history is retained for the other participants. This action cannot be undone.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        onDeleteMember(member)
+                        onDismiss()
+                    }
+                ) { Text("DELETE MEMBER PERMANENTLY", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) {
+                    Text("CANCEL", color = EmpyrGoldBright)
+                }
+            }
+        )
+    }
 
     if (showSuspendConfirmation) {
         AlertDialog(
