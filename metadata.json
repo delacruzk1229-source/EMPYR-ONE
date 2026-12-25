@@ -1,0 +1,6 @@
+{
+  "name": "EMPYR ONE",
+  "description": "The official EMPYR International organization management platform for registered members and administrators, featuring Starship management, digital membership cards, member directory, announcements, events, recognition center, and official resources.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

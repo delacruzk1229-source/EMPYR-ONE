@@ -1,0 +1,444 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'darylaxl28@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidAdminRecord(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 100 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.memberId is string && data.memberId.size() >= 3 && data.memberId.size() <= 40 &&
+             data.role in ['MEMBER', 'ADMIN'] &&
+             data.membershipStatus in ['PENDING', 'ACTIVE', 'HONORARY', 'SUSPENDED'] &&
+             data.tier in ['APPLICANT', 'MEMBER', 'OFFICER', 'FELLOW', 'FOUNDER'] &&
+             data.starshipId is string && data.starshipId.size() <= 128 &&
+             data.starshipName is string && data.starshipName.size() <= 100 &&
+             data.position is string && data.position.size() <= 100 &&
+             data.bio is string && data.bio.size() <= 500 &&
+             data.joinedYear is int && data.joinedYear >= 2000 && data.joinedYear <= 2100 &&
+             data.avatarInitials is string && data.avatarInitials.size() <= 4 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 160)) &&
+             (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 40)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDirectoryMember(data) {
+      return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+             data.memberId is string && data.memberId.size() >= 3 && data.memberId.size() <= 40 &&
+             data.position is string && data.position.size() >= 1 && data.position.size() <= 100 &&
+             data.starshipId is string && data.starshipId.size() >= 1 && data.starshipId.size() <= 128 &&
+             data.starshipName is string && data.starshipName.size() >= 1 && data.starshipName.size() <= 100 &&
+             data.division is string && data.division.size() >= 1 && data.division.size() <= 80 &&
+             data.tier in ['APPLICANT', 'MEMBER', 'OFFICER', 'FELLOW', 'FOUNDER'] &&
+             data.status in ['ACTIVE', 'HONORARY', 'PENDING'] &&
+             data.directoryStatus in ['PUBLISHED', 'PENDING', 'ARCHIVED'] &&
+             data.joinedYear is int && data.joinedYear >= 2000 && data.joinedYear <= 2100 &&
+             data.awardsCount is int && data.awardsCount >= 0 && data.awardsCount <= 500 &&
+             data.bio is string && data.bio.size() <= 500 &&
+             data.avatarInitials is string && data.avatarInitials.size() >= 1 && data.avatarInitials.size() <= 4 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStarship(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             data.code is string && data.code.size() >= 2 && data.code.size() <= 20 &&
+             data.region is string && data.region.size() >= 2 && data.region.size() <= 80 &&
+             data.motto is string && data.motto.size() <= 200 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.commanderName is string && data.commanderName.size() >= 1 && data.commanderName.size() <= 100 &&
+             data.memberCount is int && data.memberCount >= 0 && data.memberCount <= 10000 &&
+             data.foundedYear is int && data.foundedYear >= 2000 && data.foundedYear <= 2100 &&
+             data.specialty is string && data.specialty.size() <= 120 &&
+             data.headquarters is string && data.headquarters.size() <= 120 &&
+             data.status in ['ACTIVE', 'CHARTERING', 'ARCHIVED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() >= 5 && data.body.size() <= 4000 &&
+             data.category in ['EXECUTIVE', 'STARSHIP', 'EVENT', 'POLICY', 'RECOGNITION'] &&
+             data.priority in ['STANDARD', 'IMPORTANT', 'URGENT'] &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             data.authorRole is string && data.authorRole.size() <= 100 &&
+             data.authorUid is string && isValidId(data.authorUid) &&
+             data.status in ['PUBLISHED', 'DRAFT'] &&
+             data.pinned is bool &&
+             data.publishedLabel is string && data.publishedLabel.size() <= 60 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEmpyrEvent(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+             data.description is string && data.description.size() <= 2000 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 80 &&
+             data.timeLabel is string && data.timeLabel.size() <= 60 &&
+             data.location is string && data.location.size() >= 1 && data.location.size() <= 160 &&
+             data.category in ['SUMMIT', 'GALA', 'BRIEFING', 'WORKSHOP', 'FELLOWSHIP'] &&
+             data.starshipId is string && data.starshipId.size() <= 128 &&
+             data.capacity is int && data.capacity >= 1 && data.capacity <= 50000 &&
+             data.registeredCount is int && data.registeredCount >= 0 && data.registeredCount <= 50000 &&
+             data.dressCode is string && data.dressCode.size() <= 80 &&
+             data.status in ['UPCOMING', 'COMPLETED', 'CANCELLED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEventRegistration(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.eventId is string && isValidId(data.eventId) &&
+             data.eventTitle is string && data.eventTitle.size() >= 1 && data.eventTitle.size() <= 160 &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 100 &&
+             data.memberId is string && data.memberId.size() <= 40 &&
+             data.attendanceStatus in ['REGISTERED', 'CHECKED_IN', 'CANCELLED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRecognition(data) {
+      return data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 100 &&
+             data.recipientMemberId is string && data.recipientMemberId.size() <= 40 &&
+             data.starshipName is string && data.starshipName.size() <= 100 &&
+             data.awardTitle is string && data.awardTitle.size() >= 2 && data.awardTitle.size() <= 160 &&
+             data.category in ['LEADERSHIP', 'EXCELLENCE', 'INNOVATION', 'SERVICE', 'LEGACY'] &&
+             data.citation is string && data.citation.size() <= 1000 &&
+             data.seasonLabel is string && data.seasonLabel.size() >= 1 && data.seasonLabel.size() <= 60 &&
+             data.status in ['PUBLISHED', 'DRAFT'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidResourceDocument(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.category in ['CHARTER', 'GUIDELINES', 'FORMS', 'REPORTS', 'BRANDING'] &&
+             data.fileType in ['PDF', 'DOCX', 'XLSX', 'KIT'] &&
+             data.fileSizeLabel is string && data.fileSizeLabel.size() >= 1 && data.fileSizeLabel.size() <= 40 &&
+             data.version is string && data.version.size() >= 1 && data.version.size() <= 30 &&
+             data.referenceCode is string && data.referenceCode.size() <= 60 &&
+             data.downloadUrl is string && data.downloadUrl.size() <= 500 &&
+             data.status in ['PUBLISHED', 'DRAFT'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && isValidId(data.actorUid) &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. Trusted Admin Roster
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminUid) &&
+                       incoming().keys().hasAll(['userId', 'label', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'label', 'createdAt', 'updatedAt']) &&
+                       incoming().userId == adminUid &&
+                       isValidAdminRecord(incoming());
+      allow update: if isAdmin() && isValidId(adminUid) &&
+                       isValidAdminRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // 2. Private User Profiles (PII Isolated to Owner & Admins)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'memberId', 'role', 'membershipStatus', 'tier', 'starshipId', 'starshipName', 'position', 'bio', 'joinedYear', 'avatarInitials', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'memberId', 'role', 'membershipStatus', 'tier', 'starshipId', 'starshipName', 'position', 'bio', 'joinedYear', 'avatarInitials', 'email', 'phone', 'createdAt', 'updatedAt']) &&
+                       incoming().userId == userId &&
+                       isValidUserProfile(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           isOwner(userId) &&
+                           incoming().role == 'MEMBER' &&
+                           incoming().membershipStatus == 'PENDING' &&
+                           incoming().tier == 'APPLICANT'
+                         )
+                       );
+
+      allow update: if isSignedIn() && isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           isOwner(userId) &&
+                           incoming().role == existing().role &&
+                           incoming().membershipStatus == existing().membershipStatus &&
+                           incoming().tier == existing().tier &&
+                           incoming().memberId == existing().memberId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'phone', 'email', 'position', 'avatarInitials', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 3. Official Non-PII Member Directory
+    match /directory/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() &&
+                    (existing().directoryStatus == 'PUBLISHED' || existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.directoryStatus == 'PUBLISHED' || resource.data.ownerUid == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(entryId) &&
+                       incoming().keys().hasAll(['ownerUid', 'fullName', 'memberId', 'position', 'starshipId', 'starshipName', 'division', 'tier', 'status', 'directoryStatus', 'joinedYear', 'awardsCount', 'bio', 'avatarInitials', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'fullName', 'memberId', 'position', 'starshipId', 'starshipName', 'division', 'tier', 'status', 'directoryStatus', 'joinedYear', 'awardsCount', 'bio', 'avatarInitials', 'createdAt', 'updatedAt']) &&
+                       isValidDirectoryMember(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           incoming().ownerUid == request.auth.uid &&
+                           incoming().status == 'PENDING' &&
+                           incoming().directoryStatus == 'PENDING' &&
+                           incoming().tier == 'APPLICANT' &&
+                           incoming().awardsCount == 0
+                         )
+                       );
+
+      allow update: if isSignedIn() && isValidId(entryId) &&
+                       isValidDirectoryMember(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().ownerUid == request.auth.uid &&
+                           incoming().ownerUid == existing().ownerUid &&
+                           incoming().status == existing().status &&
+                           incoming().directoryStatus == existing().directoryStatus &&
+                           incoming().tier == existing().tier &&
+                           incoming().awardsCount == existing().awardsCount &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'bio', 'position', 'avatarInitials', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    // 4. Starships
+    match /starships/{starshipId} {
+      allow get: if isValidId(starshipId) && isSignedIn() &&
+                    (existing().status == 'ACTIVE' || existing().status == 'CHARTERING' || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.status in ['ACTIVE', 'CHARTERING'] || isAdmin());
+
+      allow create: if isAdmin() && isValidId(starshipId) &&
+                       incoming().keys().hasAll(['name', 'code', 'region', 'motto', 'description', 'commanderName', 'memberCount', 'foundedYear', 'specialty', 'headquarters', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'code', 'region', 'motto', 'description', 'commanderName', 'memberCount', 'foundedYear', 'specialty', 'headquarters', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidStarship(incoming());
+
+      allow update: if isAdmin() && isValidId(starshipId) &&
+                       isValidStarship(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'region', 'motto', 'description', 'commanderName', 'memberCount', 'foundedYear', 'specialty', 'headquarters', 'status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(starshipId);
+    }
+
+    // 5. Announcements
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isSignedIn() &&
+                    (existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.status == 'PUBLISHED' || isAdmin());
+
+      allow create: if isAdmin() && isValidId(announcementId) &&
+                       incoming().keys().hasAll(['title', 'body', 'category', 'priority', 'authorName', 'authorRole', 'authorUid', 'status', 'pinned', 'publishedLabel', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'body', 'category', 'priority', 'authorName', 'authorRole', 'authorUid', 'status', 'pinned', 'publishedLabel', 'createdAt', 'updatedAt']) &&
+                       incoming().authorUid == request.auth.uid &&
+                       isValidAnnouncement(incoming());
+
+      allow update: if isAdmin() && isValidId(announcementId) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'priority', 'authorName', 'authorRole', 'status', 'pinned', 'publishedLabel', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // 6. Events
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn() &&
+                    (existing().status in ['UPCOMING', 'COMPLETED'] || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.status in ['UPCOMING', 'COMPLETED'] || isAdmin());
+
+      allow create: if isAdmin() && isValidId(eventId) &&
+                       incoming().keys().hasAll(['title', 'description', 'dateLabel', 'timeLabel', 'location', 'category', 'starshipId', 'capacity', 'registeredCount', 'dressCode', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'description', 'dateLabel', 'timeLabel', 'location', 'category', 'starshipId', 'capacity', 'registeredCount', 'dressCode', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidEmpyrEvent(incoming());
+
+      allow update: if isSignedIn() && isValidId(eventId) &&
+                       isValidEmpyrEvent(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().status == 'UPCOMING' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt']) &&
+                           (incoming().registeredCount == existing().registeredCount + 1 ||
+                            incoming().registeredCount == existing().registeredCount - 1)
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // 7. Event Registrations & Attendance Tracking
+    match /eventRegistrations/{registrationId} {
+      allow get: if isValidId(registrationId) && isSignedIn() &&
+                    (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(registrationId) &&
+                       incoming().keys().hasAll(['userId', 'eventId', 'eventTitle', 'memberName', 'memberId', 'attendanceStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'eventId', 'eventTitle', 'memberName', 'memberId', 'attendanceStatus', 'createdAt', 'updatedAt']) &&
+                       isValidEventRegistration(incoming()) &&
+                       registrationId == incoming().eventId + '_' + incoming().userId &&
+                       exists(/databases/$(database)/documents/events/$(incoming().eventId)) &&
+                       (
+                         isAdmin() ||
+                         (incoming().userId == request.auth.uid && incoming().attendanceStatus == 'REGISTERED')
+                       );
+
+      allow update: if isSignedIn() && isValidId(registrationId) &&
+                       isValidEventRegistration(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().eventId == existing().eventId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           incoming().attendanceStatus in ['REGISTERED', 'CHECKED_IN', 'CANCELLED'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['attendanceStatus', 'memberName', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isValidId(registrationId) && isSignedIn() &&
+                       (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 8. Recognition Center
+    match /recognitions/{recognitionId} {
+      allow get: if isValidId(recognitionId) && isSignedIn() &&
+                    (existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.status == 'PUBLISHED' || isAdmin());
+
+      allow create: if isAdmin() && isValidId(recognitionId) &&
+                       incoming().keys().hasAll(['recipientName', 'recipientMemberId', 'starshipName', 'awardTitle', 'category', 'citation', 'seasonLabel', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['recipientName', 'recipientMemberId', 'starshipName', 'awardTitle', 'category', 'citation', 'seasonLabel', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidRecognition(incoming());
+
+      allow update: if isAdmin() && isValidId(recognitionId) &&
+                       isValidRecognition(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['recipientName', 'recipientMemberId', 'starshipName', 'awardTitle', 'category', 'citation', 'seasonLabel', 'status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(recognitionId);
+    }
+
+    // 9. Official Resources Library
+    match /resources/{resourceId} {
+      allow get: if isValidId(resourceId) && isSignedIn() &&
+                    (existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.status == 'PUBLISHED' || isAdmin());
+
+      allow create: if isAdmin() && isValidId(resourceId) &&
+                       incoming().keys().hasAll(['title', 'description', 'category', 'fileType', 'fileSizeLabel', 'version', 'referenceCode', 'downloadUrl', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'description', 'category', 'fileType', 'fileSizeLabel', 'version', 'referenceCode', 'downloadUrl', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidResourceDocument(incoming());
+
+      allow update: if isAdmin() && isValidId(resourceId) &&
+                       isValidResourceDocument(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'fileType', 'fileSizeLabel', 'version', 'referenceCode', 'downloadUrl', 'status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(resourceId);
+    }
+
+    // 10. Audit / Activity Logs (Admin read, append-only)
+    match /auditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(logId) &&
+                       incoming().keys().hasAll(['actorUid', 'actorName', 'action', 'summary', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorUid', 'actorName', 'action', 'summary', 'createdAt']) &&
+                       incoming().actorUid == request.auth.uid &&
+                       isValidAuditLog(incoming()) &&
+                       (
+                         isAdmin() ||
+                         incoming().action in ['MEMBER_REGISTERED', 'EVENT_RSVP', 'EVENT_CHECKIN', 'PROFILE_UPDATED']
+                       );
+      allow update, delete: if false;
+    }
+  }
+}

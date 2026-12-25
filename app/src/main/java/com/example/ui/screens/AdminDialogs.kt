@@ -1,0 +1,399 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.example.data.Starship
+import com.example.data.UserProfile
+import com.example.ui.theme.EmpyrCard
+import com.example.ui.theme.EmpyrDivider
+import com.example.ui.theme.EmpyrGold
+import com.example.ui.theme.EmpyrGoldBright
+import com.example.ui.theme.EmpyrGoldContainer
+import com.example.ui.theme.EmpyrGraySecondary
+import com.example.ui.theme.EmpyrObsidian
+import com.example.ui.theme.EmpyrUrgent
+import com.example.ui.theme.EmpyrWhite
+
+@Composable
+private fun adminFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = EmpyrGold,
+    unfocusedBorderColor = EmpyrDivider,
+    focusedTextColor = EmpyrWhite,
+    unfocusedTextColor = EmpyrWhite,
+    focusedLabelColor = EmpyrGoldBright,
+    unfocusedLabelColor = EmpyrGraySecondary,
+    cursorColor = EmpyrGoldBright
+)
+
+@Composable
+fun ManageMemberDialog(
+    member: UserProfile,
+    starships: List<Starship>,
+    onDismiss: () -> Unit,
+    onSave: (status: String, tier: String, starshipId: String, starshipName: String, position: String) -> Unit
+) {
+    val statuses = listOf("PENDING", "ACTIVE", "HONORARY", "SUSPENDED")
+    val tiers = listOf("APPLICANT", "MEMBER", "OFFICER", "FELLOW", "FOUNDER")
+
+    var status by remember { mutableStateOf(member.membershipStatus) }
+    var tier by remember { mutableStateOf(member.tier) }
+    var selectedShipId by remember { mutableStateOf(member.starshipId.ifBlank { starships.firstOrNull()?.id.orEmpty() }) }
+    var position by remember { mutableStateOf(member.position) }
+
+    val selectedShipName = starships.firstOrNull { it.id == selectedShipId }?.name ?: member.starshipName
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EmpyrCard,
+        title = { Text("Manage ${member.displayName}", color = EmpyrWhite) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("STANDING", color = EmpyrGoldBright)
+                ChipSelectRow(statuses, status) { status = it }
+                Text("TIER", color = EmpyrGoldBright)
+                ChipSelectRow(tiers, tier) { tier = it }
+                if (starships.isNotEmpty()) {
+                    Text("STARSHIP", color = EmpyrGoldBright)
+                    ChipSelectRow(
+                        options = starships.map { it.id },
+                        selected = selectedShipId,
+                        labelOf = { id -> starships.firstOrNull { it.id == id }?.code ?: id }
+                    ) { selectedShipId = it }
+                }
+                OutlinedTextField(
+                    value = position,
+                    onValueChange = { position = it },
+                    label = { Text("Official Position") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = adminFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(status, tier, selectedShipId, selectedShipName, position) }) {
+                Text("SAVE", color = EmpyrGoldBright)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) }
+        }
+    )
+}
+
+@Composable
+fun EditStarshipDialog(
+    existing: Starship?,
+    onDismiss: () -> Unit,
+    onSave: (
+        existingId: String?, name: String, code: String, region: String, motto: String,
+        description: String, commanderName: String, hq: String, specialty: String,
+        status: String, memberCount: Long, foundedYear: Long
+    ) -> Unit
+) {
+    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+    var code by remember { mutableStateOf(existing?.code ?: "EMP-05") }
+    var region by remember { mutableStateOf(existing?.region.orEmpty()) }
+    var motto by remember { mutableStateOf(existing?.motto.orEmpty()) }
+    var description by remember { mutableStateOf(existing?.description.orEmpty()) }
+    var commander by remember { mutableStateOf(existing?.commanderName.orEmpty()) }
+    var hq by remember { mutableStateOf(existing?.headquarters.orEmpty()) }
+    var specialty by remember { mutableStateOf(existing?.specialty.orEmpty()) }
+    var memberCount by remember { mutableStateOf((existing?.memberCount ?: 12L).toString()) }
+    var foundedYear by remember { mutableStateOf((existing?.foundedYear ?: 2026L).toString()) }
+    var status by remember { mutableStateOf(existing?.status ?: "ACTIVE") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EmpyrCard,
+        title = { Text(if (existing == null) "Charter Starship" else "Edit Starship", color = EmpyrWhite) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(name, { name = it }, label = { Text("Starship Name") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(code, { code = it }, label = { Text("Code") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
+                    OutlinedTextField(foundedYear, { foundedYear = it.filter(Char::isDigit) }, label = { Text("Year") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
+                }
+                OutlinedTextField(region, { region = it }, label = { Text("Region") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(commander, { commander = it }, label = { Text("Commander") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(hq, { hq = it }, label = { Text("Headquarters") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(specialty, { specialty = it }, label = { Text("Specialty") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(motto, { motto = it }, label = { Text("Motto") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(memberCount, { memberCount = it.filter(Char::isDigit) }, label = { Text("Member Strength") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(description, { description = it }, label = { Text("Description") }, maxLines = 3, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                Text("STATUS", color = EmpyrGoldBright)
+                ChipSelectRow(listOf("ACTIVE", "CHARTERING", "ARCHIVED"), status) { status = it }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.trim().length >= 2 && code.trim().length >= 2 && region.trim().length >= 2 && commander.isNotBlank(),
+                onClick = {
+                    onSave(
+                        existing?.id, name, code, region, motto, description,
+                        commander, hq, specialty, status,
+                        memberCount.toLongOrNull() ?: 1L,
+                        foundedYear.toLongOrNull() ?: 2026L
+                    )
+                }
+            ) { Text("SAVE", color = EmpyrGoldBright) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
+    )
+}
+
+@Composable
+fun PublishAnnouncementDialog(
+    onDismiss: () -> Unit,
+    onPublish: (title: String, body: String, category: String, priority: String, pinned: Boolean, status: String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("EXECUTIVE") }
+    var priority by remember { mutableStateOf("IMPORTANT") }
+    var pinned by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("PUBLISHED") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EmpyrCard,
+        title = { Text("Publish Directive", color = EmpyrWhite) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(body, { body = it }, label = { Text("Message Body") }, maxLines = 4, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                Text("CATEGORY", color = EmpyrGoldBright)
+                ChipSelectRow(listOf("EXECUTIVE", "STARSHIP", "EVENT", "POLICY", "RECOGNITION"), category) { category = it }
+                Text("PRIORITY", color = EmpyrGoldBright)
+                ChipSelectRow(listOf("STANDARD", "IMPORTANT", "URGENT"), priority) { priority = it }
+                Text("VISIBILITY", color = EmpyrGoldBright)
+                ChipSelectRow(listOf("PUBLISHED", "DRAFT"), status) { status = it }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Pin to Dashboard", color = EmpyrWhite)
+                    Switch(
+                        checked = pinned,
+                        onCheckedChange = { pinned = it },
+                        colors = SwitchDefaults.colors(checkedThumbColor = EmpyrObsidian, checkedTrackColor = EmpyrGold)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.trim().length >= 2 && body.trim().length >= 5,
+                onClick = { onPublish(title, body, category, priority, pinned, status) }
+            ) { Text("PUBLISH", color = EmpyrGoldBright) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
+    )
+}
+
+@Composable
+fun CreateEventDialog(
+    starships: List<Starship>,
+    onDismiss: () -> Unit,
+    onCreate: (title: String, desc: String, date: String, time: String, location: String, category: String, starshipId: String, capacity: Long, dressCode: String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var dateLabel by remember { mutableStateOf("Jun 12, 2027") }
+    var timeLabel by remember { mutableStateOf("18:30 CET") }
+    var location by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("SUMMIT") }
+    var dressCode by remember { mutableStateOf("Black Tie & Gold") }
+    var capacity by remember { mutableStateOf("120") }
+    var starshipId by remember { mutableStateOf(starships.firstOrNull()?.id.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EmpyrCard,
+        title = { Text("Schedule Event", color = EmpyrWhite) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(title, { title = it }, label = { Text("Event Title") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(location, { location = it }, label = { Text("Venue / Location") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(dateLabel, { dateLabel = it }, label = { Text("Date") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
+                    OutlinedTextField(timeLabel, { timeLabel = it }, label = { Text("Time") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(capacity, { capacity = it.filter(Char::isDigit) }, label = { Text("Capacity") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
+                    OutlinedTextField(dressCode, { dressCode = it }, label = { Text("Dress Code") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
+                }
+                OutlinedTextField(description, { description = it }, label = { Text("Description") }, maxLines = 3, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                Text("CATEGORY", color = EmpyrGoldBright)
+                ChipSelectRow(listOf("SUMMIT", "GALA", "BRIEFING", "WORKSHOP", "FELLOWSHIP"), category) { category = it }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.trim().length >= 2 && location.isNotBlank() && dateLabel.isNotBlank(),
+                onClick = { onCreate(title, description, dateLabel, timeLabel, location, category, starshipId, capacity.toLongOrNull() ?: 100L, dressCode) }
+            ) { Text("CREATE", color = EmpyrGoldBright) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
+    )
+}
+
+@Composable
+fun CreateRecognitionDialog(
+    starships: List<Starship>,
+    onDismiss: () -> Unit,
+    onCreate: (recipient: String, memberId: String, shipName: String, awardTitle: String, category: String, citation: String, season: String) -> Unit
+) {
+    var recipient by remember { mutableStateOf("") }
+    var memberId by remember { mutableStateOf("EMP-2026-") }
+    var shipName by remember { mutableStateOf(starships.firstOrNull()?.name ?: "Aurelia Vanguard") }
+    var awardTitle by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("EXCELLENCE") }
+    var citation by remember { mutableStateOf("") }
+    var season by remember { mutableStateOf("2027 Honors") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EmpyrCard,
+        title = { Text("Confer Recognition", color = EmpyrWhite) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(awardTitle, { awardTitle = it }, label = { Text("Award Title") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(recipient, { recipient = it }, label = { Text("Recipient Name") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(memberId, { memberId = it }, label = { Text("Member ID") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(shipName, { shipName = it }, label = { Text("Starship") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(season, { season = it }, label = { Text("Season") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(citation, { citation = it }, label = { Text("Citation") }, maxLines = 3, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                Text("CATEGORY", color = EmpyrGoldBright)
+                ChipSelectRow(listOf("LEADERSHIP", "EXCELLENCE", "INNOVATION", "SERVICE", "LEGACY"), category) { category = it }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = awardTitle.trim().length >= 2 && recipient.isNotBlank(),
+                onClick = { onCreate(recipient, memberId, shipName, awardTitle, category, citation, season) }
+            ) { Text("CONFER", color = EmpyrGoldBright) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
+    )
+}
+
+@Composable
+fun CreateResourceDialog(
+    onDismiss: () -> Unit,
+    onCreate: (title: String, desc: String, category: String, fileType: String, size: String, version: String, refCode: String, url: String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("GUIDELINES") }
+    var fileType by remember { mutableStateOf("PDF") }
+    var size by remember { mutableStateOf("1.8 MB") }
+    var version by remember { mutableStateOf("v1.0") }
+    var refCode by remember { mutableStateOf("EMP-DOC-099") }
+    var url by remember { mutableStateOf("https://") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EmpyrCard,
+        title = { Text("Publish Resource", color = EmpyrWhite) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(title, { title = it }, label = { Text("Document Title") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(refCode, { refCode = it }, label = { Text("Reference Code") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(version, { version = it }, label = { Text("Version") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
+                    OutlinedTextField(size, { size = it }, label = { Text("File Size") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
+                }
+                OutlinedTextField(url, { url = it }, label = { Text("Download URL") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(description, { description = it }, label = { Text("Summary") }, maxLines = 3, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                Text("CATEGORY", color = EmpyrGoldBright)
+                ChipSelectRow(listOf("CHARTER", "GUIDELINES", "FORMS", "REPORTS", "BRANDING"), category) { category = it }
+                Text("TYPE", color = EmpyrGoldBright)
+                ChipSelectRow(listOf("PDF", "DOCX", "XLSX", "KIT"), fileType) { fileType = it }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.trim().length >= 2,
+                onClick = { onCreate(title, description, category, fileType, size, version, refCode, url) }
+            ) { Text("PUBLISH", color = EmpyrGoldBright) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
+    )
+}
+
+@Composable
+private fun ChipSelectRow(
+    options: List<String>,
+    selected: String,
+    labelOf: (String) -> String = { it },
+    onSelect: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.chunked(3).forEach { chunk ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                chunk.forEach { option ->
+                    FilterChip(
+                        selected = selected == option,
+                        onClick = { onSelect(option) },
+                        label = { Text(labelOf(option), maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = EmpyrObsidian,
+                            labelColor = EmpyrGraySecondary,
+                            selectedContainerColor = EmpyrGoldContainer,
+                            selectedLabelColor = EmpyrGoldBright
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected == option,
+                            borderColor = EmpyrDivider,
+                            selectedBorderColor = EmpyrGold
+                        )
+                    )
+                }
+            }
+        }
+    }
+}

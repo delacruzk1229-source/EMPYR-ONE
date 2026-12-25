@@ -1,0 +1,234 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted roster of EMPYR ONE administrator UIDs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the administrator." },
+        "label": { "type": "string", "description": "Executive title or assignment label." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "label", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private member account profile and PII isolated to owner and admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Full official member name." },
+        "memberId": { "type": "string", "description": "Official EMPYR member identifier." },
+        "role": { "type": "string", "enum": ["MEMBER", "ADMIN"], "description": "Role-based access tier." },
+        "membershipStatus": { "type": "string", "enum": ["PENDING", "ACTIVE", "HONORARY", "SUSPENDED"], "description": "Official membership standing." },
+        "tier": { "type": "string", "enum": ["APPLICANT", "MEMBER", "OFFICER", "FELLOW", "FOUNDER"], "description": "Rank within EMPYR International." },
+        "starshipId": { "type": "string", "description": "Assigned Starship document ID." },
+        "starshipName": { "type": "string", "description": "Assigned Starship display name." },
+        "position": { "type": "string", "description": "Official title or position." },
+        "bio": { "type": "string", "description": "Member executive biography." },
+        "joinedYear": { "type": "integer", "description": "Induction year." },
+        "avatarInitials": { "type": "string", "description": "Monogram initials." },
+        "email": { "type": "string", "description": "Private email address." },
+        "phone": { "type": "string", "description": "Private contact phone." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "memberId", "role", "membershipStatus", "tier", "starshipId", "starshipName", "position", "bio", "joinedYear", "avatarInitials", "createdAt", "updatedAt"]
+    },
+    "DirectoryMember": {
+      "title": "DirectoryMember",
+      "description": "Non-PII official organization member directory record.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Associated Firebase UID or empty string for curated roster." },
+        "fullName": { "type": "string" },
+        "memberId": { "type": "string" },
+        "position": { "type": "string" },
+        "starshipId": { "type": "string" },
+        "starshipName": { "type": "string" },
+        "division": { "type": "string" },
+        "tier": { "type": "string", "enum": ["APPLICANT", "MEMBER", "OFFICER", "FELLOW", "FOUNDER"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "HONORARY", "PENDING"] },
+        "directoryStatus": { "type": "string", "enum": ["PUBLISHED", "PENDING", "ARCHIVED"] },
+        "joinedYear": { "type": "integer" },
+        "awardsCount": { "type": "integer" },
+        "bio": { "type": "string" },
+        "avatarInitials": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "fullName", "memberId", "position", "starshipId", "starshipName", "division", "tier", "status", "directoryStatus", "joinedYear", "awardsCount", "bio", "avatarInitials", "createdAt", "updatedAt"]
+    },
+    "Starship": {
+      "title": "Starship",
+      "description": "Official EMPYR International Starship chapter/division.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "region": { "type": "string" },
+        "motto": { "type": "string" },
+        "description": { "type": "string" },
+        "commanderName": { "type": "string" },
+        "memberCount": { "type": "integer" },
+        "foundedYear": { "type": "integer" },
+        "specialty": { "type": "string" },
+        "headquarters": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "CHARTERING", "ARCHIVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "region", "motto", "description", "commanderName", "memberCount", "foundedYear", "specialty", "headquarters", "status", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Official news, notices, and executive directives.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["EXECUTIVE", "STARSHIP", "EVENT", "POLICY", "RECOGNITION"] },
+        "priority": { "type": "string", "enum": ["STANDARD", "IMPORTANT", "URGENT"] },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
+        "pinned": { "type": "boolean" },
+        "publishedLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "priority", "authorName", "authorRole", "authorUid", "status", "pinned", "publishedLabel", "createdAt", "updatedAt"]
+    },
+    "EmpyrEvent": {
+      "title": "EmpyrEvent",
+      "description": "Official EMPYR International summits, galas, briefings, and activities.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "location": { "type": "string" },
+        "category": { "type": "string", "enum": ["SUMMIT", "GALA", "BRIEFING", "WORKSHOP", "FELLOWSHIP"] },
+        "starshipId": { "type": "string" },
+        "capacity": { "type": "integer" },
+        "registeredCount": { "type": "integer" },
+        "dressCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["UPCOMING", "COMPLETED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "dateLabel", "timeLabel", "location", "category", "starshipId", "capacity", "registeredCount", "dressCode", "status", "createdAt", "updatedAt"]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "Per-member event RSVP and attendance check-in record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "memberName": { "type": "string" },
+        "memberId": { "type": "string" },
+        "attendanceStatus": { "type": "string", "enum": ["REGISTERED", "CHECKED_IN", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventId", "eventTitle", "memberName", "memberId", "attendanceStatus", "createdAt", "updatedAt"]
+    },
+    "Recognition": {
+      "title": "Recognition",
+      "description": "Member honors, awards, and commendations.",
+      "type": "object",
+      "properties": {
+        "recipientName": { "type": "string" },
+        "recipientMemberId": { "type": "string" },
+        "starshipName": { "type": "string" },
+        "awardTitle": { "type": "string" },
+        "category": { "type": "string", "enum": ["LEADERSHIP", "EXCELLENCE", "INNOVATION", "SERVICE", "LEGACY"] },
+        "citation": { "type": "string" },
+        "seasonLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientName", "recipientMemberId", "starshipName", "awardTitle", "category", "citation", "seasonLabel", "status", "createdAt", "updatedAt"]
+    },
+    "ResourceDocument": {
+      "title": "ResourceDocument",
+      "description": "Official charters, guidelines, forms, and downloadable governance files.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["CHARTER", "GUIDELINES", "FORMS", "REPORTS", "BRANDING"] },
+        "fileType": { "type": "string", "enum": ["PDF", "DOCX", "XLSX", "KIT"] },
+        "fileSizeLabel": { "type": "string" },
+        "version": { "type": "string" },
+        "referenceCode": { "type": "string" },
+        "downloadUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "DRAFT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "fileType", "fileSizeLabel", "version", "referenceCode", "downloadUrl", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable organizational activity log for administrator monitoring.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "action": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "action", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator roster documents."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private member account profiles with PII isolated to owner and admins."
+    },
+    "/directory/{entryId}": {
+      "schema": { "$ref": "#/entities/DirectoryMember" },
+      "description": "Non-PII searchable official member directory."
+    },
+    "/starships/{starshipId}": {
+      "schema": { "$ref": "#/entities/Starship" },
+      "description": "Official EMPYR International Starships."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Official executive announcements and notices."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/EmpyrEvent" },
+      "description": "Official organization events and summits."
+    },
+    "/eventRegistrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/EventRegistration" },
+      "description": "Event RSVP and attendance check-in records keyed by eventId_userId."
+    },
+    "/recognitions/{recognitionId}": {
+      "schema": { "$ref": "#/entities/Recognition" },
+      "description": "Member honors, awards, and commendations."
+    },
+    "/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/ResourceDocument" },
+      "description": "Official documents, forms, guidelines, and governance assets."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable activity trail monitored by administrators."
+    }
+  }
+}
