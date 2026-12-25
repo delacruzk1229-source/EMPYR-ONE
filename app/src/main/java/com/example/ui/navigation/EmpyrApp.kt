@@ -655,7 +655,7 @@ private fun AuthenticatedEmpyrShell(
                                 flingBehavior = PagerDefaults.flingBehavior(
                                     state = pagerState,
                                     pagerSnapDistance = PagerSnapDistance.atMost(1),
-                                    snapPositionalThreshold = 0.65f
+                                    snapPositionalThreshold = 0.88f
                                 )
                             ) { page ->
                                 when (page) {
