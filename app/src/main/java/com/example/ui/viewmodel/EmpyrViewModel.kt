@@ -230,7 +230,7 @@ class EmpyrViewModel(
                         _postLoginStep.value = if (profile.profileCompleted == false && !isBootstrappedAdmin) {
                             PostLoginStep.COMPLETE_REGISTRATION
                         } else {
-                            if (isDailyCheckInDue()) PostLoginStep.MOOD_CHECK else PostLoginStep.ANNOUNCEMENT_POPUP
+                            if (isDailyCheckInDue()) PostLoginStep.MOOD_CHECK else PostLoginStep.READY
                         }
                     }
                 }
