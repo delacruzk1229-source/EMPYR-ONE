@@ -309,7 +309,7 @@ fun MessagingInboxScreen(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {
                                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    MemberAvatarBadge(initials = member.avatarInitials, size = 34.dp)
+                                    MemberAvatarBadge(initials = member.avatarInitials, size = 34.dp, photoData = member.photoData)
                                     Spacer(Modifier.width(10.dp))
                                     Text(member.publicScreenName, color = cs.onSurface)
                                 }
