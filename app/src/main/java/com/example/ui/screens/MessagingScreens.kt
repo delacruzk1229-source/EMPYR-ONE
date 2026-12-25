@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,6 +69,7 @@ import com.example.ui.theme.LocalEmpyrDarkTheme
 import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -345,6 +347,7 @@ fun MessagingInboxScreen(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun ChatDetailScreen(
     conversation: Conversation,
     currentUserId: String,
@@ -354,6 +357,8 @@ fun ChatDetailScreen(
     onSendMessage: (Conversation, String) -> Unit,
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onOpenMemberProfile: (String) -> Unit = {},
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -434,70 +439,103 @@ fun ChatDetailScreen(
             }
         )
 
-        if (messages.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                EmpyrEmptyState(
-                    icon = Icons.Default.Chat,
-                    title = "Start the Conversation",
-                    description = if (isGroupConversation) {
-                        "Send the first message to $headerTitle."
-                    } else {
-                        "Send a private message to $headerTitle."
-                    }
-                )
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(messages, key = { it.id }) { msg ->
-                    val mine = msg.senderUid == currentUserId
-                    val timeStr = msg.createdAt?.toDate()?.let {
-                        SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
-                    }.orEmpty()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
-                    ) {
-                        if (!mine) {
-                            MemberAvatarBadge(
-                                initials = conversation.participantInitials[msg.senderUid] ?: "EM",
-                                size = 30.dp,
-                                photoData = directoryMembers.firstOrNull { it.ownerUid == msg.senderUid }?.photoData?.takeIf { it.isNotBlank() }
-                                    ?: conversation.participantPhotos[msg.senderUid]?.takeIf { it.isNotBlank() },
-                                modifier = Modifier.clickable { onOpenMemberProfile(msg.senderUid) }
-                            )
-                            Spacer(Modifier.width(7.dp))
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            if (messages.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    EmpyrEmptyState(
+                        icon = Icons.Default.Chat,
+                        title = "Start the Conversation",
+                        description = if (isGroupConversation) {
+                            "Send the first message to $headerTitle."
+                        } else {
+                            "Send a private message to $headerTitle."
                         }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (mine) EmpyrGold else cs.surfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(messages.size, key = { index -> messages[index].id }) { index ->
+                        val msg = messages[index]
+                        val mine = msg.senderUid == currentUserId
+                        val sentDate = msg.createdAt?.toDate()
+                        val previousDate = messages.getOrNull(index - 1)?.createdAt?.toDate()
+                        val dateKey = sentDate?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) }
+                        val previousDateKey = previousDate?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) }
+                        val showDateSeparator = sentDate != null && dateKey != previousDateKey
+                        val timeStr = sentDate?.let {
+                            SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
+                        }.orEmpty()
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                if (isGroupConversation && !mine) {
+                            if (showDateSeparator) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Text(
-                                        text = msg.senderScreenName.ifBlank { conversation.participantNames[msg.senderUid] ?: "Member" },
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (dark) EmpyrGoldBright else cs.primary
+                                        text = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault()).format(sentDate!!),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = cs.onSurfaceVariant
                                     )
                                 }
-                                Text(
-                                    text = msg.body,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (mine) EmpyrObsidian else cs.onSurface
-                                )
-                                if (timeStr.isNotBlank()) {
-                                    Text(
-                                        text = timeStr,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (mine) EmpyrObsidian.copy(alpha = 0.7f) else cs.onSurfaceVariant
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                            ) {
+                                if (!mine) {
+                                    MemberAvatarBadge(
+                                        initials = conversation.participantInitials[msg.senderUid] ?: "EM",
+                                        size = 30.dp,
+                                        photoData = directoryMembers.firstOrNull { it.ownerUid == msg.senderUid }?.photoData?.takeIf { it.isNotBlank() }
+                                            ?: conversation.participantPhotos[msg.senderUid]?.takeIf { it.isNotBlank() },
+                                        modifier = Modifier.clickable { onOpenMemberProfile(msg.senderUid) }
                                     )
+                                    Spacer(Modifier.width(7.dp))
+                                }
+                                Column(
+                                    horizontalAlignment = if (mine) Alignment.End else Alignment.Start
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (mine) EmpyrGold else cs.surfaceVariant
+                                    ) {
+                                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                            if (isGroupConversation && !mine) {
+                                                Text(
+                                                    text = msg.senderScreenName.ifBlank { conversation.participantNames[msg.senderUid] ?: "Member" },
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = if (dark) EmpyrGoldBright else cs.primary
+                                                )
+                                            }
+                                            Text(
+                                                text = msg.body,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (mine) EmpyrObsidian else cs.onSurface
+                                            )
+                                        }
+                                    }
+                                    if (timeStr.isNotBlank()) {
+                                        Text(
+                                            text = timeStr,
+                                            modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }
