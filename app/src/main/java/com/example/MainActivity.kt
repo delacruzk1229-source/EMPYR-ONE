@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,13 +43,16 @@ class MainActivity : ComponentActivity() {
 
             EmpyrOneTheme(darkTheme = isDarkTheme) {
                 var showStartupLoading by remember { mutableStateOf(true) }
-                LaunchedEffect(Unit) {
+                var loadingCycle by remember { mutableIntStateOf(0) }
+                LaunchedEffect(loadingCycle) {
+                    showStartupLoading = true
                     delay(5_000L)
                     showStartupLoading = false
                 }
                 Box(modifier = Modifier.fillMaxSize()) {
                     AppContent(
                     isDarkTheme = isDarkTheme,
+                    onSignedOut = { loadingCycle++ },
                     onThemeModeChanged = { mode ->
                         val dark = mode != "LIGHT"
                         isDarkTheme = dark
