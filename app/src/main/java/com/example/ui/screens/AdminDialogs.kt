@@ -173,7 +173,7 @@ fun EditStarshipDialog(
                     OutlinedTextField(foundedYear, { foundedYear = it.filter(Char::isDigit) }, label = { Text("Year") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(region, { region = it }, label = { Text("Region") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(commander, { commander = it }, label = { Text("Commander") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(commander, { commander = it }, label = { Text("Founder") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(hq, { hq = it }, label = { Text("Headquarters") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(specialty, { specialty = it }, label = { Text("Specialty") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(motto, { motto = it }, label = { Text("Motto") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
