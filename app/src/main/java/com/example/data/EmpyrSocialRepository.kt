@@ -514,7 +514,9 @@ class EmpyrSocialRepository(
         myInitials: String,
         otherUid: String,
         otherScreenName: String,
-        otherInitials: String
+        otherInitials: String,
+        myPhotoData: String? = null,
+        otherPhotoData: String? = null
     ): Result<String> {
         if (otherUid.isBlank() || otherUid == myUid) {
             return Result.failure(IllegalArgumentException("Select another approved member to message."))
@@ -542,6 +544,7 @@ class EmpyrSocialRepository(
                         "participantUids" to uids,
                         "participantNames" to mapOf(myUid to myScreenName.take(100), otherUid to otherScreenName.take(100)),
                         "participantInitials" to mapOf(myUid to myInitials.take(4), otherUid to otherInitials.take(4)),
+                        "participantPhotos" to mapOf(myUid to (myPhotoData ?: ""), otherUid to (otherPhotoData ?: "")),
                         "lastMessage" to "",
                         "lastSenderUid" to "",
                         "unreadCounts" to mapOf(myUid to 0L, otherUid to 0L),
@@ -578,9 +581,11 @@ class EmpyrSocialRepository(
         val names = mutableMapOf(myUid to myScreenName.take(100))
         val initials = mutableMapOf(myUid to myInitials.take(4))
         val unread = mutableMapOf(myUid to 0L)
+        val photos = mutableMapOf<String, String>(myUid to "")
         distinctMembers.forEach { m ->
             names[m.ownerUid] = m.publicScreenName.take(100)
             initials[m.ownerUid] = m.avatarInitials.ifBlank { "EM" }.take(4)
+            photos[m.ownerUid] = m.photoData.orEmpty()
             unread[m.ownerUid] = 0L
         }
         val convId = "grp_${shortId()}"
