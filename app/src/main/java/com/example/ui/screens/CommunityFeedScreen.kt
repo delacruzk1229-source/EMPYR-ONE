@@ -194,25 +194,6 @@ fun CommunityFeedScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pointerInput(filter, swipeThresholdPx) {
-                    var totalDrag = 0f
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, dragAmount ->
-                            totalDrag += dragAmount
-                            change.consume()
-                        },
-                        onDragEnd = {
-                            if (abs(totalDrag) >= swipeThresholdPx) {
-                                val filters = listOf("LATEST", "MOST_LIKED", "MINE")
-                                val currentIndex = filters.indexOf(filter).coerceAtLeast(0)
-                                val nextIndex = (currentIndex + if (totalDrag < 0f) 1 else -1)
-                                    .coerceIn(filters.indices)
-                                filter = filters[nextIndex]
-                            }
-                        },
-                        onDragCancel = { totalDrag = 0f }
-                    )
-                }
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -232,7 +213,27 @@ fun CommunityFeedScreen(
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
+                .pointerInput(filter, swipeThresholdPx) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            totalDrag += dragAmount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (abs(totalDrag) >= swipeThresholdPx) {
+                                val filters = listOf("LATEST", "MOST_LIKED", "MINE")
+                                val currentIndex = filters.indexOf(filter).coerceAtLeast(0)
+                                val nextIndex = (currentIndex + if (totalDrag < 0f) 1 else -1)
+                                    .coerceIn(filters.indices)
+                                filter = filters[nextIndex]
+                            }
+                        },
+                        onDragCancel = { totalDrag = 0f }
+                    )
+                }
         ) {
             if (postsState is UiState.Error) {
                 Box(modifier = Modifier.padding(16.dp)) {
