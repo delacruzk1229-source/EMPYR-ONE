@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -345,6 +346,7 @@ fun ChatDetailScreen(
     onMarkRead: (Conversation) -> Unit,
     onSendMessage: (Conversation, String) -> Unit,
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
+    onOpenMemberProfile: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -401,7 +403,10 @@ fun ChatDetailScreen(
                         initials = headerInitials,
                         size = 36.dp,
                         highlightGold = conversation.isGroup,
-                        photoData = headerPhoto
+                        photoData = headerPhoto,
+                        modifier = if (!conversation.isGroup && otherUid.isNotBlank()) {
+                            Modifier.clickable { onOpenMemberProfile(otherUid) }
+                        } else Modifier
                     )
                     if (conversation.isGroup) {
                         IconButton(
@@ -454,7 +459,8 @@ fun ChatDetailScreen(
                             MemberAvatarBadge(
                                 initials = conversation.participantInitials[msg.senderUid] ?: "EM",
                                 size = 30.dp,
-                                photoData = conversation.participantPhotos[msg.senderUid]
+                                photoData = conversation.participantPhotos[msg.senderUid],
+                                modifier = Modifier.clickable { onOpenMemberProfile(msg.senderUid) }
                             )
                             Spacer(Modifier.width(7.dp))
                         }
