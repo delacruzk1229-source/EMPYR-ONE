@@ -697,6 +697,9 @@ private fun AuthenticatedEmpyrShell(
                                             onOpenConversation = { conv ->
                                                 navController.navigate(EmpyrRoutes.chat(conv.id))
                                             },
+                                            onOpenMemberProfile = { uid ->
+                                                navController.navigate(EmpyrRoutes.memberProfile(uid))
+                                            },
                                             onDeleteForSelf = viewModel::hideConversationForSelf,
                                             onBack = { navigateToTab(0) },
                                             showBackButton = false
@@ -870,6 +873,9 @@ private fun AuthenticatedEmpyrShell(
                                     },
                                     onOpenConversation = { conv ->
                                         navController.navigate(EmpyrRoutes.chat(conv.id))
+                                    },
+                                    onOpenMemberProfile = { uid ->
+                                        navController.navigate(EmpyrRoutes.memberProfile(uid))
                                     },
                                     onDeleteForSelf = viewModel::hideConversationForSelf,
                                     onBack = { navController.popBackStack() }
