@@ -64,6 +64,7 @@ fun ManageMemberDialog(
     var role by remember { mutableStateOf(if (isFounderAdmin) "ADMIN" else member.role.ifBlank { "MEMBER" }) }
     var selectedShipId by remember { mutableStateOf(member.starshipId.ifBlank { starships.firstOrNull()?.id.orEmpty() }) }
     var position by remember { mutableStateOf(member.position) }
+    var showSuspendConfirmation by remember { mutableStateOf(false) }
 
     val selectedShipName = starships.firstOrNull { it.id == selectedShipId }?.name ?: member.starshipName
 
@@ -126,14 +127,52 @@ fun ManageMemberDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(status, tier, selectedShipId, selectedShipName, position, role) }) {
-                Text("SAVE", color = EmpyrGoldBright)
+            TextButton(
+                onClick = {
+                    if (status == "SUSPENDED" && member.membershipStatus != "SUSPENDED") {
+                        showSuspendConfirmation = true
+                    } else {
+                        onSave(status, tier, selectedShipId, selectedShipName, position, role)
+                    }
+                }
+            ) {
+                Text(
+                    if (status == "SUSPENDED" && member.membershipStatus != "SUSPENDED") "CONTINUE TO SUSPEND" else "SAVE",
+                    color = EmpyrGoldBright
+                )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) }
         }
     )
+
+    if (showSuspendConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showSuspendConfirmation = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Suspend Member Access?", color = MaterialTheme.colorScheme.onSurface) },
+            text = {
+                Text(
+                    "This will change ${member.publicScreenName}'s membership standing to SUSPENDED. The app will block approved-member features and protected data access. The Firebase sign-in account and existing records will remain.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSuspendConfirmation = false
+                        onSave("SUSPENDED", tier, selectedShipId, selectedShipName, position, role)
+                    }
+                ) { Text("SUSPEND MEMBER", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSuspendConfirmation = false }) {
+                    Text("KEEP MEMBER ACTIVE", color = EmpyrGoldBright)
+                }
+            }
+        )
+    }
 }
 
 @Composable
