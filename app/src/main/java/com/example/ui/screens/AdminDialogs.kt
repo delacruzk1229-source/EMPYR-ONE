@@ -39,13 +39,13 @@ import com.example.ui.theme.EmpyrWhite
 
 @Composable
 private fun adminFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = EmpyrGold,
-    unfocusedBorderColor = EmpyrDivider,
-    focusedTextColor = EmpyrWhite,
-    unfocusedTextColor = EmpyrWhite,
-    focusedLabelColor = EmpyrGoldBright,
-    unfocusedLabelColor = EmpyrGraySecondary,
-    cursorColor = EmpyrGoldBright
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    focusedLabelColor = MaterialTheme.colorScheme.primary,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    cursorColor = MaterialTheme.colorScheme.primary
 )
 
 @Composable
