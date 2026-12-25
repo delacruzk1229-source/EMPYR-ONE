@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 // EMPYR CONNECT Luxury Palette: Deep Black, Metallic Gold & Dark Silver
 val EmpyrObsidian = Color(0xFF050505)        // Deep Black (primary background)
 val EmpyrRichBlack = Color(0xFF171717)       // Rich Black (recessed surface)
-val EmpyrCardSoft = Color(0xFF171717)        // Secondary recessed container
+val EmpyrCardSoft = Color(0xFF222222)        // Secondary recessed container
 val EmpyrCard = Color(0xFF171717)            // Charcoal (primary elevated cards)
 val EmpyrCardElevated = Color(0xFF222222)    // Elevated Surface
 
@@ -22,7 +22,7 @@ val EmpyrSilverDark = Color(0xFF777777)      // Dark Silver
 val EmpyrSilverLight = Color(0xFFA6A6A6)     // Light Silver / Chrome highlight
 val EmpyrSilverBevel = Color(0xFF3B3B3B)     // Brushed metallic dark bevel
 
-val EmpyrWhite = Color(0xFFFFFFFF)           // Pure White primary text
+val EmpyrWhite = Color(0xFFF5F0E5)           // Warm Ivory primary text
 val EmpyrIvory = Color(0xFFF5F0E5)           // Warm prestigious heading text
 val EmpyrGraySecondary = Color(0xFFA6A6A6)   // Secondary Gray
 val EmpyrGrayTertiary = Color(0xFF777777)    // Dark Silver / captions
@@ -69,5 +69,5 @@ val EmpyrHeroOverlay = Brush.horizontalGradient(
 )
 
 val EmpyrCardSheen = Brush.linearGradient(
-    colors = listOf(Color(0x28E6C875), Color(0x00C69A2B), Color(0x18C5C5C5))
+    colors = listOf(Color(0x24F5DEA0), Color(0x00D6B45C), Color(0x149A7126))
 )
