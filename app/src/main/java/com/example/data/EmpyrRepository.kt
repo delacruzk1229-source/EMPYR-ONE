@@ -478,6 +478,16 @@ class EmpyrRepository(
             directoryDocs.documents.forEach { directoryDoc ->
                 directoryDoc.reference.update(updates).await()
             }
+            // Older admin/legacy directory entries may use the deterministic
+            // dir_<uid> document ID without an ownerUid query field.
+            if (directoryDocs.isEmpty()) {
+                val legacyDirectoryId = "dir_${uid.take(24).replace(Regex("[^a-zA-Z0-9_-]"), "")}"
+                val legacyDirectoryRef = db.collection("directory").document(legacyDirectoryId)
+                val legacyDirectory = legacyDirectoryRef.get().await()
+                if (legacyDirectory.exists()) {
+                    legacyDirectoryRef.update(updates).await()
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -726,6 +736,7 @@ class EmpyrRepository(
                             "tier" to tier,
                             "status" to status,
                             "directoryStatus" to "PUBLISHED",
+                            "photoData" to targetUser.photoData,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     ).await()
@@ -747,6 +758,7 @@ class EmpyrRepository(
                             "awardsCount" to 0L,
                             "bio" to targetUser.bio.take(500),
                             "avatarInitials" to targetUser.avatarInitials.ifBlank { computeInitials(screenNameSafe) },
+                            "photoData" to targetUser.photoData,
                             "createdAt" to FieldValue.serverTimestamp(),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
