@@ -1,0 +1,2386 @@
+# EMPYR CONNECT
+## COMPLETE CROSS-PLATFORM APPLICATION — MASTER DEVELOPMENT PROMPT
+
+Build a complete, premium, secure, and fully functional cross-platform organizational application for **EMPYR INTERNATIONAL**, named **EMPYR CONNECT**.
+
+This must be a real working application, not merely a visual prototype or static design.
+
+The application must work across:
+- Android.
+- iOS.
+- Desktop browsers.
+- Laptops.
+- Tablets.
+- Mobile browsers.
+
+Use the existing project's technology stack whenever possible. Flutter and Firebase are preferred if compatible with the existing project.
+
+Preserve all existing working features, accounts, database records, and uploaded assets. Do not unnecessarily rebuild or remove existing functionality.
+
+---
+
+# 1. OFFICIAL BRAND IDENTITY
+
+**Organization Name:** EMPYR INTERNATIONAL
+
+**Application Name:** EMPYR CONNECT
+
+**Official Tagline:** TOGETHER WE RISE.
+
+There is exactly ONE Starship:
+
+**EMPYR INTERNATIONAL**
+
+Requirements:
+- Do not create additional Starships.
+- Do not provide alternative Starship names.
+- Do not include other organizations.
+- Do not create unrelated organizational profiles.
+- All membership and organizational information must belong to EMPYR INTERNATIONAL.
+
+## Overall visual direction
+
+Create a luxurious, modern, premium organizational application.
+
+Use:
+- Deep black backgrounds.
+- Metallic-gold accents.
+- Dark charcoal surfaces.
+- Sophisticated gold gradients.
+- Reflective metallic highlights.
+- Premium shadows and dimensional depth.
+- 3D-inspired buttons.
+- Refined typography.
+- Clean, modern layouts.
+- Beautifully balanced spacing.
+
+The application must feel exclusive, professional, sophisticated, and visually consistent.
+
+Avoid:
+- Generic dashboard templates.
+- Cheap-looking gold effects.
+- Excessive gradients.
+- Cluttered layouts.
+- Tiny text.
+- Low-contrast text.
+- Flat, unfinished-looking buttons.
+- Unnecessary decorative elements.
+
+All text must remain readable in both Dark Mode and Light Mode.
+
+---
+
+# 2. OFFICIAL TYPOGRAPHY AND FONT SYSTEM
+
+**Typography is a major part of EMPYR CONNECT's visual identity.** Select fonts carefully and use them consistently throughout the entire application.
+
+The typography must look luxurious, prestigious, modern, and premium without sacrificing readability.
+
+## A. Official font pairing
+
+Use this official font combination:
+
+### CINZEL — Premium Branding and Titles
+
+Use Cinzel for:
+- EMPYR INTERNATIONAL branding.
+- EMPYR CONNECT main title.
+- Login screen title.
+- Loading screen organization name.
+- Major organizational headings.
+- Important section titles where appropriate.
+- Membership card organization name.
+- Premium branding elements.
+
+Preferred weights:
+- SemiBold.
+- Bold.
+- Regular for selected secondary branding elements.
+
+Use proper font weights rather than artificially thickening letters.
+
+### INTER — Main Application Typography
+
+Use Inter throughout the functional application interface.
+
+Use it for:
+- Dashboard content.
+- Member names.
+- Member Directory.
+- Forms and input fields.
+- Buttons.
+- Navigation labels.
+- Announcements.
+- Messaging.
+- Calendar.
+- Notifications.
+- Settings.
+- Tables and statistics.
+- Descriptions.
+- Metadata and timestamps.
+- Error messages.
+- Confirmation messages.
+
+Inter must provide a clean, modern, professional, and highly readable experience across mobile and desktop devices.
+
+## B. Typography hierarchy
+
+Establish a consistent typography hierarchy:
+
+| Element | Font | Style |
+|---|---|---|
+| Main branding titles | Cinzel | Bold, premium |
+| EMPYR CONNECT title | Cinzel | SemiBold or Bold |
+| Loading screen organization name | Cinzel | Bold, uppercase |
+| Major section headings | Cinzel or Inter | SemiBold |
+| Screen titles | Inter or Cinzel | SemiBold |
+| Section headings | Inter | SemiBold |
+| Card headings | Inter | SemiBold |
+| Member names | Inter | Bold |
+| Body text | Inter | Regular |
+| Descriptions | Inter | Regular or Medium |
+| Buttons | Inter | SemiBold |
+| Navigation labels | Inter | Medium |
+| Timestamps and metadata | Inter | Regular |
+
+Maintain a clear visual distinction between titles, subtitles, body text, and secondary information.
+
+## C. Login screen typography
+
+- EMPYR CONNECT title: Premium Cinzel with metallic-gold styling.
+- Main headings: Bold and refined.
+- Form labels: Inter Medium.
+- Input text: Inter Regular.
+- Buttons: Inter SemiBold.
+- Supporting text: Inter Regular.
+
+Gold text must have a polished metallic appearance without reducing readability.
+
+## D. Loading screen typography
+
+Display:
+
+**EMPYR INTERNATIONAL**
+
+**TOGETHER WE RISE.**
+
+Requirements:
+- EMPYR INTERNATIONAL: Large, uppercase, bold Cinzel, bright metallic gold.
+- Tagline: Smaller Inter Medium, regular and non-italic.
+- Organization name must remain significantly larger than the tagline.
+- Apply a continuous metallic-gold shining effect to the organization name.
+- Preserve proper letter spacing and balanced alignment.
+- Never stretch, distort, or crop the lettering.
+
+## E. Dashboard and internal screens
+
+Use Inter consistently for the main application interface.
+
+Ensure:
+- Member names are prominent.
+- Section titles are easy to identify.
+- Body text is comfortable to read.
+- Secondary information is visible but not distracting.
+- Buttons have clear labels.
+- Navigation text remains legible.
+- Long names and messages wrap properly.
+- No text overlaps, clips, or becomes unreadable.
+
+## F. Membership card typography
+
+Use Cinzel for EMPYR INTERNATIONAL branding and Inter for member information.
+
+Make the following particularly clear:
+- EMPYR Screen Name.
+- Member ID.
+- Membership status.
+- Official affiliation.
+- VERIFIED CREDENTIAL text on the back.
+
+The VERIFIED CREDENTIAL text must remain exactly as written, clearly visible, and readable alongside its original icon.
+
+## G. Font sizes and responsiveness
+
+Use the following as a starting point, adapting appropriately to screen size:
+
+- Main branding titles: 30–42 px.
+- Screen titles: 24–30 px.
+- Section headings: 18–22 px.
+- Card headings: 16–20 px.
+- Body text: 14–16 px.
+- Buttons: 14–16 px.
+- Supporting text: 12–14 px.
+
+Never make ordinary content excessively small.
+
+Do not shrink text simply to fit a card. Allow text to wrap, adjust spacing, or redesign the component instead.
+
+## H. Font quality and rendering
+
+- Use properly licensed font files.
+- Prefer locally bundled font assets for consistent rendering.
+- Use the same typography across Android, iOS, and Web.
+- Avoid artificial bolding when a real font weight is available.
+- Maintain proper kerning and letter spacing.
+- Avoid excessive uppercase text in ordinary content.
+- Avoid overly thin fonts on dark backgrounds.
+- Maintain accessible text contrast.
+- Support special characters and international names.
+- Prevent font-loading delays and layout shifts.
+- Provide appropriate fallback fonts.
+
+Do not randomly introduce additional decorative fonts.
+
+Do not use:
+- Comic-style fonts.
+- Handwriting fonts.
+- Unreadable futuristic fonts.
+- Excessively thin fonts.
+- Cheap-looking decorative fonts.
+- Excessively condensed fonts.
+- Unnecessary italic or cursive typography.
+
+The tagline must never be italicized.
+
+**FINAL TYPOGRAPHY DIRECTION:** EMPYR CONNECT must look like a premium international organization application, with prestigious Cinzel branding and clean, sophisticated Inter typography throughout the interface. Every word must look elegant while remaining effortless to read.
+
+---
+
+# 3. STANDARD ENGLISH AND WRITING REQUIREMENTS
+
+Use clear, natural, standard English throughout the entire application.
+
+This applies to:
+- Screen titles.
+- Section names.
+- Navigation labels.
+- Buttons.
+- Menus.
+- Member profiles.
+- Membership cards.
+- Announcements.
+- Notifications.
+- Calendar entries.
+- Error messages.
+- Confirmation messages.
+- Empty states.
+- Administrator controls.
+- Help instructions.
+- System messages.
+
+Requirements:
+1. Use common, familiar English words.
+2. Use standard English grammar and spelling.
+3. Keep sentences clear, natural, and easy to understand.
+4. Use professional but friendly language.
+5. Keep labels short and meaningful.
+6. Avoid unnecessarily complicated vocabulary.
+7. Avoid unusual, outdated, invented, or overly formal words.
+8. Avoid confusing business jargon.
+9. Keep wording consistent throughout the application.
+
+Examples:
+
+| Use this | Do not use this |
+|---|---|
+| Member Profile | Dossier |
+| Member Directory | Registry of Personnel |
+| Membership Card | Credential Dossier |
+| Account Settings | Account Configuration Center |
+| Verification | Authentication Documentation |
+| Announcements | Official Communications Repository |
+| Events & Activities | Organizational Engagement Proceedings |
+
+The application should sound like a professional international organization, not an artificial or overly formal system.
+
+---
+
+# 4. OFFICIAL EMPYR EMBLEM
+
+Use the originally uploaded EMPYR INTERNATIONAL emblem as the official organizational logo.
+
+Preserve the exact original artwork.
+
+Do not:
+- Redraw or regenerate the emblem.
+- Change the tiger's appearance.
+- Modify the crown, feathers, gemstones, ornaments, or other design elements.
+- Change its proportions.
+- Crop any part of the artwork.
+- Replace it with an AI-generated interpretation.
+- Apply unauthorized recoloring or redesign.
+
+Maintain the original artwork and aspect ratio.
+
+Use the original emblem in designated areas, including:
+- Login screen.
+- Main dashboard.
+- Organizational identity sections.
+- Starship Center.
+- Other designated branding areas.
+
+**Important:** The Digital Membership Card must use a functional QR code instead of the EMPYR seal/emblem in its designated area. This change applies only to that area of the card. Do not remove other existing card elements, especially the VERIFIED CREDENTIAL icon and text on the back.
+
+Preserve the original emblem throughout the rest of the application.
+
+---
+
+# 5. INSTALLED APPLICATION ICON
+
+Create a premium application icon for EMPYR CONNECT.
+
+The icon must have:
+- Black square background.
+- Exactly two lines of text:
+
+  EMPYR  
+  INTERNATIONAL
+
+- Bright, dark metallic-gold lettering.
+- Premium bold typography inspired by Cinzel.
+- Reflective metallic-gold surface.
+- Embossed, dimensional 3D appearance.
+- Centered composition.
+- Excellent readability at small sizes.
+
+Do not include:
+- EMPYR CONNECT.
+- The tagline.
+- Additional words.
+- Unnecessary symbols.
+- Extra decorative text.
+
+Prepare appropriate icon assets for Android, iOS, Web, and PWA installation.
+
+---
+
+# 6. LOGIN SCREEN
+
+Create a full-screen premium login experience.
+
+## Design
+
+- Full-screen black-and-metallic-gold design.
+- Elegant animated gold lighting.
+- Subtle reflective metallic effects.
+- Premium Cinzel branding.
+- Clean Inter interface typography.
+- Refined spacing.
+- No horizontal gold line or decorative bar dividing the screen.
+
+Display:
+- Original EMPYR emblem.
+- EMPYR CONNECT title.
+- Login form.
+- Forgot Password option.
+- Create Account option.
+- Sign In button.
+
+Do not display the previously removed slogan:
+
+"ONE ORGANIZATION. ONE COMMUNITY. ONE CONNECTION."
+
+## Login functionality
+
+Provide:
+- Email or username login, according to the supported authentication implementation.
+- Password field.
+- Password visibility toggle.
+- Forgot password.
+- Account creation.
+- Email verification.
+- Authentication error messages.
+- Loading state during authentication.
+
+Use secure backend authentication.
+
+---
+
+# 7. LOADING SCREEN — LUXURIOUS FLOWING GOLD DESIGN
+
+Create a premium animated loading screen that appears whenever the application is completely closed and subsequently reopened.
+
+**Do NOT use a plain, empty, solid-black background.**
+
+## Background design
+
+Use a rich black background featuring clearly visible, luxurious metallic-gold artwork.
+
+Include:
+- Elegant flowing metallic-gold curves.
+- Smooth, silky gold ribbons.
+- Gold wave patterns.
+- Subtle flowing golden light trails.
+- Refined metallic ornaments.
+- Soft luminous gold highlights.
+- Reflective metallic textures.
+- Dimensional layering.
+- Graceful gold accents.
+
+The design must look luxurious, fluid, sophisticated, and premium.
+
+Avoid:
+- Plain black backgrounds.
+- Cheap-looking glitter.
+- Excessive particles.
+- Harsh flashing.
+- Aggressive geometric patterns.
+- Cartoon decorations.
+- Clutter.
+- Excessively bright gold covering the entire screen.
+
+## Text content
+
+Display ONLY:
+
+**EMPYR INTERNATIONAL**
+
+**TOGETHER WE RISE.**
+
+Include a loading indicator beneath the tagline.
+
+Do not display:
+- Original EMPYR emblem.
+- Logo.
+- Tiger.
+- Crown.
+- App icon.
+- Additional symbols.
+- Illustrations.
+- Additional messages.
+
+## Typography hierarchy
+
+EMPYR INTERNATIONAL must be significantly larger than the tagline.
+
+The organization name must use:
+- Cinzel Bold.
+- Uppercase letters.
+- Large, prominent metallic-gold typography.
+- Bright reflective metallic finish.
+- Continuous gold shine and light-sweep effect.
+
+The tagline must use:
+- Inter Medium.
+- Smaller text size.
+- Regular, non-italic typography.
+- Clear readability.
+- Centered positioning beneath the organization name.
+
+Never italicize, slant, or use cursive typography for the tagline.
+
+## Gold text animation
+
+Apply a continuous metallic-gold shining animation to EMPYR INTERNATIONAL.
+
+Include:
+- Smooth light sweeping across the letters.
+- Reflective metallic surfaces.
+- Subtle luminous highlights.
+- Dimensional depth.
+- Bright, clearly visible gold lettering.
+
+## Background animation
+
+Animate the gold artwork with smooth, graceful movement.
+
+Include:
+- Gold ribbons slowly flowing across the screen.
+- Gentle movement of metallic-gold curves.
+- Soft light sweeping through the gold designs.
+- Reflective highlights moving along the gold surfaces.
+- Elegant transitions between flowing background elements.
+
+The movement must be fluid, graceful, and seamless.
+
+Avoid fast movement, aggressive transitions, distracting flashing, or excessive animation.
+
+## Layout and composition
+
+Keep EMPYR INTERNATIONAL and its tagline as the main visual focus.
+
+Position the flowing gold artwork around the text without obstructing it.
+
+Maintain:
+- Balanced composition.
+- Proper text spacing.
+- Clear contrast.
+- Full visibility of all text.
+- Consistent proportions.
+- No cropping.
+- Responsive positioning.
+
+The complete loading screen must adapt to Android, iOS, tablets, and Web.
+
+## Application reopening behavior
+
+Whenever the user completely closes and reopens EMPYR CONNECT:
+
+1. Display the loading screen.
+2. Initialize the application.
+3. Check the user's authentication session.
+4. Restore a valid existing session.
+5. Load the latest user information and permissions.
+6. Route the user to the appropriate screen.
+
+Routing:
+- Valid authenticated and approved member: continue through the required post-login sequence.
+- Signed-out user: display the login screen.
+- Invalid or expired session: request authentication when necessary.
+- Pending application: display the appropriate pending membership experience.
+- Incomplete registration or verification: display the appropriate completion screen.
+
+Do not force users to log in again unnecessarily when their session is valid.
+
+Do not repeat completed registration or verification steps simply because the application was reopened.
+
+Normal internal navigation must not restart the loading screen.
+
+When returning from the background, restore the existing application state smoothly.
+
+Do not display an endless loading screen. Provide appropriate error, retry, and offline handling.
+
+---
+
+# 8. ACCOUNT REGISTRATION AND AUTHENTICATION
+
+Create a complete registration and authentication system.
+
+## Registration fields
+
+- Full Name.
+- EMPYR Screen Name.
+- Username.
+- Email Address.
+- Password.
+- Confirm Password.
+- Profile Picture (optional).
+- Birthday, according to the existing registration process.
+
+## Official member identity
+
+**EMPYR Screen Name** is the official public identity used by members throughout EMPYR CONNECT.
+
+Keep these fields separate:
+
+- **Full Name:** The member's actual registered name.
+- **EMPYR Screen Name:** The member's official public identity within EMPYR CONNECT.
+- **Username:** The account login identifier, if supported.
+
+Never automatically substitute one field for another.
+
+Do not use:
+- HeeSay Display Name.
+- HeeSay Name.
+- HeeSay Username.
+- Other platform-specific display-name labels.
+
+## Registration requirements
+
+- Unique username validation.
+- EMPYR Screen Name validation.
+- Email format validation.
+- Duplicate email detection.
+- Password confirmation validation.
+- Secure password storage.
+- Email verification.
+- Profile creation.
+- Registration error handling.
+- Password recovery.
+
+Never store passwords in plain text.
+
+After registration, display this exact message:
+
+"Your account has been created! Please verify your email address to continue."
+
+## Membership statuses
+
+Support:
+- Pending.
+- Approved.
+- Rejected.
+
+Only authorized administrators can approve or reject applications.
+
+Do not automatically approve new applicants.
+
+Do not grant administrator permissions automatically.
+
+Pending applicants cannot access restricted member features.
+
+---
+
+# 9. REQUIRED POST-LOGIN SEQUENCE
+
+After successful authentication, users must follow this sequence:
+
+1. Loading Screen.
+2. Mood Check.
+3. Latest Official Announcement Popup.
+4. Birthday Check.
+5. EMPYR Community Photo Feed.
+6. Home Dashboard.
+
+This sequence applies to regular members and administrators.
+
+Remember completed steps appropriately so normal navigation does not repeatedly restart the entire sequence.
+
+---
+
+# 10. MOOD CHECK
+
+Create a premium Mood Check screen.
+
+**Heading:**
+
+HOW ARE YOU FEELING TODAY?
+
+**Subtitle:**
+
+Take a moment for yourself. Let us know how you're feeling today.
+
+## Mood options
+
+- Amazing 🤩
+- Happy 😊
+- Good 🙂
+- Okay 😐
+- Sad 😔
+- Stressed 😣
+- Tired 😴
+- Frustrated 😤
+- Excited 🤩
+- Motivated 🔥
+
+Requirements:
+- Display each option clearly.
+- Allow one selection.
+- Allow users to change their selection before submission.
+- Include a Continue button.
+- Include a Skip for Now option.
+- Use an attractive premium interface.
+
+Use Inter for the mood labels and descriptions.
+
+Save the selected mood privately with:
+- User ID.
+- Selected mood.
+- Timestamp.
+
+Mood information must not appear in the public Member Directory or Community Feed.
+
+---
+
+# 11. ANNOUNCEMENTS SYSTEM
+
+The latest official announcement must always be checked and presented after Mood Check.
+
+Even if there are no newly published announcements, the application must still perform the announcement check.
+
+## Announcement popup
+
+Display:
+- Announcement title.
+- Complete announcement message.
+- Publication date.
+- Publication time.
+- Category.
+- Author or issuing administrator.
+- Attachments, when available.
+
+Display the latest announcement first.
+
+Pinned announcements must receive appropriate priority.
+
+Allow users to navigate through available announcements.
+
+If there are no published announcements, display:
+
+**NO OFFICIAL ANNOUNCEMENTS AVAILABLE**
+
+Include a Continue button.
+
+Do not display drafts or unpublished announcements to members.
+
+Use Cinzel or Inter SemiBold for announcement headings and Inter for message content.
+
+## Administrator announcement controls
+
+Administrators must be able to:
+- Create announcements.
+- Edit announcements.
+- Delete announcements.
+- Publish announcements.
+- Unpublish announcements.
+- Pin important announcements.
+- Upload attachments.
+- Schedule reminders.
+- Select intended recipients when supported.
+
+All changes must synchronize across devices.
+
+---
+
+# 12. BIRTHDAY SYSTEM
+
+Create a Birthday Center and automatic birthday popup.
+
+## Birthday popup rules
+
+Check actual member birthdays using each member's applicable local date.
+
+If at least one eligible member has a birthday today, display the birthday popup.
+
+If nobody has a birthday today:
+- Do not display a birthday popup.
+- Do not display an empty birthday screen.
+- Do not display "No birthdays today."
+- Continue automatically to the Community Photo Feed.
+
+## Birthday popup information
+
+Display:
+- Celebrant's profile picture.
+- EMPYR Screen Name.
+- Official EMPYR INTERNATIONAL affiliation.
+- Birthday greeting.
+
+Include:
+- Send Birthday Wishes.
+- View All Birthdays.
+- Continue.
+
+Display the birthday popup only once per app-opening session.
+
+## Birthday Center
+
+Include:
+- Today's Birthdays.
+- Tomorrow's Birthdays.
+- This Week.
+- Upcoming Birthdays.
+- Birthday Calendar.
+
+Allow members to send birthday greetings.
+
+## Birthday notifications
+
+Support:
+- One-day-before notifications.
+- Birthday-day notifications.
+
+Respect notification settings and birthday privacy preferences.
+
+Do not publicly display birth years.
+
+Support birthday privacy, leap years, and time-zone differences.
+
+Use Inter for birthday information and Cinzel only for selected prominent branding.
+
+---
+
+# 13. EMPYR COMMUNITY PHOTO FEED
+
+After the birthday check, display the EMPYR Community Photo Feed before the Home Dashboard.
+
+Create a premium social community experience.
+
+## Design
+
+- Black and charcoal interface.
+- Metallic-gold accents.
+- Clean photo cards.
+- Clearly readable captions.
+- Profile pictures.
+- Proper spacing.
+- Mobile-friendly image presentation.
+
+Never crop uploaded photos unnecessarily. Preserve their original aspect ratio.
+
+## Post information
+
+Each post must display:
+- Member profile picture.
+- EMPYR Screen Name.
+- Official EMPYR affiliation.
+- Post timestamp.
+- Caption.
+- Uploaded photograph or photographs.
+- Like count.
+- Comment count.
+- View count, when available.
+
+## Member features
+
+Approved members can:
+- Upload photographs.
+- Preview photographs.
+- Add captions.
+- Confirm or cancel uploads.
+- View upload progress.
+- Like posts.
+- Comment on posts.
+- View posts in full screen.
+- Swipe through multiple photographs.
+- Share posts within supported application functions.
+- View Latest Posts.
+- View Most Liked.
+- View My Posts.
+- Edit their own posts.
+- Delete their own posts.
+
+Use pagination and lazy loading.
+
+Validate image formats:
+- JPG.
+- JPEG.
+- PNG.
+
+Apply reasonable file-size limits and provide clear error messages.
+
+Only approved members can upload content.
+
+Administrators can moderate inappropriate content.
+
+## Empty state
+
+If no posts exist, display:
+
+"Be the first to share a moment with the EMPYR community!"
+
+Include an Upload Photo button.
+
+Do not create fake posts or sample member content in production.
+
+Use Firebase Storage and Firestore or the existing secure backend.
+
+---
+
+# 14. HOME DASHBOARD
+
+Create a visually impressive premium dashboard.
+
+The dashboard must feel like the central hub of EMPYR INTERNATIONAL.
+
+## Header
+
+Display:
+- Original EMPYR emblem.
+- EMPYR CONNECT title.
+- Notification shortcut.
+- Profile shortcut.
+
+## Member welcome section
+
+Display:
+- Personalized greeting.
+- EMPYR Screen Name.
+- Profile picture.
+- Official affiliation: EMPYR INTERNATIONAL.
+- Membership status.
+- Assigned position, if applicable.
+
+## Organization statistics
+
+Display real statistics:
+- Total Registered Members.
+- Total Active Members.
+- Total Starships: 1.
+- Upcoming Events.
+
+All figures must come from actual database records.
+
+Never use fake numbers.
+
+## Dashboard shortcuts
+
+Provide:
+- Member Directory.
+- Starship Center.
+- Announcements.
+- Calendar.
+- Events & Activities.
+- Community.
+- Resources.
+- Recognition Center.
+- Profile.
+- Messaging, for approved members only.
+
+## Dashboard content
+
+Include:
+- Latest announcements.
+- Upcoming activities.
+- Upcoming birthdays.
+- Calendar previews.
+- Recent community posts.
+- Unread notification indicators.
+
+Use Inter for dashboard content and Cinzel for appropriate premium branding headings.
+
+---
+
+# 15. MEMBER DIRECTORY
+
+Create an official EMPYR INTERNATIONAL Member Directory.
+
+Display only approved members.
+
+Each member profile preview may include:
+- Profile picture.
+- EMPYR Screen Name.
+- Member ID.
+- Official Starship: EMPYR INTERNATIONAL.
+- Membership status.
+- Assigned position, if applicable.
+
+Provide search and filtering where appropriate.
+
+Allow members to search using EMPYR Screen Name.
+
+Protect private member information.
+
+Do not expose personal email addresses, passwords, private account information, or other sensitive information.
+
+Pending and rejected applications must not appear as approved members.
+
+Use clear Inter typography for member names and information.
+
+---
+
+# 16. DIGITAL MEMBERSHIP CARD — QR CODE AND VERIFIED CREDENTIAL DESIGN
+
+Create a premium digital membership card for every approved EMPYR INTERNATIONAL member.
+
+**CRITICAL REQUIREMENT: Preserve the VERIFIED CREDENTIAL icon and the exact VERIFIED CREDENTIAL text on the BACK of the membership card. Do not remove, replace, hide, or redesign this existing verification feature.**
+
+The QR code replaces the EMPYR seal/emblem in the designated card area. It does NOT replace the VERIFIED CREDENTIAL icon or text.
+
+## Card design
+
+Create a premium, two-sided digital membership card.
+
+### Front of card
+
+Use:
+- Deep black background.
+- Metallic-gold borders.
+- Elegant gold accents.
+- Refined typography.
+- Premium dimensional details.
+- Clean, balanced layout.
+- High readability.
+- Prominent scannable QR code in place of the seal/emblem.
+
+Display:
+- EMPYR INTERNATIONAL.
+- Member's profile picture.
+- EMPYR Screen Name as the primary public identity.
+- Unique Member ID.
+- Official affiliation.
+- Current membership status.
+- Individual QR code.
+
+Use Cinzel for the organization name and Inter for all member information.
+
+Keep Full Name and EMPYR Screen Name as separate database fields.
+
+Do not display the original EMPYR seal/emblem in the area designated for the QR code.
+
+### Back of card
+
+**Preserve the existing VERIFIED CREDENTIAL icon and VERIFIED CREDENTIAL text.**
+
+These elements are mandatory parts of the card design.
+
+Requirements:
+- Keep the verification icon visible.
+- Keep the exact wording **VERIFIED CREDENTIAL**.
+- Maintain the icon and text together as a recognizable verification feature.
+- Preserve their placement on the back of the card.
+- Maintain the premium black-and-metallic-gold appearance.
+- Ensure both the icon and text are clearly visible and readable.
+- Use an appropriate Inter font weight for the verification wording.
+- Do not replace the icon with a QR code.
+- Do not remove the text.
+- Do not hide the verification feature behind other elements.
+- Do not change the wording to a different phrase.
+- Do not use the original EMPYR seal/emblem as a replacement for this icon.
+
+The back of the card may also contain appropriate membership information or a short verification statement, provided the VERIFIED CREDENTIAL icon and text remain clearly visible.
+
+Do not invent additional security claims or certification statements.
+
+### Two-sided card behavior
+
+Allow members to:
+- View the front of the card.
+- Flip or switch to the back of the card.
+- View the VERIFIED CREDENTIAL icon and text on the back.
+- Return to the front.
+- Download or display the complete card.
+
+Ensure the back is not accidentally omitted from downloads or previews.
+
+## Functional QR code requirements
+
+Every approved member must receive a unique QR code.
+
+The QR code must:
+1. Be generated from the actual member record.
+2. Contain a unique, secure verification reference.
+3. Open an official EMPYR CONNECT membership verification page when scanned.
+4. Identify the corresponding member record.
+5. Display the verified member's EMPYR Screen Name.
+6. Display the Member ID.
+7. Display the member's profile picture where permitted.
+8. Confirm the official EMPYR INTERNATIONAL affiliation.
+9. Display the current membership status.
+10. Confirm whether the membership is currently valid.
+
+The QR code must connect to the live backend.
+
+When membership status changes, the verification result must update automatically.
+
+Invalid, fabricated, expired, revoked, or unauthorized verification references must be rejected.
+
+Do not encode passwords, private personal information, or sensitive account data directly into the QR code.
+
+Use secure verification tokens or references instead.
+
+## QR scanning and verification
+
+Provide a mobile-friendly verification page.
+
+When a valid QR code is scanned, display:
+- Verification result.
+- EMPYR Screen Name.
+- Member ID.
+- Profile picture where permitted.
+- EMPYR INTERNATIONAL affiliation.
+- Current membership status.
+- Membership validity.
+
+If the membership is pending, rejected, suspended, revoked, or otherwise invalid, clearly indicate that it is not currently valid.
+
+Do not allow users to create fake membership verification pages or manipulate their membership status.
+
+## Download and display
+
+Allow approved members to:
+- View their digital membership card.
+- Download their card.
+- Display the card on mobile devices.
+- Present the QR code for scanning.
+
+Ensure the QR code has sufficient contrast, resolution, and quiet-zone spacing for reliable scanning.
+
+The card must remain readable on mobile, tablet, and desktop screens.
+
+---
+
+# 17. STARSHIP CENTER
+
+The Starship Center must contain exactly one Starship:
+
+**EMPYR INTERNATIONAL**
+
+Display:
+- Official Starship name.
+- Original EMPYR emblem.
+- Organization description.
+- Leadership information.
+- Approved members.
+- Official announcements.
+- Activities.
+
+Do not add:
+- Other Starships.
+- Alternative Starship choices.
+- Other organizations.
+- Starship selection dropdowns.
+
+Every member's official Starship affiliation must remain EMPYR INTERNATIONAL.
+
+---
+
+# 18. PRIVATE MESSAGING SYSTEM
+
+Create a functional private messaging feature for approved EMPYR INTERNATIONAL members.
+
+## Member messaging
+
+Approved members can:
+- Search for approved members using EMPYR Screen Name.
+- Start private conversations.
+- Send text messages.
+- Reply to messages.
+- View conversation history.
+- View sender EMPYR Screen Names.
+- View profile pictures.
+- View message timestamps.
+- See unread message indicators.
+- Receive message notifications.
+- Delete their own inbox copy of a conversation where supported.
+
+Deleting a conversation from one user's inbox must not automatically delete the other participant's copy.
+
+Support blocking and reporting where implemented.
+
+## Pending application restriction
+
+If a user's application status is Pending, do not show the messaging feature at all.
+
+Pending applicants must not see:
+- Messaging shortcut.
+- Inbox.
+- Conversation list.
+- Messages.
+- Messaging notifications.
+- Messaging routes.
+- Messaging deep links.
+
+They must not send, receive, load, or access conversation records.
+
+Enforce this restriction through backend security rules, not only by hiding the interface.
+
+## Privacy and security
+
+- Only conversation participants can read their messages.
+- Only authorized participants can send messages.
+- Protect conversation history.
+- Do not expose email addresses.
+- Do not provide administrators unrestricted access to private conversations by default.
+
+Use Inter for all messages, sender names, timestamps, and messaging controls.
+
+---
+
+# 19. PUSH NOTIFICATIONS
+
+Implement real push notifications across supported platforms.
+
+## Platforms
+
+- Android: Firebase Cloud Messaging.
+- iOS: Apple Push Notification service through Firebase Cloud Messaging.
+- Web: Web Push using a service worker, HTTPS, and VAPID configuration.
+
+Support notifications when the app is:
+- Open.
+- Running in the background.
+- Closed or terminated, where supported by the platform.
+
+## Notification categories
+
+Support:
+- Private messages.
+- Official announcements.
+- Announcement reminders.
+- Birthdays.
+- Events.
+- Organizational activities.
+- Calendar reminders.
+- Other authorized organizational notifications.
+
+## Message notifications
+
+When a member receives a new private message, send a notification showing:
+- Sender's EMPYR Screen Name.
+- Message preview, according to privacy preferences.
+- Appropriate notification icon.
+- Time received.
+
+Tapping the notification must open the relevant conversation, provided the user is authorized.
+
+## Announcement notifications
+
+When an administrator publishes a new official announcement:
+- Notify the intended members.
+- Display the announcement title.
+- Allow the notification to open the announcement.
+
+Do not notify members about drafts.
+
+Do not send duplicate notifications for the same publication.
+
+Editing an existing announcement must not automatically trigger another notification unless the administrator explicitly republishes or resends it.
+
+## Reminder notifications
+
+Support administrator-created reminders and scheduled notifications.
+
+## Birthday notifications
+
+Send birthday notifications according to birthday settings.
+
+## Event and calendar notifications
+
+Notify members about:
+- Upcoming events.
+- Event changes.
+- Event reminders.
+- Calendar reminders.
+
+## Notification settings
+
+Allow each member to manage:
+- Master notification setting.
+- Message notifications.
+- Announcement notifications.
+- Birthday notifications.
+- Event notifications.
+- Calendar reminders.
+- Other available notification categories.
+
+## Technical requirements
+
+Implement:
+- Device token registration.
+- Token refresh.
+- Multiple devices per account.
+- Invalid token cleanup.
+- Notification delivery records.
+- Deduplication.
+- Deep linking.
+- Foreground notification handling.
+- Background notification handling.
+- Permission management.
+
+Pending applicants must not receive restricted member notifications.
+
+If APNs, VAPID, or other required credentials are missing, clearly report the missing configuration.
+
+Do not claim a notification was delivered unless delivery has been confirmed by the available system.
+
+If push notifications are unavailable or permission is denied, preserve the information in the in-app notification center.
+
+---
+
+# 20. CALENDAR SYSTEM
+
+Build a fully functional organizational calendar.
+
+## Calendar views
+
+Include:
+- Monthly View.
+- Weekly View.
+- Daily View.
+- Agenda View.
+- Upcoming Events.
+- Birthday Calendar.
+- Organizational Activities.
+
+## Automatic time-zone detection
+
+The calendar must detect the actual device's IANA time zone on:
+- Android.
+- iOS.
+- Web browsers.
+
+Do not rely solely on IP-based location detection.
+
+Automatically check and update the time zone when:
+- The application opens.
+- The user returns from the background.
+- The device's time zone changes.
+- The user changes their calendar preferences.
+
+Allow members to manually choose their country and time zone.
+
+## Time-zone requirements
+
+Support:
+- Different countries.
+- Different time zones.
+- Daylight Saving Time.
+- Half-hour time-zone differences.
+- Quarter-hour time-zone differences.
+- Cross-country scheduling.
+
+All members must see the same event occurrence in their own local time.
+
+Store:
+- UTC timestamps.
+- Original IANA time zone.
+- Original event date and time.
+- Event organizer's time zone.
+
+Display the organizer's original time zone where relevant.
+
+Do not create different event occurrences simply because members are in different countries.
+
+## Event management
+
+Administrators can create calendar events with:
+- Event title.
+- Description.
+- Date.
+- Start time.
+- End time.
+- Original time zone.
+- Location.
+- Online platform, when applicable.
+- Registration details.
+- Attachments.
+
+Allow administrators to edit, cancel, and delete events.
+
+## Calendar reminders
+
+Support reminders:
+- 5 minutes before.
+- 15 minutes before.
+- 30 minutes before.
+- 1 hour before.
+- 1 day before.
+
+Use backend scheduling and recalculation when events are changed.
+
+Prevent duplicate reminders.
+
+Integrate birthday information into the calendar.
+
+Pending applicants must not access restricted member events.
+
+---
+
+# 21. EVENTS AND ACTIVITIES
+
+Create a dedicated Events & Activities section.
+
+Each event may contain:
+- Event title.
+- Description.
+- Date.
+- Start and end time.
+- Official time zone.
+- Automatically converted local time.
+- Physical location or online platform.
+- Registration information.
+- Attendance information.
+- Attachments.
+- Event history.
+
+Administrators can:
+- Create events.
+- Edit events.
+- Cancel events.
+- Delete events.
+- Manage registrations.
+- Record attendance.
+- Publish updates.
+
+All event updates must synchronize with:
+- Calendar.
+- Reminders.
+- Notifications.
+
+All events must be EMPYR INTERNATIONAL events.
+
+---
+
+# 22. RECOGNITION CENTER
+
+Create a Recognition Center celebrating EMPYR INTERNATIONAL members.
+
+Include:
+- Achievements.
+- Awards.
+- Milestones.
+- Featured Members.
+- Special Recognitions.
+- Member Accomplishments.
+
+Use EMPYR Screen Name as the public identity in recognition displays.
+
+Administrators can create, edit, and publish recognition records.
+
+Only use genuine organizational information.
+
+Do not create fake awards or achievements.
+
+---
+
+# 23. RESOURCES CENTER
+
+Create an official Resources Center.
+
+Allow members to access authorized organizational materials such as:
+- Guidelines.
+- Handbooks.
+- Policies.
+- Forms.
+- Documents.
+- Downloadable resources.
+- Official references.
+
+Administrators can:
+- Upload resources.
+- Organize categories.
+- Edit resource descriptions.
+- Replace outdated documents.
+- Remove obsolete resources.
+- Control access permissions.
+
+Do not display unauthorized documents to pending applicants.
+
+---
+
+# 24. PROFILE AND SETTINGS
+
+Create a complete member profile and settings area.
+
+## Profile information
+
+Display:
+- Profile picture.
+- Full Name.
+- EMPYR Screen Name.
+- Member ID.
+- Username, where appropriate.
+- Official Starship affiliation.
+- Membership status.
+- Assigned position.
+- Birthday, subject to privacy settings.
+
+Members can update their permitted profile information.
+
+Profile picture updates must synchronize throughout the application.
+
+Only administrators can assign or modify official organizational positions.
+
+## EMPYR Screen Name management
+
+- Allow members to update their EMPYR Screen Name if permitted by organizational settings.
+- Validate the new value.
+- Prevent unauthorized or inappropriate changes.
+- Synchronize updates throughout the application.
+- Preserve the member's unique Member ID.
+- Keep the login username separate.
+- Do not automatically change Full Name when EMPYR Screen Name changes.
+
+## Appearance settings
+
+Provide a Dark Mode and Light Mode switch.
+
+This option must be available to everyone, including regular members and administrators.
+
+### Dark Mode
+
+- Deep black backgrounds.
+- Dark charcoal cards.
+- Metallic-gold accents.
+- Clear white and light-gray text.
+- High contrast.
+
+### Light Mode
+
+- Clean light backgrounds.
+- White cards.
+- Dark readable text.
+- Refined gold accents.
+- Proper contrast.
+
+The appearance setting must:
+- Apply across the entire application.
+- Update all screens consistently.
+- Persist after reopening.
+- Avoid unreadable text or invisible buttons.
+- Support smooth transitions.
+
+## Other settings
+
+Include:
+- Country and time zone.
+- Notification preferences.
+- Privacy settings.
+- Birthday visibility.
+- Account settings.
+- Password management.
+- Sign Out.
+
+Provide a confirmation before signing out.
+
+---
+
+# 25. ADMINISTRATOR PANEL
+
+Build a secure administrator dashboard.
+
+Administrator access must be assigned only through authorized backend permissions.
+
+## Membership management
+
+Administrators can:
+- View membership applications.
+- Review applicants.
+- Approve applications.
+- Reject applications.
+- Manage approved members.
+- Update permitted member information.
+- Assign positions.
+- Manage birthday visibility where authorized.
+- Review membership statistics.
+- Manage EMPYR Screen Names according to organizational policy.
+
+## Organizational management
+
+Administrators can manage:
+- The single EMPYR INTERNATIONAL Starship.
+- Official announcements.
+- Announcement reminders.
+- Events.
+- Calendar activities.
+- Time zones.
+- Event deadlines.
+- Community posts.
+- Reported content.
+- Resources.
+- Recognition records.
+- Notifications.
+- Organizational statistics.
+
+## Security restrictions
+
+- Do not grant administrator permissions automatically.
+- Do not rely on client-side role checks alone.
+- Enforce all administrator permissions through backend authorization.
+- Do not provide unrestricted access to private conversations by default.
+
+---
+
+# 26. NAVIGATION AND RESPONSIVE DESIGN
+
+## Mobile navigation
+
+Use a refined bottom navigation bar with:
+- Home.
+- Members.
+- Starships.
+- Community.
+- Profile.
+
+Use:
+- Premium icons.
+- Gold active-state indicators.
+- Clear labels.
+- Consistent spacing.
+- Unread notification badges.
+
+Calendar must be accessible through appropriate dashboard, event, birthday, or header navigation.
+
+Messaging must be accessible to approved members only.
+
+Pending applicants must not see messaging navigation.
+
+## Desktop and Web navigation
+
+Use an adaptive sidebar or top navigation.
+
+Ensure the interface adjusts appropriately to:
+- Mobile phones.
+- Tablets.
+- Laptops.
+- Desktop monitors.
+
+Do not stretch mobile layouts across large desktop screens.
+
+Do not compress desktop layouts into unusable mobile layouts.
+
+All buttons and interactive elements must have appropriate touch targets.
+
+---
+
+# 27. SWIPE NAVIGATION AND PULL-TO-REFRESH
+
+Implement smooth, responsive touch gestures throughout EMPYR CONNECT on Android, iOS, and supported mobile web browsers.
+
+**IMPORTANT: Horizontal swiping must navigate between the main application tabs. Pulling downward must refresh the content of supported screens.**
+
+## A. Left and right swipe navigation
+
+Allow users to swipe horizontally across the main application screen to navigate between tabs.
+
+- Swipe from right to left to move to the next tab.
+- Swipe from left to right to move to the previous tab.
+- Automatically update the active tab.
+- Update the selected navigation icon and label.
+- Use smooth, natural page transitions.
+- Keep the bottom navigation bar synchronized with the current tab.
+- Follow the actual tab order.
+- Do not navigate to nonexistent tabs.
+- Do not allow swiping into restricted sections.
+
+The direction must be consistent:
+
+**Swipe LEFT = Next tab.**
+
+**Swipe RIGHT = Previous tab.**
+
+For example, if the user is on Home and swipes left, open the next tab in the navigation order. Swiping right must return to the previous tab.
+
+If a user taps a navigation icon, the active tab must update normally and the swipe order must follow the newly selected tab.
+
+## B. Pull down to refresh
+
+Implement pull-to-refresh on screens that display information retrieved from the backend.
+
+When a user pulls downward from the top of a scrollable screen:
+1. Recognize the pull gesture.
+2. Display a clear refresh indicator.
+3. Retrieve the latest available information from the backend.
+4. Update the displayed content.
+5. Stop the loading indicator when refreshing is complete.
+6. Display a clear error message if refreshing fails.
+7. Allow the user to retry.
+
+Apply pull-to-refresh to:
+- Home Dashboard.
+- Member Directory.
+- Announcements.
+- Community Photo Feed.
+- Messaging Inbox.
+- Notifications.
+- Events & Activities.
+- Calendar.
+- Birthday Center.
+- Recognition Center.
+- Resources Center.
+- Other appropriate content screens.
+
+Do not refresh unnecessarily on static screens or screens where pulling down would interfere with another feature.
+
+## C. Refresh behavior
+
+Pull-to-refresh must:
+- Work only when the screen is already at the top.
+- Retrieve updated information rather than simply replaying an animation.
+- Prevent duplicate refresh requests.
+- Avoid unnecessary database reads.
+- Preserve existing screen content while loading where appropriate.
+- Display loading feedback.
+- Handle network errors.
+- Update information after successful refresh.
+- Avoid resetting the user's account or preferences.
+
+If refreshing fails, retain the previously loaded information and display a clear retry option.
+
+## D. Gesture conflict prevention
+
+Make sure gestures work naturally without interfering with normal application controls.
+
+Requirements:
+- Horizontal swipes must not accidentally activate buttons.
+- Vertical scrolling must remain smooth.
+- Pull-to-refresh must activate only at the top of the scrollable content.
+- Horizontal navigation must not interfere with photo carousels or image viewers.
+- Calendar navigation and date selection must continue working.
+- Forms must allow users to scroll and enter information without accidentally changing tabs.
+- Text fields must retain normal touch and text-selection behavior.
+- Buttons, links, dropdowns, sliders, and other interactive controls must remain functional.
+- Do not trigger navigation when a user is simply scrolling diagonally.
+- Do not trigger navigation when a user touches an interactive component.
+
+Use appropriate gesture recognition, touch thresholds, and gesture priority handling.
+
+## E. Special gesture handling
+
+### Community Photo Feed
+Allow users to swipe horizontally through photographs inside a post without accidentally switching the main application tab.
+
+### Membership Card
+Allow users to flip or switch between the front and back of the membership card without triggering main tab navigation.
+
+### Calendar
+Allow calendar-specific swiping between dates or views where appropriate. Calendar gestures must take priority within the calendar component.
+
+### Messaging
+Allow users to scroll through messages naturally. Do not change tabs while they are interacting with message content or text fields.
+
+### Forms
+Do not activate horizontal tab navigation when users are interacting with input fields, dropdowns, selection controls, or buttons.
+
+## F. Navigation consistency
+
+The swipe gesture and navigation bar must always stay synchronized.
+
+For example:
+- If the user swipes left, the next tab becomes active.
+- If the user taps a navigation icon, that tab opens normally.
+- If the user swipes right, the previous tab becomes active.
+- If the user switches tabs through the navigation bar, the swipe order must reflect the new active tab.
+
+Respect member permissions.
+
+Pending applicants must not be able to swipe into restricted member-only tabs, including Private Messaging.
+
+Do not expose restricted pages through swipe gestures, navigation routes, or deep links.
+
+## G. Animation and performance
+
+Use smooth, natural transitions.
+
+- Avoid lag or freezing.
+- Avoid excessive animations.
+- Keep page transitions consistent.
+- Prevent duplicate refresh requests.
+- Show loading feedback only when necessary.
+- Do not interrupt active uploads or message submissions.
+- Preserve the user's scroll position when appropriate.
+- Prevent unnecessary backend requests.
+
+## H. Cross-platform support
+
+Implement and test gestures on:
+- Android phones.
+- iPhones.
+- Android tablets.
+- iPads.
+- Mobile web browsers.
+
+For desktop browsers:
+- Retain normal mouse navigation.
+- Support trackpad horizontal gestures where practical.
+- Do not interfere with ordinary vertical scrolling.
+- Keep the navigation bar fully functional.
+
+## I. Gesture testing
+
+Verify that:
+- Swiping left opens the next tab.
+- Swiping right opens the previous tab.
+- Pulling down refreshes supported screens.
+- Refresh works only when the page is already at the top.
+- Normal vertical scrolling does not change tabs.
+- Photo carousels continue working.
+- Membership card flipping continues working.
+- Calendar gestures continue working.
+- Forms and buttons are not affected.
+- Restricted tabs cannot be accessed by pending applicants.
+- The navigation bar updates correctly after every swipe.
+- Gestures work consistently across supported mobile platforms.
+
+**FINAL REQUIREMENT:** Horizontal swiping must provide tab-to-tab navigation, while downward pull-to-refresh must retrieve the latest information. Both gestures must work smoothly, consistently, and without interfering with existing application features.
+
+---
+
+# 28. DATABASE AND BACKEND ARCHITECTURE
+
+Use the existing project architecture where possible.
+
+Preferred technology:
+- Flutter for cross-platform development, if compatible.
+- Firebase Authentication.
+- Cloud Firestore.
+- Firebase Storage.
+- Firebase Cloud Messaging.
+- Firebase Cloud Functions.
+- Scheduled backend tasks.
+
+Do not replace an existing working technology stack unnecessarily.
+
+Inspect the existing project before modifying it.
+
+Preserve existing accounts, records, working features, and stored data.
+
+## Suggested database collections
+
+Organize the backend using appropriate collections and subcollections, including:
+
+- Users.
+- Member Profiles.
+- Usernames.
+- EMPYR Screen Names.
+- Roles and Permissions.
+- Membership Applications.
+- Mood Records.
+- Announcements.
+- Reminders.
+- Community Posts.
+- Community Comments.
+- Community Likes.
+- Community Images.
+- EMPYR Starship.
+- Events.
+- Event Registrations.
+- Event Attendance.
+- Calendar Events.
+- Calendar Preferences.
+- Time Zones.
+- Personal Reminders.
+- Recognition.
+- Resources.
+- Birthdays.
+- Birthday Greetings.
+- User Preferences.
+- Notifications.
+- Device Tokens.
+- Conversations.
+- Messages.
+- Read Receipts.
+- Blocks.
+- Reports.
+- Notification Delivery Records.
+- Membership Verification References.
+
+Use proper relationships and indexes.
+
+## Member identity data structure
+
+Maintain separate fields for:
+- Full Name.
+- EMPYR Screen Name.
+- Login Username.
+- Email Address.
+- Member ID.
+
+Do not merge these fields.
+
+EMPYR Screen Name must be used for public member identity and displayed consistently throughout the application.
+
+## Data consistency
+
+Use UTC timestamps and original IANA time-zone information for scheduled events.
+
+Ensure the same member, announcement, event, and message records synchronize across all platforms.
+
+Avoid duplicate records.
+
+Use reliable server-side validation for sensitive actions.
+
+---
+
+# 29. SECURITY AND PRIVACY
+
+Security must be implemented at the backend level.
+
+Requirements:
+- Secure authentication.
+- Protected database rules.
+- Protected file storage.
+- Role-based permissions.
+- Approved-member access restrictions.
+- Pending-member restrictions.
+- Administrator authorization.
+- Private conversation access controls.
+- Secure membership QR verification.
+- Upload validation.
+- Protection against unauthorized database changes.
+- Protection against fake member records.
+- Protection against unauthorized membership approval.
+- No exposed API secrets.
+- No plain-text passwords.
+
+Review existing Firebase security rules before making changes.
+
+Extend existing rules safely rather than accidentally disabling current protections.
+
+Members must only access information they are authorized to view.
+
+---
+
+# 30. PERFORMANCE AND RELIABILITY
+
+Optimize the application for real-world use.
+
+Requirements:
+- Fast loading.
+- Efficient database queries.
+- Image compression where appropriate.
+- Lazy loading.
+- Pagination.
+- Reliable uploads.
+- Upload progress indicators.
+- Network error handling.
+- Offline and reconnect handling.
+- Session restoration.
+- Consistent data synchronization.
+- Duplicate notification prevention.
+- Proper loading and empty states.
+- Efficient refresh operations.
+- Smooth gesture recognition.
+- Responsive tab transitions.
+- Consistent font rendering.
+- No unnecessary font-loading delays or layout shifts.
+
+Avoid unnecessary database reads and repeated backend operations.
+
+Do not show fake loading completion or pretend an operation succeeded.
+
+Every major feature must have appropriate success and failure feedback.
+
+---
+
+# 31. CROSS-PLATFORM REQUIREMENTS
+
+## Android
+
+- Proper application icon.
+- Responsive layouts.
+- Push notifications.
+- Deep links.
+- Authentication.
+- Camera and gallery permissions where required.
+- Reliable session restoration.
+- Horizontal swipe navigation.
+- Pull-to-refresh.
+- Consistent Cinzel and Inter font rendering.
+
+## iOS
+
+- Proper application icon.
+- iOS-responsive layouts.
+- APNs push notification support through FCM.
+- Deep links.
+- Authentication.
+- Camera and photo permissions where required.
+- Reliable session restoration.
+- Horizontal swipe navigation.
+- Pull-to-refresh.
+- Consistent Cinzel and Inter font rendering.
+
+## Web
+
+- Responsive desktop and mobile layouts.
+- HTTPS.
+- Web authentication.
+- Web push notifications where configured.
+- Service worker.
+- PWA installation support where appropriate.
+- Browser-compatible layouts.
+- Reliable session restoration.
+- Touch gestures on mobile web.
+- Trackpad support where practical.
+- Consistent Cinzel and Inter font rendering.
+
+All supported platforms must use the same member accounts and backend records.
+
+---
+
+# 32. APPLICATION REOPENING AND SESSION MANAGEMENT
+
+When a user closes the application completely and opens it again:
+
+1. Show the luxurious flowing black-and-gold loading screen.
+2. Initialize the backend.
+3. Restore the authentication session.
+4. Retrieve the member's latest information.
+5. Check the membership status.
+6. Check roles and permissions.
+7. Route the user appropriately.
+8. Restore the correct application experience.
+
+Do not:
+- Create a new account.
+- Duplicate user records.
+- Force unnecessary login.
+- Repeat completed registration.
+- Repeat completed verification.
+- Lose profile information.
+- Reset appearance preferences.
+- Lose notification preferences.
+- Lose saved data.
+
+If a member's status or permissions have changed, apply the updated permissions immediately.
+
+If the user is offline, display an appropriate offline experience instead of remaining indefinitely on the loading screen.
+
+---
+
+# 33. ADMINISTRATOR AND MEMBER ACCESS RULES
+
+| Feature | Approved Member | Pending Applicant | Administrator |
+|---|---|---|---|
+| Home Dashboard | Yes | Restricted experience | Yes |
+| Member Directory | Yes | No | Yes |
+| Starship Center | Yes | Restricted | Yes |
+| Announcements | Yes | As authorized | Yes |
+| Calendar | Yes | Restricted events | Yes |
+| Community Feed | Yes | Restricted | Yes |
+| Upload Community Posts | Yes | No | Yes |
+| Digital Membership Card | Yes | No valid approved card | Authorized |
+| Private Messaging | Yes | No access | Subject to participant privacy |
+| Resources | Authorized | Restricted | Yes |
+| Recognition Center | Yes | Restricted | Yes |
+| Administrator Panel | No | No | Yes |
+
+Do not rely on visual hiding alone. Enforce every restriction through backend permissions.
+
+---
+
+# 34. EMPYR INTERNATIONAL CONTENT RULES
+
+EMPYR CONNECT is exclusively for EMPYR INTERNATIONAL.
+
+All organizational data must follow these rules:
+
+- Exactly one Starship.
+- The Starship name is EMPYR INTERNATIONAL.
+- All approved members belong to EMPYR INTERNATIONAL.
+- All organizational announcements belong to EMPYR INTERNATIONAL.
+- All events and activities belong to EMPYR INTERNATIONAL.
+- All recognition records belong to EMPYR INTERNATIONAL.
+- All resources belong to EMPYR INTERNATIONAL.
+
+Use EMPYR Screen Name as the standard public member identity.
+
+Never generate fake:
+- Members.
+- Membership applications.
+- Announcements.
+- Events.
+- Activities.
+- Awards.
+- Statistics.
+- Conversations.
+- Organizational records.
+
+Do not add unrelated organizations or alternative Starships.
+
+---
+
+# 35. TESTING REQUIREMENTS
+
+Before declaring the application complete, test the actual implementation.
+
+## Authentication tests
+
+- Register a new account.
+- Verify email.
+- Log in.
+- Log out.
+- Recover a password.
+- Restore an existing session.
+- Reopen the application.
+
+## Member identity tests
+
+- Register using an EMPYR Screen Name.
+- Confirm Full Name and EMPYR Screen Name are stored separately.
+- Confirm EMPYR Screen Name appears throughout the application.
+- Change EMPYR Screen Name.
+- Confirm updates synchronize.
+- Confirm Member ID remains unchanged.
+- Confirm login username remains separate.
+- Confirm no HeeSay display-name references appear in the interface.
+
+## Membership tests
+
+- Submit an application.
+- Verify Pending restrictions.
+- Approve a member.
+- Reject an application.
+- Verify updated permissions.
+- Verify digital membership card access.
+
+## Membership card tests
+
+- Generate individual QR codes.
+- Scan a valid QR code.
+- Confirm the correct member record opens.
+- Test invalid QR codes.
+- Test revoked or changed membership status.
+- Verify private information is not exposed.
+- Confirm the front of the card uses a QR code instead of the seal/emblem.
+- Confirm the back of the card still displays the VERIFIED CREDENTIAL icon.
+- Confirm the exact VERIFIED CREDENTIAL text remains visible.
+- Confirm the back of the card is included in previews and downloads.
+- Confirm the card can be flipped or switched between front and back.
+
+## Announcement tests
+
+- Publish an announcement.
+- Edit an announcement.
+- Pin an announcement.
+- Verify latest announcement display.
+- Verify announcement notifications.
+- Confirm drafts are hidden.
+
+## Birthday tests
+
+- Test a member with a birthday today.
+- Test a date with no birthday celebrants.
+- Confirm no empty birthday popup appears.
+- Test time-zone differences.
+- Test birthday privacy.
+
+## Community tests
+
+- Upload a photo.
+- Add a caption.
+- Like a post.
+- Comment on a post.
+- Edit a post.
+- Delete a post.
+- Test unauthorized uploads.
+- Test photo carousel gestures.
+
+## Messaging tests
+
+- Send a private message.
+- Receive a message notification.
+- Test unread indicators.
+- Test conversation privacy.
+- Confirm pending applicants cannot access messaging.
+
+## Calendar tests
+
+- Create an event.
+- Edit an event.
+- Test different time zones.
+- Test reminders.
+- Test daylight-saving transitions.
+- Confirm event consistency across platforms.
+- Confirm calendar gestures do not conflict with tab navigation.
+
+## Swipe navigation and refresh tests
+
+- Swipe left to open the next tab.
+- Swipe right to open the previous tab.
+- Confirm the navigation bar updates correctly.
+- Pull down to refresh the Home Dashboard.
+- Pull down to refresh the Member Directory.
+- Pull down to refresh Announcements.
+- Pull down to refresh the Community Feed.
+- Pull down to refresh Messaging.
+- Pull down to refresh Notifications.
+- Pull down to refresh Calendar and Events.
+- Confirm refreshing only starts when the content is at the top.
+- Confirm normal vertical scrolling does not change tabs.
+- Confirm photo carousels do not accidentally change the main tab.
+- Confirm membership card flipping works.
+- Confirm forms and buttons are unaffected.
+- Confirm pending applicants cannot swipe into restricted tabs.
+- Confirm refresh errors provide retry options.
+- Confirm duplicate refresh requests are prevented.
+
+## Appearance tests
+
+- Enable Dark Mode.
+- Enable Light Mode.
+- Navigate through all major screens.
+- Confirm readable text and buttons.
+- Reopen the application and confirm the selected appearance persists.
+
+## Typography tests
+
+- Confirm Cinzel is used for designated premium branding.
+- Confirm Inter is used throughout the main interface.
+- Confirm all font weights render correctly.
+- Confirm text sizes adapt to different screen sizes.
+- Confirm gold text remains readable against black backgrounds.
+- Confirm body text is comfortable to read.
+- Confirm international names and special characters render correctly.
+- Confirm no font substitutions unexpectedly change the design.
+- Confirm there is no text clipping, overlapping, distortion, or excessive letter spacing.
+- Confirm the loading screen tagline is not italicized.
+- Confirm the VERIFIED CREDENTIAL text is clear and readable.
+- Confirm typography is consistent across Android, iOS, desktop, and mobile web.
+
+## Loading screen tests
+
+- Confirm the screen appears after completely closing and reopening the app.
+- Confirm the background is not plain black.
+- Confirm flowing gold artwork is clearly visible.
+- Confirm gold ribbons and curves animate smoothly.
+- Confirm the organization name is larger than the tagline.
+- Confirm the tagline is not italicized.
+- Confirm there is no logo or emblem on the loading screen.
+- Confirm no text or artwork is cropped.
+- Confirm the loading screen adapts to all supported screen sizes.
+- Confirm the application routes correctly after initialization.
+
+## Language and wording tests
+
+Review every screen and confirm:
+- Standard English is used.
+- Grammar and spelling are correct.
+- Labels are familiar and easy to understand.
+- No unusual or unnecessarily complicated words are used.
+- Terminology is consistent.
+- No confusing or artificial wording appears.
+
+Test Android, iOS, Desktop Web, Mobile Web, and tablet layouts.
+
+Do not claim that a platform has been tested if it has not actually been tested.
+
+---
+
+# 36. DEPLOYMENT REQUIREMENTS
+
+Prepare the application for production deployment.
+
+## Backend deployment
+
+- Firebase project configuration.
+- Authentication configuration.
+- Firestore database.
+- Firestore security rules.
+- Firebase Storage.
+- Storage security rules.
+- Cloud Functions.
+- Scheduled tasks.
+- Database indexes.
+- Environment configuration.
+
+## Android deployment
+
+- Production build.
+- Package configuration.
+- Application icon.
+- Signing configuration.
+- Notification setup.
+- Deep-link configuration.
+
+## iOS deployment
+
+- Production build.
+- Bundle configuration.
+- Application icon.
+- Signing configuration.
+- APNs credentials.
+- Notification setup.
+- Deep-link configuration.
+
+## Web deployment
+
+- Production hosting.
+- HTTPS.
+- Web app configuration.
+- Service worker.
+- Web push configuration.
+- VAPID credentials.
+- PWA configuration where supported.
+
+Never expose private keys, credentials, or secrets in public code.
+
+If a required external configuration is unavailable, identify it clearly.
+
+---
+
+# 37. FINAL DEVELOPMENT AND DELIVERY INSTRUCTIONS
+
+Before implementation:
+
+1. Inspect the existing EMPYR CONNECT project.
+2. Identify its current technology stack.
+3. Review existing features and working components.
+4. Review existing database structure.
+5. Review authentication and permissions.
+6. Identify existing assets, including the original EMPYR emblem.
+7. Preserve all valid existing accounts and data.
+8. Plan changes without unnecessarily rebuilding working functionality.
+
+During implementation:
+
+- Build the complete interface.
+- Connect every feature to the backend.
+- Implement real database operations.
+- Implement authentication and authorization.
+- Implement notifications.
+- Implement responsive layouts.
+- Implement secure QR verification.
+- Implement the complete two-sided membership card.
+- Preserve the VERIFIED CREDENTIAL icon and text on the back of the card.
+- Implement calendar and time-zone logic.
+- Implement Dark Mode and Light Mode.
+- Implement the luxurious animated loading screen.
+- Implement EMPYR Screen Name consistently throughout the application.
+- Implement left/right swipe navigation.
+- Implement pull-to-refresh.
+- Prevent gesture conflicts.
+- Apply the official Cinzel and Inter font system consistently.
+- Use standard English throughout.
+- Test actual workflows.
+
+Do not deliver a visual-only prototype when functional implementation is required.
+
+Do not leave buttons that do nothing.
+
+Do not use fake statistics or placeholder production records.
+
+Do not claim a feature is complete when it is only a visual mockup.
+
+## Final delivery report
+
+At the end of development, provide a clear report containing:
+
+**COMPLETED**
+- Features actually implemented and tested.
+
+**PARTIALLY COMPLETED**
+- Features implemented but requiring additional work or configuration.
+
+**NOT COMPLETED**
+- Features that remain unavailable or unfinished.
+
+**CONFIGURATION REQUIRED**
+- Missing Firebase configuration.
+- Missing APNs credentials.
+- Missing VAPID credentials.
+- Missing API configuration.
+- Other required external services.
+
+**TEST RESULTS**
+- Actual tests performed.
+- Platforms tested.
+- Errors discovered.
+- Errors resolved.
+- Remaining known issues.
+
+**DEPLOYMENT STATUS**
+- Android build status.
+- iOS build status.
+- Web deployment status.
+- Backend deployment status.
+
+Never report successful deployment or testing without verification.
+
+---
+
+# FINAL NON-NEGOTIABLE REQUIREMENTS
+
+1. Official organization: EMPYR INTERNATIONAL.
+2. Application name: EMPYR CONNECT.
+3. Official tagline: TOGETHER WE RISE.
+4. Exactly one Starship: EMPYR INTERNATIONAL.
+5. Preserve the original uploaded EMPYR emblem everywhere designated.
+6. App icon must display EMPYR INTERNATIONAL in exactly two lines on a black background with premium metallic-gold typography.
+7. Login screen must have a premium animated black-and-gold design.
+8. Loading screen must feature luxurious, flowing, animated gold designs against a rich black background. It must not be plain black.
+9. Loading screen must display only EMPYR INTERNATIONAL, the non-italic tagline, and a loading indicator. No logo or emblem.
+10. Completely closing and reopening the app must display the loading screen and correctly restore the user's session.
+11. Every user must follow the required Mood Check, Announcement, Birthday Check, Community Feed, and Dashboard sequence.
+12. The latest official announcement must always be checked and presented.
+13. Birthday popups must appear only when eligible celebrants exist.
+14. Community Photo Feed must be functional and preserve photo aspect ratios.
+15. Digital Membership Card must use an individual, functional QR code instead of the EMPYR seal/emblem.
+16. The QR code must verify the actual member record and current membership status.
+17. The QR replacement applies only to the designated seal/emblem area on the membership card.
+18. The VERIFIED CREDENTIAL icon and exact VERIFIED CREDENTIAL text on the BACK of the membership card must remain. Never remove, replace, hide, or redesign them.
+19. The membership card must have a functional front-and-back view.
+20. EMPYR Screen Name is the official public member identity throughout EMPYR CONNECT.
+21. Never use HeeSay Display Name or other HeeSay-specific labels.
+22. Full Name, EMPYR Screen Name, and Login Username must remain separate fields.
+23. Private messaging must work for approved members, while pending applicants must have no messaging access or visibility.
+24. Push notifications must work on supported platforms when correctly configured and permitted.
+25. Calendar must detect and support each member's actual local time zone.
+26. Dark Mode and Light Mode must be available to everyone.
+27. All data must synchronize across Android, iOS, and Web.
+28. Security and membership restrictions must be enforced by the backend.
+29. Preserve existing project functionality and valid data.
+30. Use clear, natural, standard English throughout the application.
+31. Use Cinzel for premium organizational branding and Inter for the main application interface.
+32. Typography must be elegant, consistent, readable, and responsive on every supported device.
+33. Swiping LEFT must navigate to the next tab.
+34. Swiping RIGHT must navigate to the previous tab.
+35. Pulling DOWN must refresh supported screens.
+36. Gesture controls must not interfere with forms, buttons, photo carousels, card flipping, calendar controls, or other interactive features.
+37. Restricted tabs must remain inaccessible to pending applicants, including through swipe gestures.
+38. Deliver a fully functional, tested application rather than a static design.
+39. Clearly disclose incomplete features, missing configurations, and deployment limitations.
+
+**FINAL GOAL: Build EMPYR CONNECT into a complete, secure, premium, reliable, and fully functional cross-platform organizational application for EMPYR INTERNATIONAL. Every screen, feature, interaction, and visual element must reflect the same prestigious identity, with exceptional typography and effortless readability.**

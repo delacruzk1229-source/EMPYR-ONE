@@ -112,8 +112,18 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type returned.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val msg = e.message.orEmpty()
+            val isConfigError = msg.contains("28444") ||
+                msg.contains("developer console", ignoreCase = true) ||
+                msg.contains("configuration", ignoreCase = true) ||
+                msg.contains("reauth", ignoreCase = true)
+            if (isConfigError) {
+                Log.e(AUTH_TAG, "Google Sign-In configuration error: $msg", e)
+                onAuthError("Google Sign-In isn't authorized for this app build. Add its SHA-1 fingerprint in Firebase Console.")
+            } else {
+                Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: $msg", e)
+                onAuthCancelled()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

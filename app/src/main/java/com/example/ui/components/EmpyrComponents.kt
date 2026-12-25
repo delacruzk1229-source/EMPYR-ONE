@@ -280,9 +280,9 @@ fun MetallicEmblem3D(
             .clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        // Original official EMPYR artwork preserved uncropped & undistorted
+        // Original official EMPYR artwork preserved uncropped, undistorted, and un-recolored
         AsyncBannerImage(
-            resId = R.drawable.ic_empyr_crest,
+            resId = R.drawable.ic_empyr_original,
             contentDescription = "Official EMPYR INTERNATIONAL emblem",
             modifier = Modifier
                 .fillMaxSize()
@@ -468,20 +468,24 @@ fun EmpyrSurfaceCard(
         label = "card_press_y"
     )
 
+    val isDark = com.example.ui.theme.LocalEmpyrDarkTheme.current
+    val cs = MaterialTheme.colorScheme
     val border = if (featured) {
         BorderStroke(
             1.dp,
             Brush.linearGradient(
-                listOf(EmpyrGoldBright.copy(alpha = 0.8f), EmpyrSilverDark.copy(alpha = 0.45f), EmpyrGoldDeep.copy(alpha = 0.7f))
+                listOf(EmpyrGoldBright.copy(alpha = 0.85f), EmpyrSilverDark.copy(alpha = 0.4f), EmpyrGoldDeep.copy(alpha = 0.7f))
             )
         )
-    } else {
+    } else if (isDark) {
         BorderStroke(
             1.dp,
             Brush.linearGradient(
                 listOf(EmpyrSilverLight.copy(alpha = 0.22f), EmpyrDivider, Color(0xFF141414))
             )
         )
+    } else {
+        BorderStroke(1.dp, cs.outlineVariant)
     }
 
     Surface(
@@ -493,10 +497,10 @@ fun EmpyrSurfaceCard(
                 translationY = pressOffsetY * density
             }
             .shadow(
-                elevation = if (featured) 10.dp else 4.dp,
+                elevation = if (featured) 8.dp else if (isDark) 4.dp else 2.dp,
                 shape = shape,
-                ambientColor = if (featured) EmpyrGold.copy(alpha = 0.28f) else Color.Black,
-                spotColor = if (featured) EmpyrGold.copy(alpha = 0.32f) else Color.Black
+                ambientColor = if (featured) EmpyrGold.copy(alpha = 0.25f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f),
+                spotColor = if (featured) EmpyrGold.copy(alpha = 0.28f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f)
             )
             .clip(shape)
             .then(
@@ -511,26 +515,33 @@ fun EmpyrSurfaceCard(
                 }
             ),
         shape = shape,
-        color = EmpyrCard,
+        color = if (isDark) EmpyrCard else cs.surface,
         border = border,
         tonalElevation = 0.dp
     ) {
-        Box(modifier = Modifier.background(EmpyrMetallicSurfaceGradient)) {
-            if (featured) {
+        Box(
+            modifier = if (isDark) {
+                Modifier.background(EmpyrMetallicSurfaceGradient)
+            } else {
+                Modifier.background(cs.surface)
+            }
+        ) {
+            if (featured && isDark) {
                 Box(modifier = Modifier.matchParentSize().background(EmpyrCardSheen))
             }
-            // Subtle top chrome rim highlight for realistic 3D bevel
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            if (featured) listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.45f), Color.Transparent)
-                            else listOf(Color.Transparent, EmpyrSilverLight.copy(alpha = 0.16f), Color.Transparent)
+            if (isDark) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                if (featured) listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.45f), Color.Transparent)
+                                else listOf(Color.Transparent, EmpyrSilverLight.copy(alpha = 0.16f), Color.Transparent)
+                            )
                         )
-                    )
-            )
+                )
+            }
             Column(
                 modifier = Modifier.padding(contentPadding),
                 content = content
@@ -830,59 +841,8 @@ fun OutlinedGoldButton(
  * Full-screen branded EMPYR CONNECT loading splash.
  */
 @Composable
-fun EmpyrLoadingScreen(label: String = "Entering EMPYR CONNECT...") {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFF1E1A11), EmpyrObsidian, EmpyrObsidian)
-                )
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(32.dp)
-        ) {
-            MetallicEmblem3D(size = 112.dp, showLightSweep = true)
-            Spacer(Modifier.height(22.dp))
-            MetallicShimmerText(
-                text = "EMPYR CONNECT",
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontFamily = CinzelFontFamily,
-                    letterSpacing = 3.2.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                textAlign = TextAlign.Center,
-                boldEmboss = true
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "ONE ORGANIZATION. ONE COMMUNITY. ONE CONNECTION.",
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp),
-                color = EmpyrSilverLight.copy(alpha = 0.85f),
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(28.dp))
-            CircularProgressIndicator(
-                color = EmpyrGoldBright,
-                trackColor = EmpyrSilverBevel.copy(alpha = 0.5f),
-                strokeWidth = 2.5.dp,
-                modifier = Modifier.size(32.dp)
-            )
-            Spacer(Modifier.height(14.dp))
-            Text(label, style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
-        }
-        Text(
-            text = "Powered by EMPYR INTERNATIONAL.",
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-            color = EmpyrSilverDark,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 36.dp)
-        )
-    }
+fun EmpyrLoadingScreen(label: String = "") {
+    FlowingGoldLoadingScreen()
 }
 
 @Composable
@@ -1098,91 +1058,99 @@ fun DigitalMembershipCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(20.dp)
+                    .padding(18.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        MetallicEmblem3D(size = 40.dp, showLightSweep = false, ringWidth = 2.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "EMPYR CONNECT",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontFamily = CinzelFontFamily,
-                                    letterSpacing = 2.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = EmpyrGoldBright
-                            )
-                            Text(
-                                text = "EMPYR INTERNATIONAL",
-                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp),
-                                color = EmpyrSilverLight.copy(alpha = 0.9f)
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "EMPYR INTERNATIONAL",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = CinzelFontFamily,
+                                letterSpacing = 1.6.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = EmpyrGoldBright,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Official Digital Membership Card",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmpyrSilverLight.copy(alpha = 0.82f)
+                        )
                     }
                     StatusPill(
-                        label = profile.tier,
-                        tone = if (profile.membershipStatus == "ACTIVE" || profile.tier == "FOUNDER") StatusTone.GOLD else StatusTone.WARNING
+                        label = profile.membershipStatus,
+                        tone = statusToneFor(profile.membershipStatus)
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(top = 6.dp)
-                ) {
-                    GoldEmvChip(modifier = Modifier.size(width = 40.dp, height = 30.dp))
-                }
-
-                Column(
+                // Member details + functional real QR code replacing emblem area
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .fillMaxWidth()
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    Text(
-                        text = profile.displayName.ifBlank { "EMPYR Member" }.uppercase(),
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            letterSpacing = 1.6.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = EmpyrWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Bottom
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        MemberAvatarBadge(
+                            initials = profile.avatarInitials.ifBlank { "EC" },
+                            size = 38.dp,
+                            highlightGold = true
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = profile.publicScreenName,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = EmpyrWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Column {
                             Text("MEMBER ID", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
                             Text(
                                 text = profile.memberId,
-                                style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.2.sp),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.8.sp
+                                ),
                                 color = EmpyrGoldBright,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
                         }
-                        Column(
-                            modifier = Modifier.weight(1.1f),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            Text("STARSHIP", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
-                            Text(
-                                text = profile.starshipName.ifBlank { "Unassigned" }.uppercase(),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = EmpyrIvory,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = "EMPYR INTERNATIONAL",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                            color = EmpyrSilverLight,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val qrPayload = "empyrconnect://verify/${profile.verificationToken?.takeIf { it.isNotBlank() } ?: profile.memberId}"
+                        RealQrCodeImage(
+                            content = qrPayload,
+                            contentDescription = "Scannable QR verification code for ${profile.publicScreenName}",
+                            modifier = Modifier
+                                .size(92.dp)
+                                .border(1.5.dp, EmpyrGold, RoundedCornerShape(8.dp))
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "SCAN TO VERIFY",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
+                            color = EmpyrGoldBright
+                        )
                     }
                 }
             }
@@ -1219,17 +1187,26 @@ fun DigitalMembershipCard(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
+                    // MANDATORY: Preserve original VERIFIED CREDENTIAL icon and exact wording on the back
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Verified, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Default.Verified,
+                                contentDescription = "Verified credential",
+                                tint = EmpyrGoldBright,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(7.dp))
                             Text(
                                 text = "VERIFIED CREDENTIAL",
-                                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.2.sp
+                                ),
                                 color = EmpyrGoldBright
                             )
                         }
@@ -1249,18 +1226,12 @@ fun DigitalMembershipCard(
                             Text("STANDING", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
                             Text(profile.membershipStatus, style = MaterialTheme.typography.titleMedium, color = EmpyrIvory)
                             Spacer(Modifier.height(10.dp))
-                            Text("DESIGNATION", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
-                            Text(profile.position, style = MaterialTheme.typography.titleSmall, color = EmpyrGoldBright)
+                            Text("POSITION", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
+                            Text(profile.position.ifBlank { "Member" }, style = MaterialTheme.typography.titleSmall, color = EmpyrGoldBright)
                             Spacer(Modifier.height(10.dp))
-                            Text("ACCESS ROLE", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
-                            Text(
-                                text = if (profile.isAdminRole) "EXECUTIVE ADMINISTRATOR" else "REGISTERED MEMBER",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = EmpyrWhite
-                            )
+                            Text("STARSHIP", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
+                            Text("EMPYR INTERNATIONAL", style = MaterialTheme.typography.labelMedium, color = EmpyrWhite)
                         }
-                        Spacer(Modifier.width(14.dp))
-                        CredentialSealMatrix(seed = profile.memberId, modifier = Modifier.size(90.dp))
                     }
 
                     Text(

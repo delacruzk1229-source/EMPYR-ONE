@@ -6,19 +6,32 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.Announcement
 import com.example.data.AuditLog
 import com.example.data.BOOTSTRAPPED_ADMIN_EMAIL
+import com.example.data.BirthdayRecord
+import com.example.data.ChatMessage
+import com.example.data.CommunityComment
+import com.example.data.CommunityImage
+import com.example.data.CommunityPost
+import com.example.data.Conversation
 import com.example.data.DirectoryMember
 import com.example.data.EmpyrEvent
+import com.example.data.EmpyrNotification
 import com.example.data.EmpyrRepository
+import com.example.data.EmpyrSocialRepository
 import com.example.data.EventRegistration
+import com.example.data.OFFICIAL_STARSHIP_ID
+import com.example.data.OFFICIAL_STARSHIP_NAME
 import com.example.data.Recognition
 import com.example.data.ResourceDocument
 import com.example.data.Starship
 import com.example.data.UiState
+import com.example.data.UserPreferences
 import com.example.data.UserProfile
+import com.example.data.VerificationTokenRecord
 import com.example.data.friendlyFirestoreMessage
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,10 +50,22 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+
+enum class PostLoginStep {
+    LOADING,
+    COMPLETE_REGISTRATION,
+    MOOD_CHECK,
+    ANNOUNCEMENT_POPUP,
+    BIRTHDAY_POPUP,
+    COMMUNITY_INTRO,
+    READY
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EmpyrViewModel(
     private val repository: EmpyrRepository,
+    private val socialRepository: EmpyrSocialRepository,
     val currentUserId: String,
     private val userEmail: String?,
     private val userEmailVerified: Boolean,
@@ -56,6 +81,17 @@ class EmpyrViewModel(
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private val _timeZoneId = MutableStateFlow(TimeZone.getDefault().id)
+    val timeZoneId: StateFlow<String> = _timeZoneId.asStateFlow()
+
+    private val _postLoginStep = MutableStateFlow(PostLoginStep.LOADING)
+    val postLoginStep: StateFlow<PostLoginStep> = _postLoginStep.asStateFlow()
+
+    private var postLoginInitialized = false
+
     private val isAdminDocState: StateFlow<Boolean> = repository.observeIsAdminDoc(currentUserId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
@@ -67,9 +103,14 @@ class EmpyrViewModel(
         isBootstrappedAdmin || hasAdminDoc || roleAdmin
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), isBootstrappedAdmin)
 
+    val isApprovedMember: StateFlow<Boolean> = combine(isAdmin, userProfile) { admin, profileState ->
+        val profile = (profileState as? UiState.Success)?.data
+        admin || (profile?.isApprovedMember == true)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), isBootstrappedAdmin)
+
     val starships: StateFlow<UiState<List<Starship>>> = isAdmin
         .flatMapLatest { admin -> repository.observeStarships(currentUserId, admin) }
-        .asUiState("Failed to load Starships")
+        .asUiState("Failed to load Starship")
 
     val directoryMembers: StateFlow<UiState<List<DirectoryMember>>> = isAdmin
         .flatMapLatest { admin -> repository.observeDirectory(currentUserId, admin) }
@@ -94,6 +135,32 @@ class EmpyrViewModel(
     val resources: StateFlow<UiState<List<ResourceDocument>>> = isAdmin
         .flatMapLatest { admin -> repository.observeResources(currentUserId, admin) }
         .asUiState("Failed to load resources")
+
+    // Social, Birthdays, Preferences & Notifications
+    val preferences: StateFlow<UserPreferences> = socialRepository.observePreferences(currentUserId)
+        .map { it ?: UserPreferences(userId = currentUserId, timeZoneId = TimeZone.getDefault().id) }
+        .catch { emit(UserPreferences(userId = currentUserId, timeZoneId = TimeZone.getDefault().id)) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            UserPreferences(userId = currentUserId, timeZoneId = TimeZone.getDefault().id)
+        )
+
+    val birthdays: StateFlow<UiState<List<BirthdayRecord>>> = socialRepository.observeBirthdays(currentUserId)
+        .asUiState("Failed to load birthdays")
+
+    val communityPosts: StateFlow<UiState<List<CommunityPost>>> = socialRepository.observeCommunityPosts(currentUserId)
+        .asUiState("Failed to load community feed")
+
+    val notifications: StateFlow<UiState<List<EmpyrNotification>>> = socialRepository.observeNotifications(currentUserId)
+        .asUiState("Failed to load notifications")
+
+    // Strictly gated behind isApprovedMember so Pending applicants NEVER query conversations
+    val conversations: StateFlow<UiState<List<Conversation>>> = isApprovedMember
+        .flatMapLatest { approved ->
+            if (approved) socialRepository.observeConversations(currentUserId) else flowOf(emptyList())
+        }
+        .asUiState("Failed to load messages")
 
     // Admin-only streams gated behind isAdmin so non-admin users never trigger PERMISSION_DENIED
     val allUsersForAdmin: StateFlow<UiState<List<UserProfile>>> = isAdmin
@@ -136,19 +203,60 @@ class EmpyrViewModel(
             repository.ensureUserProfileExists(initialDisplayName, userEmail)
                 .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
             if (isBootstrappedAdmin) {
-                val name = currentMemberName()
-                repository.seedSampleDataIfNeeded(adminName = name, force = false)
+                repository.ensureOfficialStarshipExists(currentMemberName())
+            }
+        }
+        viewModelScope.launch {
+            userProfile.collect { state ->
+                if (state is UiState.Success) {
+                    val profile = state.data
+                    if (profile != null && profile.verificationToken.isNullOrBlank()) {
+                        socialRepository.syncVerificationTokenForUser(profile)
+                    }
+                    if (!postLoginInitialized && profile != null) {
+                        postLoginInitialized = true
+                        delay(1100L)
+                        _postLoginStep.value = if (profile.profileCompleted == false && !isBootstrappedAdmin) {
+                            PostLoginStep.COMPLETE_REGISTRATION
+                        } else {
+                            PostLoginStep.MOOD_CHECK
+                        }
+                    }
+                }
             }
         }
     }
 
+    fun advancePostLoginStep(next: PostLoginStep) {
+        _postLoginStep.value = next
+    }
+
+    fun refreshTimeZone() {
+        val detected = TimeZone.getDefault().id
+        if (detected != _timeZoneId.value) {
+            _timeZoneId.value = detected
+        }
+    }
+
+    fun triggerRefresh() {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            refreshTimeZone()
+            delay(500L)
+            _isRefreshing.value = false
+        }
+    }
+
     private fun currentMemberName(): String {
-        val loaded = (userProfile.value as? UiState.Success)?.data?.displayName
+        val loaded = (userProfile.value as? UiState.Success)?.data?.publicScreenName
         return loaded?.takeIf { it.isNotBlank() }
             ?: initialDisplayName?.takeIf { it.isNotBlank() }
             ?: userEmail?.substringBefore("@")
             ?: "EMPYR Member"
     }
+
+    private fun currentMemberInitials(): String =
+        (userProfile.value as? UiState.Success)?.data?.avatarInitials?.ifBlank { "EM" } ?: "EM"
 
     private fun currentMemberId(): String =
         (userProfile.value as? UiState.Success)?.data?.memberId ?: "EMP-2026"
@@ -157,16 +265,180 @@ class EmpyrViewModel(
         (userProfile.value as? UiState.Success)?.data?.position ?: if (isAdmin.value) "Director General" else "Member"
 
     fun seedSampleDataNow() {
-        runAction("Sample data restored to Firestore.") {
-            repository.seedSampleDataIfNeeded(adminName = currentMemberName(), force = true)
+        runAction("Official Starship checked in Firestore.") {
+            repository.ensureOfficialStarshipExists(commanderName = currentMemberName())
+        }
+    }
+
+    fun completeMemberRegistration(
+        fullName: String,
+        empyrScreenName: String,
+        username: String,
+        birthdayMonth: Long?,
+        birthdayDay: Long?,
+        birthdayYear: Long?,
+        hideBirthday: Boolean,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.completeMemberRegistration(
+                fullName, empyrScreenName, username,
+                birthdayMonth, birthdayDay, birthdayYear, hideBirthday
+            )
+            _isBusy.value = false
+            onResult(result)
+            result.onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
         }
     }
 
     fun updateOwnProfile(displayName: String, bio: String, phone: String, position: String) {
         runAction("Profile updated.") {
-            repository.updateOwnProfile(displayName, bio, phone, position)
+            repository.updateOwnProfile(displayName, bio, phone, position, empyrScreenName = displayName)
         }
     }
+
+    fun updateOwnBirthday(month: Long, day: Long, hidden: Boolean) {
+        runAction(if (hidden) "Birthday hidden from community." else "Birthday updated.") {
+            socialRepository.upsertOwnBirthday(currentMemberName(), currentMemberInitials(), month, day, hidden)
+        }
+    }
+
+    fun saveMood(mood: String) {
+        viewModelScope.launch {
+            socialRepository.saveMood(mood)
+            _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
+        }
+    }
+
+    fun savePreferences(prefs: UserPreferences) {
+        runAction("Preferences saved.") {
+            socialRepository.savePreferences(prefs)
+        }
+    }
+
+    fun setThemeMode(mode: String) {
+        viewModelScope.launch {
+            val current = preferences.value
+            socialRepository.savePreferences(current.copy(themeMode = mode))
+        }
+    }
+
+    fun selectTimeZone(tzId: String) {
+        _timeZoneId.value = tzId
+        viewModelScope.launch {
+            socialRepository.savePreferences(preferences.value.copy(timeZoneId = tzId))
+        }
+    }
+
+    fun selectReminderMinutes(minutes: Long) {
+        viewModelScope.launch {
+            socialRepository.savePreferences(preferences.value.copy(calendarReminderMinutes = minutes))
+            _statusMessage.tryEmit("Calendar reminder set to $minutes minutes before.")
+        }
+    }
+
+    fun sendBirthdayWish(recipient: BirthdayRecord, message: String) {
+        val year = java.util.Calendar.getInstance(TimeZone.getTimeZone(_timeZoneId.value)).get(java.util.Calendar.YEAR).toLong()
+        runAction("Birthday wish sent to ${recipient.empyrScreenName}.") {
+            socialRepository.sendBirthdayGreeting(recipient.userId, currentMemberName(), message, year)
+        }
+    }
+
+    suspend fun loadCommunityImage(imageId: String): CommunityImage? =
+        socialRepository.fetchCommunityImage(imageId)
+
+    fun createCommunityPost(
+        caption: String,
+        images: List<Pair<String, Float>>,
+        onDone: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = socialRepository.createCommunityPost(currentMemberName(), currentMemberInitials(), caption, images)
+            _isBusy.value = false
+            res.fold(
+                onSuccess = { _statusMessage.tryEmit("Moment shared with the EMPYR community.") },
+                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+            )
+            onDone(res)
+        }
+    }
+
+    fun toggleLike(post: CommunityPost) {
+        viewModelScope.launch {
+            socialRepository.toggleLike(post)
+                .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+        }
+    }
+
+    fun updatePostCaption(postId: String, caption: String) {
+        runAction("Post updated.") { socialRepository.updatePostCaption(postId, caption) }
+    }
+
+    fun deleteCommunityPost(postId: String) {
+        runAction("Post deleted.") { socialRepository.deleteCommunityPost(postId) }
+    }
+
+    fun observeComments(postId: String): Flow<List<CommunityComment>> =
+        socialRepository.observeComments(currentUserId, postId)
+
+    fun addComment(post: CommunityPost, body: String) {
+        runAction("Comment posted.") {
+            socialRepository.addComment(post, currentMemberName(), currentMemberInitials(), body)
+        }
+    }
+
+    // Messaging (approved members only)
+    fun openOrCreateConversation(member: DirectoryMember, onOpened: (String) -> Unit) {
+        if (!isApprovedMember.value) {
+            _statusMessage.tryEmit("Private messaging is available to approved members only.")
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = socialRepository.openOrCreateConversation(
+                myUid = currentUserId,
+                myScreenName = currentMemberName(),
+                myInitials = currentMemberInitials(),
+                otherUid = member.ownerUid,
+                otherScreenName = member.publicScreenName,
+                otherInitials = member.avatarInitials.ifBlank { "EM" }
+            )
+            _isBusy.value = false
+            res.fold(
+                onSuccess = { convId -> onOpened(convId) },
+                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+            )
+        }
+    }
+
+    fun observeMessages(convId: String): Flow<List<ChatMessage>> =
+        socialRepository.observeMessages(currentUserId, convId)
+
+    fun markConversationRead(conv: Conversation) {
+        viewModelScope.launch { socialRepository.markConversationRead(conv) }
+    }
+
+    fun sendMessage(conv: Conversation, body: String) {
+        viewModelScope.launch {
+            socialRepository.sendMessage(conv, currentMemberName(), body)
+                .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+        }
+    }
+
+    fun hideConversationForSelf(conv: Conversation) {
+        runAction("Conversation removed from your inbox.") {
+            socialRepository.hideConversationForSelf(conv)
+        }
+    }
+
+    fun markNotificationRead(notifId: String) {
+        viewModelScope.launch { socialRepository.markNotificationRead(notifId) }
+    }
+
+    suspend fun verifyToken(token: String): Result<VerificationTokenRecord?> =
+        socialRepository.fetchVerificationToken(token)
 
     fun rsvpToEvent(event: EmpyrEvent) {
         runAction("RSVP confirmed for ${event.title}.") {
@@ -194,8 +466,12 @@ class EmpyrViewModel(
         starshipName: String,
         position: String
     ) {
-        runAction("${target.displayName} updated to $status.") {
-            repository.adminUpdateMember(target, status, tier, starshipId, starshipName, position, currentMemberName())
+        runAction("${target.publicScreenName} updated to $status.") {
+            repository.adminUpdateMember(
+                target, status, tier,
+                OFFICIAL_STARSHIP_ID, OFFICIAL_STARSHIP_NAME,
+                position, currentMemberName()
+            )
         }
     }
 
@@ -213,10 +489,9 @@ class EmpyrViewModel(
         memberCount: Long,
         foundedYear: Long
     ) {
-        val msg = if (existingId.isNullOrBlank()) "Starship $name chartered." else "Starship $name updated."
-        runAction(msg) {
+        runAction("$OFFICIAL_STARSHIP_NAME updated.") {
             repository.saveStarship(
-                existingId, name, code, region, motto, description,
+                OFFICIAL_STARSHIP_ID, OFFICIAL_STARSHIP_NAME, code, region, motto, description,
                 commanderName, headquarters, specialty, status, memberCount, foundedYear,
                 currentMemberName()
             )
@@ -260,7 +535,7 @@ class EmpyrViewModel(
         runAction("Event \"$title\" created.") {
             repository.createEvent(
                 title, description, dateLabel, timeLabel, location,
-                category, starshipId, capacity, dressCode, currentMemberName()
+                category, OFFICIAL_STARSHIP_ID, capacity, dressCode, currentMemberName()
             )
         }
     }
@@ -282,7 +557,7 @@ class EmpyrViewModel(
     ) {
         runAction("Honor conferred upon $recipientName.") {
             repository.createRecognition(
-                recipientName, recipientMemberId, starshipName,
+                recipientName, recipientMemberId, OFFICIAL_STARSHIP_NAME,
                 awardTitle, category, citation, seasonLabel, currentMemberName()
             )
         }

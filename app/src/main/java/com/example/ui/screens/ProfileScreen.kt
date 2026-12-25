@@ -15,17 +15,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Cake
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,9 +48,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.data.EventRegistration
+import com.example.data.OFFICIAL_STARSHIP_NAME
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.signOutUser
@@ -54,31 +66,40 @@ import com.example.ui.components.MetallicGoldButton
 import com.example.ui.components.OutlinedGoldButton
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
+import com.example.ui.components.saveTwoSidedMembershipCardPng
 import com.example.ui.components.statusToneFor
-import com.example.ui.theme.EmpyrCard
-import com.example.ui.theme.EmpyrDivider
 import com.example.ui.theme.EmpyrGold
 import com.example.ui.theme.EmpyrGoldBright
-import com.example.ui.theme.EmpyrGraySecondary
-import com.example.ui.theme.EmpyrObsidian
 import com.example.ui.theme.EmpyrUrgent
-import com.example.ui.theme.EmpyrWhite
+import com.example.ui.theme.LocalEmpyrDarkTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ProfileScreen(
     profileState: UiState<UserProfile?>,
     isAdmin: Boolean,
+    isDarkTheme: Boolean,
+    onToggleTheme: (Boolean) -> Unit,
     registrationsState: UiState<List<EventRegistration>>,
     onUpdateProfile: (String, String, String, String) -> Unit,
+    onUpdateBirthday: (Long, Long, Boolean) -> Unit,
+    onOpenVerifyQr: (String) -> Unit,
     onOpenAdmin: () -> Unit,
+    onMessage: (String) -> Unit,
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val cs = MaterialTheme.colorScheme
+    val dark = LocalEmpyrDarkTheme.current
 
     var cardFlipped by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
+    var showBirthdayDialog by remember { mutableStateOf(false) }
+    var savingCard by remember { mutableStateOf(false) }
 
     val profile = (profileState as? UiState.Success)?.data
     val activeRegs = (registrationsState as? UiState.Success)?.data.orEmpty()
@@ -87,19 +108,19 @@ fun ProfileScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(EmpyrObsidian)
+            .background(cs.background)
     ) {
         EmpyrTopBar(
-            title = "Member Profile",
-            subtitle = "Digital credential & standing"
+            title = "Profile",
+            subtitle = "Membership card & settings"
         )
 
         when (profileState) {
-            is UiState.Loading -> EmpyrLoadingBox("Loading digital credential...")
+            is UiState.Loading -> EmpyrLoadingBox("Loading membership card...")
             is UiState.Error -> EmpyrErrorBanner(profileState.message, Modifier.padding(16.dp))
             is UiState.Success -> {
                 if (profile == null) {
-                    EmpyrLoadingBox("Initializing membership credential...")
+                    EmpyrLoadingBox("Setting up your membership card...")
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -121,17 +142,90 @@ fun ProfileScreen(
                                 Icon(Icons.Default.Flip, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "Tap card to ${if (cardFlipped) "view front" else "reveal verification seal"}",
+                                    text = "Tap card to ${if (cardFlipped) "view front" else "view back"}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = EmpyrGraySecondary
+                                    color = cs.onSurfaceVariant
                                 )
+                            }
+                        }
+
+                        // Card Actions: Save Both Sides PNG + Verify QR
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedGoldButton(
+                                    text = if (savingCard) "Saving..." else "Save Card",
+                                    onClick = {
+                                        if (!savingCard) {
+                                            savingCard = true
+                                            scope.launch {
+                                                val result = withContext(Dispatchers.IO) {
+                                                    saveTwoSidedMembershipCardPng(context, profile)
+                                                }
+                                                savingCard = false
+                                                result.fold(
+                                                    onSuccess = { name -> onMessage("Saved front & back card to Pictures/EMPYR CONNECT/$name") },
+                                                    onFailure = { err -> onMessage(err.message ?: "Could not save card image.") }
+                                                )
+                                            }
+                                        }
+                                    },
+                                    icon = Icons.Default.Download,
+                                    modifier = Modifier.weight(1f).testTag("save_card_png_btn")
+                                )
+                                OutlinedGoldButton(
+                                    text = "Verify QR",
+                                    onClick = { onOpenVerifyQr(profile.verificationToken.orEmpty()) },
+                                    icon = Icons.Default.QrCodeScanner,
+                                    modifier = Modifier.weight(1f).testTag("verify_qr_btn")
+                                )
+                            }
+                        }
+
+                        // Appearance: Dark Mode / Light Mode toggle
+                        item {
+                            EmpyrSurfaceCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Icon(
+                                            imageVector = if (isDarkTheme) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                            contentDescription = "Theme mode",
+                                            tint = if (dark) EmpyrGoldBright else cs.primary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Column {
+                                            Text("Appearance", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                                            Text(
+                                                text = if (isDarkTheme) "Dark Mode" else "Light Mode",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = cs.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Switch(
+                                        checked = isDarkTheme,
+                                        onCheckedChange = onToggleTheme,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = cs.onPrimary,
+                                            checkedTrackColor = EmpyrGold
+                                        ),
+                                        modifier = Modifier.testTag("theme_mode_switch")
+                                    )
+                                }
                             }
                         }
 
                         if (isAdmin) {
                             item {
                                 MetallicGoldButton(
-                                    text = "Open Administrator Console",
+                                    text = "Open Admin Console",
                                     onClick = onOpenAdmin,
                                     icon = Icons.Default.AdminPanelSettings,
                                     modifier = Modifier.fillMaxWidth().testTag("profile_open_admin_btn")
@@ -142,34 +236,46 @@ fun ProfileScreen(
                         item {
                             EmpyrSurfaceCard(featured = true) {
                                 SectionHeader(
-                                    title = "Personal Dossier",
+                                    title = "Account Details",
                                     actionLabel = "Edit",
                                     onAction = { showEditDialog = true }
                                 )
                                 Spacer(Modifier.height(6.dp))
-                                DetailInfoRow("Full Name", profile.displayName)
+                                DetailInfoRow("Full Name", profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName)
+                                DetailInfoRow("EMPYR Screen Name", profile.publicScreenName)
+                                DetailInfoRow("Username", profile.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Not set")
                                 DetailInfoRow("Member ID", profile.memberId)
-                                DetailInfoRow("Designation", profile.position)
-                                DetailInfoRow("Starship", profile.starshipName)
-                                DetailInfoRow("Membership Tier", profile.tier)
-                                DetailInfoRow("Standing", profile.membershipStatus)
+                                DetailInfoRow("Position", profile.position)
+                                DetailInfoRow("Starship", OFFICIAL_STARSHIP_NAME)
+                                DetailInfoRow("Tier", profile.tier)
+                                DetailInfoRow("Status", profile.membershipStatus)
                                 DetailInfoRow("Email", profile.email ?: "Not provided")
                                 DetailInfoRow("Phone", profile.phone?.takeIf { it.isNotBlank() } ?: "Not provided")
+                                val bdayText = if (profile.birthdayMonth != null && profile.birthdayDay != null) {
+                                    "${birthdayLabel(profile.birthdayMonth, profile.birthdayDay)}${if (profile.hideBirthday == true) " (Hidden)" else ""}"
+                                } else "Not set"
+                                DetailInfoRow("Birthday", bdayText)
                                 Spacer(Modifier.height(10.dp))
                                 GoldHairlineDivider()
                                 Spacer(Modifier.height(10.dp))
-                                Text("BIOGRAPHY", style = MaterialTheme.typography.labelMedium, color = EmpyrGold)
+                                Text("BIO", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGold else cs.primary)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    profile.bio.ifBlank { "Add an executive biography to complete your dossier." },
+                                    profile.bio.ifBlank { "Add a short bio to personalize your profile." },
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = EmpyrGraySecondary
+                                    color = cs.onSurfaceVariant
                                 )
+                                Spacer(Modifier.height(10.dp))
+                                TextButton(onClick = { showBirthdayDialog = true }) {
+                                    Icon(Icons.Default.Cake, contentDescription = null, tint = if (dark) EmpyrGoldBright else cs.primary, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Update Birthday & Privacy", color = if (dark) EmpyrGoldBright else cs.primary)
+                                }
                             }
                         }
 
                         item {
-                            SectionHeader(title = "Event Passes (${activeRegs.size})")
+                            SectionHeader(title = "Event Registrations (${activeRegs.size})")
                         }
 
                         if (activeRegs.isEmpty()) {
@@ -178,7 +284,7 @@ fun ProfileScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.Event, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.width(10.dp))
-                                        Text("No active event passes yet.", style = MaterialTheme.typography.bodyMedium, color = EmpyrGraySecondary)
+                                        Text("No active event registrations yet.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -191,8 +297,8 @@ fun ProfileScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(reg.eventTitle, style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
-                                            Text("Pass ID: ${reg.eventId.take(12).uppercase()}", style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+                                            Text(reg.eventTitle, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                                            Text("Pass ID: ${reg.eventId.take(12).uppercase()}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                                         }
                                         StatusPill(label = reg.attendanceStatus, tone = statusToneFor(reg.attendanceStatus))
                                     }
@@ -211,9 +317,7 @@ fun ProfileScreen(
                             Spacer(Modifier.height(10.dp))
                             OutlinedGoldButton(
                                 text = "Sign Out",
-                                onClick = {
-                                    signOutUser(credentialManager, scope, onSignedOut)
-                                },
+                                onClick = { signOutUser(credentialManager, scope, onSignedOut) },
                                 icon = Icons.AutoMirrored.Filled.Logout,
                                 modifier = Modifier.fillMaxWidth().testTag("profile_sign_out_btn")
                             )
@@ -225,9 +329,20 @@ fun ProfileScreen(
                         EditProfileDialog(
                             profile = profile,
                             onDismiss = { showEditDialog = false },
-                            onSave = { name, bio, phone, pos ->
-                                onUpdateProfile(name, bio, phone, pos)
+                            onSave = { screenName, bio, phone, pos ->
+                                onUpdateProfile(screenName, bio, phone, pos)
                                 showEditDialog = false
+                            }
+                        )
+                    }
+
+                    if (showBirthdayDialog) {
+                        EditBirthdayDialog(
+                            profile = profile,
+                            onDismiss = { showBirthdayDialog = false },
+                            onSave = { month, day, hidden ->
+                                onUpdateBirthday(month, day, hidden)
+                                showBirthdayDialog = false
                             }
                         )
                     }
@@ -243,31 +358,33 @@ private fun EditProfileDialog(
     onDismiss: () -> Unit,
     onSave: (String, String, String, String) -> Unit
 ) {
-    var displayName by remember { mutableStateOf(profile.displayName) }
+    val cs = MaterialTheme.colorScheme
+    val dark = LocalEmpyrDarkTheme.current
+    var screenName by remember { mutableStateOf(profile.publicScreenName) }
     var position by remember { mutableStateOf(profile.position) }
     var phone by remember { mutableStateOf(profile.phone.orEmpty()) }
     var bio by remember { mutableStateOf(profile.bio) }
 
     val colors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = EmpyrGold,
-        unfocusedBorderColor = EmpyrDivider,
-        focusedTextColor = EmpyrWhite,
-        unfocusedTextColor = EmpyrWhite,
-        focusedLabelColor = EmpyrGoldBright,
-        unfocusedLabelColor = EmpyrGraySecondary,
+        unfocusedBorderColor = cs.outlineVariant,
+        focusedTextColor = cs.onSurface,
+        unfocusedTextColor = cs.onSurface,
+        focusedLabelColor = if (dark) EmpyrGoldBright else cs.primary,
+        unfocusedLabelColor = cs.onSurfaceVariant,
         cursorColor = EmpyrGoldBright
     )
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Update Member Dossier", color = EmpyrWhite) },
+        containerColor = cs.surface,
+        title = { Text("Edit Profile", color = cs.onSurface) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it },
-                    label = { Text("Display Name") },
+                    value = screenName,
+                    onValueChange = { screenName = it },
+                    label = { Text("EMPYR Screen Name") },
                     singleLine = true,
                     colors = colors,
                     shape = RoundedCornerShape(10.dp),
@@ -276,7 +393,7 @@ private fun EditProfileDialog(
                 OutlinedTextField(
                     value = position,
                     onValueChange = { position = it },
-                    label = { Text("Position / Title") },
+                    label = { Text("Position") },
                     singleLine = true,
                     colors = colors,
                     shape = RoundedCornerShape(10.dp),
@@ -294,7 +411,7 @@ private fun EditProfileDialog(
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { bio = it },
-                    label = { Text("Biography") },
+                    label = { Text("Bio") },
                     maxLines = 4,
                     colors = colors,
                     shape = RoundedCornerShape(10.dp),
@@ -304,9 +421,76 @@ private fun EditProfileDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(displayName, bio, phone, position) },
-                enabled = displayName.isNotBlank()
-            ) { Text("SAVE", color = EmpyrGoldBright) }
+                onClick = { onSave(screenName, bio, phone, position) },
+                enabled = screenName.isNotBlank()
+            ) { Text("SAVE", color = if (dark) EmpyrGoldBright else cs.primary) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) }
+        }
+    )
+}
+
+@Composable
+private fun EditBirthdayDialog(
+    profile: UserProfile,
+    onDismiss: () -> Unit,
+    onSave: (Long, Long, Boolean) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val dark = LocalEmpyrDarkTheme.current
+    var monthText by remember { mutableStateOf(profile.birthdayMonth?.toString().orEmpty()) }
+    var dayText by remember { mutableStateOf(profile.birthdayDay?.toString().orEmpty()) }
+    var hidden by remember { mutableStateOf(profile.hideBirthday ?: false) }
+
+    val month = monthText.toLongOrNull()
+    val day = dayText.toLongOrNull()
+    val valid = month != null && month in 1L..12L && day != null && day in 1L..31L
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = cs.surface,
+        title = { Text("Birthday & Privacy", color = cs.onSurface) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Birth year is never shown to other members.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = monthText,
+                        onValueChange = { if (it.length <= 2) monthText = it.filter(Char::isDigit) },
+                        label = { Text("Month (1-12)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = dayText,
+                        onValueChange = { if (it.length <= 2) dayText = it.filter(Char::isDigit) },
+                        label = { Text("Day (1-31)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = hidden,
+                        onCheckedChange = { hidden = it },
+                        colors = CheckboxDefaults.colors(checkedColor = EmpyrGold)
+                    )
+                    Text("Hide my birthday from other members", style = MaterialTheme.typography.bodySmall, color = cs.onSurface)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (valid) onSave(month!!, day!!, hidden) },
+                enabled = valid
+            ) { Text("SAVE", color = if (dark) EmpyrGoldBright else cs.primary) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) }

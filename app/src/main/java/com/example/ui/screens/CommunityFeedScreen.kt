@@ -1,0 +1,553 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.CommunityComment
+import com.example.data.CommunityImage
+import com.example.data.CommunityPost
+import com.example.data.OFFICIAL_STARSHIP_NAME
+import com.example.data.UiState
+import com.example.ui.components.EmpyrErrorBanner
+import com.example.ui.components.EmpyrSurfaceCard
+import com.example.ui.components.EmpyrTopBar
+import com.example.ui.components.MemberAvatarBadge
+import com.example.ui.components.MetallicGoldButton
+import com.example.ui.components.OutlinedGoldButton
+import com.example.ui.components.compressImageUriToBase64
+import com.example.ui.components.decodeBase64ToBitmap
+import com.example.ui.theme.EmpyrGoldBright
+import com.example.ui.theme.InterFontFamily
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CommunityFeedScreen(
+    postsState: UiState<List<CommunityPost>>,
+    currentUserId: String,
+    isApprovedMember: Boolean,
+    isAdmin: Boolean,
+    isRefreshing: Boolean,
+    showContinueToDashboard: Boolean = false,
+    onContinueToDashboard: () -> Unit = {},
+    onRefresh: () -> Unit,
+    onLoadImage: suspend (String) -> CommunityImage?,
+    onCreatePost: (caption: String, images: List<Pair<String, Float>>, onDone: (Result<Unit>) -> Unit) -> Unit,
+    onToggleLike: (CommunityPost) -> Unit,
+    onUpdateCaption: (String, String) -> Unit,
+    onDeletePost: (String) -> Unit,
+    observeComments: (String) -> Flow<List<CommunityComment>>,
+    onAddComment: (CommunityPost, String) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var filter by remember { mutableStateOf("LATEST") }
+    var draftImages by remember { mutableStateOf<List<Pair<String, Float>>>(emptyList()) }
+    var showUploadDialog by remember { mutableStateOf(false) }
+    var uploadCaption by remember { mutableStateOf("") }
+    var isUploading by remember { mutableStateOf(false) }
+    var uploadError by remember { mutableStateOf<String?>(null) }
+
+    var editingPost by remember { mutableStateOf<CommunityPost?>(null) }
+    var editCaption by remember { mutableStateOf("") }
+    var commentPost by remember { mutableStateOf<CommunityPost?>(null) }
+    var fullScreenBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+
+    val imageCache = remember { mutableStateMapOf<String, CommunityImage?>() }
+
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5)
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            uploadError = null
+            scope.launch {
+                val compressed = mutableListOf<Pair<String, Float>>()
+                for (uri in uris) {
+                    compressImageUriToBase64(context, uri).fold(
+                        onSuccess = { compressed.add(it) },
+                        onFailure = { uploadError = it.message }
+                    )
+                }
+                if (compressed.isNotEmpty()) {
+                    draftImages = compressed
+                    showUploadDialog = true
+                }
+            }
+        }
+    }
+
+    val allPosts = (postsState as? UiState.Success)?.data.orEmpty()
+    val filteredPosts = remember(allPosts, filter, currentUserId) {
+        when (filter) {
+            "MOST_LIKED" -> allPosts.sortedByDescending { it.likesCount }
+            "MINE" -> allPosts.filter { it.authorUid == currentUserId }
+            else -> allPosts
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.background)
+    ) {
+        EmpyrTopBar(
+            title = "Community",
+            subtitle = "EMPYR INTERNATIONAL photo feed",
+            trailing = {
+                if (isApprovedMember) {
+                    IconButton(onClick = {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) {
+                        Icon(
+                            Icons.Default.AddPhotoAlternate,
+                            contentDescription = "Upload photo",
+                            tint = EmpyrGoldBright
+                        )
+                    }
+                }
+            }
+        )
+
+        if (showContinueToDashboard) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                MetallicGoldButton(
+                    text = "Go to Home Dashboard",
+                    onClick = onContinueToDashboard,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("LATEST" to "Latest", "MOST_LIKED" to "Most Liked", "MINE" to "My Posts").forEach { (id, label) ->
+                FilterChip(
+                    selected = filter == id,
+                    onClick = { filter = id },
+                    label = { Text(label) }
+                )
+            }
+        }
+
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f)
+        ) {
+            if (postsState is UiState.Error) {
+                Box(modifier = Modifier.padding(16.dp)) {
+                    EmpyrErrorBanner(postsState.message)
+                }
+            } else if (filteredPosts.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Default.PhotoLibrary,
+                        contentDescription = null,
+                        tint = EmpyrGoldBright,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "Be the first to share a moment with the EMPYR community!",
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = InterFontFamily),
+                        color = cs.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    if (isApprovedMember) {
+                        Spacer(Modifier.height(18.dp))
+                        OutlinedGoldButton(
+                            text = "Upload Photo",
+                            icon = Icons.Default.AddPhotoAlternate,
+                            onClick = {
+                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(filteredPosts, key = { it.id }) { post ->
+                        CommunityPostCard(
+                            post = post,
+                            imageCache = imageCache,
+                            onLoadImage = onLoadImage,
+                            canManage = post.authorUid == currentUserId || isAdmin,
+                            canInteract = isApprovedMember,
+                            onLike = { onToggleLike(post) },
+                            onComment = { commentPost = post },
+                            onEdit = {
+                                editingPost = post
+                                editCaption = post.caption
+                            },
+                            onDelete = { onDeletePost(post.id) },
+                            onOpenImage = { fullScreenBitmap = it }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showUploadDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isUploading) showUploadDialog = false },
+            title = { Text("Share to EMPYR Community") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    uploadError?.let { EmpyrErrorBanner(it) }
+                    Text(
+                        text = "${draftImages.size} photo${if (draftImages.size > 1) "s" else ""} selected",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = EmpyrGoldBright
+                    )
+                    val firstBmp = remember(draftImages) { decodeBase64ToBitmap(draftImages.firstOrNull()?.first) }
+                    val ratio = draftImages.firstOrNull()?.second?.coerceIn(0.6f, 2.2f) ?: 1.3f
+                    if (firstBmp != null) {
+                        Image(
+                            bitmap = firstBmp.asImageBitmap(),
+                            contentDescription = "Selected photo preview",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(ratio)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.Black)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = uploadCaption,
+                        onValueChange = { uploadCaption = it },
+                        label = { Text("Caption") },
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (isUploading) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = EmpyrGoldBright)
+                            Text("Uploading photo...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isUploading,
+                    onClick = {
+                        isUploading = true
+                        uploadError = null
+                        onCreatePost(uploadCaption, draftImages) { res ->
+                            isUploading = false
+                            res.fold(
+                                onSuccess = {
+                                    uploadCaption = ""
+                                    draftImages = emptyList()
+                                    showUploadDialog = false
+                                },
+                                onFailure = { uploadError = it.message ?: "Upload failed." }
+                            )
+                        }
+                    }
+                ) { Text("Post", color = EmpyrGoldBright) }
+            },
+            dismissButton = {
+                TextButton(enabled = !isUploading, onClick = { showUploadDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    editingPost?.let { target ->
+        AlertDialog(
+            onDismissRequest = { editingPost = null },
+            title = { Text("Edit Caption") },
+            text = {
+                OutlinedTextField(
+                    value = editCaption,
+                    onValueChange = { editCaption = it },
+                    label = { Text("Caption") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onUpdateCaption(target.id, editCaption)
+                    editingPost = null
+                }) { Text("Save", color = EmpyrGoldBright) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingPost = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    commentPost?.let { post ->
+        val comments by observeComments(post.id).collectAsStateWithLifecycle(initialValue = emptyList())
+        var newComment by remember { mutableStateOf("") }
+        ModalBottomSheet(onDismissRequest = { commentPost = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Comments (${comments.size})", style = MaterialTheme.typography.titleMedium)
+                comments.forEach { c ->
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Text(c.authorScreenName, style = MaterialTheme.typography.labelLarge, color = EmpyrGoldBright)
+                        Text(c.body, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                    }
+                }
+                if (isApprovedMember) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = newComment,
+                            onValueChange = { newComment = it },
+                            placeholder = { Text("Write a comment...") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            if (newComment.isNotBlank()) {
+                                onAddComment(post, newComment)
+                                newComment = ""
+                            }
+                        }) { Text("Send", color = EmpyrGoldBright) }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+
+    fullScreenBitmap?.let { bmp ->
+        Dialog(onDismissRequest = { fullScreenBitmap = null }) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black, RoundedCornerShape(14.dp))
+                    .clickable { fullScreenBitmap = null }
+                    .padding(8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "Full screen community photo",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommunityPostCard(
+    post: CommunityPost,
+    imageCache: MutableMap<String, CommunityImage?>,
+    onLoadImage: suspend (String) -> CommunityImage?,
+    canManage: Boolean,
+    canInteract: Boolean,
+    onLike: () -> Unit,
+    onComment: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onOpenImage: (android.graphics.Bitmap) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val ts = remember(post.createdAt) {
+        post.createdAt?.toDate()?.let {
+            SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault()).format(it)
+        } ?: "Just now"
+    }
+
+    EmpyrSurfaceCard(contentPadding = PaddingValues(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    MemberAvatarBadge(initials = post.authorInitials, size = 40.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(post.authorScreenName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = cs.onSurface)
+                        Text("$OFFICIAL_STARSHIP_NAME • $ts", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                }
+                if (canManage) {
+                    Row {
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit post", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete post", tint = cs.error, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            if (post.imageIds.isNotEmpty()) {
+                val pagerState = rememberPagerState(pageCount = { post.imageIds.size })
+                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
+                    val imgId = post.imageIds[page]
+                    LaunchedEffect(imgId) {
+                        if (!imageCache.containsKey(imgId)) {
+                            imageCache[imgId] = onLoadImage(imgId)
+                        }
+                    }
+                    val imgDoc = imageCache[imgId]
+                    val bmp = remember(imgDoc?.imageBase64) { decodeBase64ToBitmap(imgDoc?.imageBase64) }
+                    val aspect = (imgDoc?.aspectRatio ?: post.aspectRatio).toFloat().coerceIn(0.6f, 2.2f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(aspect)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = post.caption.ifBlank { "Community photo" },
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable { onOpenImage(bmp) }
+                            )
+                        } else {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = EmpyrGoldBright)
+                        }
+                    }
+                }
+                if (post.imageIds.size > 1) {
+                    Text(
+                        text = "${pagerState.currentPage + 1} / ${post.imageIds.size} photos",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.End)
+                    )
+                }
+            }
+
+            if (post.caption.isNotBlank()) {
+                Text(post.caption, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = canInteract, onClick = onLike)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (post.likesCount > 0) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Like post",
+                        tint = if (post.likesCount > 0) EmpyrGoldBright else cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("${post.likesCount}", style = MaterialTheme.typography.bodySmall, color = cs.onSurface)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onComment)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChatBubbleOutline,
+                        contentDescription = "Comments",
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("${post.commentsCount}", style = MaterialTheme.typography.bodySmall, color = cs.onSurface)
+                }
+            }
+        }
+    }
+}

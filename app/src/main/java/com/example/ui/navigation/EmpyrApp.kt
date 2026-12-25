@@ -4,6 +4,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -12,16 +13,18 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +52,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -62,29 +68,39 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.EmpyrRepository
+import com.example.data.EmpyrSocialRepository
 import com.example.data.UiState
-import com.example.ui.components.EmpyrLoadingScreen
+import com.example.ui.components.FlowingGoldLoadingScreen
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.screens.AdminConsoleScreen
+import com.example.ui.screens.AnnouncementPopupScreen
 import com.example.ui.screens.AnnouncementsScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.BirthdayCenterScreen
+import com.example.ui.screens.BirthdayPopupOverlay
+import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.ChatDetailScreen
+import com.example.ui.screens.CommunityFeedScreen
+import com.example.ui.screens.CompleteRegistrationScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DirectoryScreen
 import com.example.ui.screens.EventsScreen
+import com.example.ui.screens.MessagingInboxScreen
+import com.example.ui.screens.MoodCheckScreen
+import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.QrVerificationScreen
 import com.example.ui.screens.RecognitionScreen
 import com.example.ui.screens.ResourcesScreen
 import com.example.ui.screens.StarshipDetailScreen
 import com.example.ui.screens.StarshipsScreen
-import com.example.ui.screens.UpdatesHubScreen
-import com.example.ui.theme.EmpyrCard
+import com.example.ui.screens.daysUntilBirthday
 import com.example.ui.theme.EmpyrGold
 import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrGoldContainer
-import com.example.ui.theme.EmpyrGraySecondary
-import com.example.ui.theme.EmpyrObsidian
-import com.example.ui.theme.EmpyrWhite
+import com.example.ui.theme.LocalEmpyrDarkTheme
 import com.example.ui.viewmodel.EmpyrViewModel
+import com.example.ui.viewmodel.PostLoginStep
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -92,40 +108,49 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
 object EmpyrRoutes {
-    const val DASHBOARD = "dashboard"
-    const val DIRECTORY = "directory"
-    const val STARSHIPS = "starships"
+    const val MAIN = "main"
     const val STARSHIP_DETAIL = "starship_detail/{starshipId}"
     const val ANNOUNCEMENTS = "announcements"
     const val EVENTS = "events"
-    const val UPDATES = "updates"
     const val RECOGNITION = "recognition"
     const val RESOURCES = "resources"
-    const val PROFILE = "profile"
+    const val BIRTHDAYS = "birthdays"
+    const val CALENDAR = "calendar"
+    const val MESSAGES = "messages"
+    const val CHAT = "chat/{convId}"
+    const val NOTIFICATIONS = "notifications"
+    const val VERIFY = "verify?token={token}"
     const val ADMIN = "admin?tab={tab}"
 
     fun starshipDetail(id: String) = "starship_detail/$id"
+    fun chat(convId: String) = "chat/$convId"
+    fun verify(token: String = "") = "verify?token=$token"
     fun admin(tab: String = "OVERVIEW") = "admin?tab=$tab"
 }
 
-private data class BottomNavDestination(
-    val route: String,
+private data class PrimaryTab(
+    val index: Int,
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
     val testTag: String
 )
 
-private val primaryDestinations = listOf(
-    BottomNavDestination(EmpyrRoutes.DASHBOARD, "HOME", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
-    BottomNavDestination(EmpyrRoutes.DIRECTORY, "MEMBERS", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_directory"),
-    BottomNavDestination(EmpyrRoutes.STARSHIPS, "STARSHIPS", Icons.Filled.RocketLaunch, Icons.Outlined.RocketLaunch, "nav_starships"),
-    BottomNavDestination(EmpyrRoutes.UPDATES, "UPDATES", Icons.Filled.Campaign, Icons.Outlined.Campaign, "nav_updates"),
-    BottomNavDestination(EmpyrRoutes.PROFILE, "PROFILE", Icons.Filled.Badge, Icons.Outlined.Badge, "nav_profile")
+private val primaryTabs = listOf(
+    PrimaryTab(0, "HOME", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
+    PrimaryTab(1, "MEMBERS", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_directory"),
+    PrimaryTab(2, "STARSHIPS", Icons.Filled.RocketLaunch, Icons.Outlined.RocketLaunch, "nav_starships"),
+    PrimaryTab(3, "COMMUNITY", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary, "nav_community"),
+    PrimaryTab(4, "PROFILE", Icons.Filled.Badge, Icons.Outlined.Badge, "nav_profile")
 )
 
 @Composable
-fun AppContent() {
+fun AppContent(
+    isDarkTheme: Boolean = true,
+    onThemeModeChanged: (String) -> Unit = {},
+    deepLinkVerifyToken: String? = null,
+    onConsumeDeepLink: () -> Unit = {}
+) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -147,6 +172,10 @@ fun AppContent() {
                     userEmail = user.email,
                     userEmailVerified = user.isEmailVerified,
                     displayName = user.displayName,
+                    isDarkTheme = isDarkTheme,
+                    onThemeModeChanged = onThemeModeChanged,
+                    deepLinkVerifyToken = deepLinkVerifyToken,
+                    onConsumeDeepLink = onConsumeDeepLink,
                     onSignedOut = { currentUser = Firebase.auth.currentUser }
                 )
             }
@@ -160,6 +189,10 @@ private fun AuthenticatedEmpyrShell(
     userEmail: String?,
     userEmailVerified: Boolean,
     displayName: String?,
+    isDarkTheme: Boolean,
+    onThemeModeChanged: (String) -> Unit,
+    deepLinkVerifyToken: String?,
+    onConsumeDeepLink: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val viewModel: EmpyrViewModel = viewModel(
@@ -171,6 +204,7 @@ private fun AuthenticatedEmpyrShell(
                 val db = FirebaseFirestore.getInstance(databaseId)
                 EmpyrViewModel(
                     repository = EmpyrRepository(db),
+                    socialRepository = EmpyrSocialRepository(db),
                     currentUserId = currentUserId,
                     userEmail = userEmail,
                     userEmailVerified = userEmailVerified,
@@ -180,9 +214,26 @@ private fun AuthenticatedEmpyrShell(
         }
     )
 
+    // Auto-detect device IANA time zone on ON_RESUME
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshTimeZone()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val profileState by viewModel.userProfile.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
+    val isApprovedMember by viewModel.isApprovedMember.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val timeZoneId by viewModel.timeZoneId.collectAsStateWithLifecycle()
+    val postLoginStep by viewModel.postLoginStep.collectAsStateWithLifecycle()
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val starshipsState by viewModel.starships.collectAsStateWithLifecycle()
     val directoryState by viewModel.directoryMembers.collectAsStateWithLifecycle()
     val announcementsState by viewModel.announcements.collectAsStateWithLifecycle()
@@ -190,94 +241,199 @@ private fun AuthenticatedEmpyrShell(
     val userRegsState by viewModel.userRegistrations.collectAsStateWithLifecycle()
     val recognitionsState by viewModel.recognitions.collectAsStateWithLifecycle()
     val resourcesState by viewModel.resources.collectAsStateWithLifecycle()
+    val birthdaysState by viewModel.birthdays.collectAsStateWithLifecycle()
+    val communityPostsState by viewModel.communityPosts.collectAsStateWithLifecycle()
+    val conversationsState by viewModel.conversations.collectAsStateWithLifecycle()
+    val notificationsState by viewModel.notifications.collectAsStateWithLifecycle()
     val allUsersState by viewModel.allUsersForAdmin.collectAsStateWithLifecycle()
     val allRegsState by viewModel.allRegistrationsForAdmin.collectAsStateWithLifecycle()
     val auditLogsState by viewModel.auditLogs.collectAsStateWithLifecycle()
 
+    val cs = MaterialTheme.colorScheme
+    val dark = LocalEmpyrDarkTheme.current
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { primaryTabs.size })
 
     val snackbarHostState = remember { SnackbarHostState() }
     val shellScope = rememberCoroutineScope()
+
     LaunchedEffect(viewModel) {
         viewModel.statusMessage.collect { msg ->
             snackbarHostState.showSnackbar(msg)
         }
     }
 
-    val navigatePrimary: (String) -> Unit = { route ->
-        navController.navigate(route) {
-            popUpTo(EmpyrRoutes.DASHBOARD) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
+    // Handle QR verification deep link once shell is ready
+    LaunchedEffect(deepLinkVerifyToken, postLoginStep) {
+        if (!deepLinkVerifyToken.isNullOrBlank() && postLoginStep == PostLoginStep.READY) {
+            navController.navigate(EmpyrRoutes.verify(deepLinkVerifyToken))
+            onConsumeDeepLink()
         }
     }
 
-    if (profileState is UiState.Loading) {
-        EmpyrLoadingScreen("Preparing your EMPYR CONNECT workspace...")
-        return
+    val navigateToTab: (Int) -> Unit = { index ->
+        if (currentRoute != EmpyrRoutes.MAIN) {
+            navController.popBackStack(EmpyrRoutes.MAIN, inclusive = false)
+        }
+        shellScope.launch {
+            pagerState.animateScrollToPage(index.coerceIn(0, primaryTabs.lastIndex))
+        }
     }
 
-    val showChromeBar = primaryDestinations.any { it.route == currentRoute }
+    val profile = (profileState as? UiState.Success)?.data
+    val announcements = (announcementsState as? UiState.Success)?.data.orEmpty()
+    val todayCelebrants = remember(birthdaysState, timeZoneId) {
+        (birthdaysState as? UiState.Success)?.data.orEmpty()
+            .filter { !it.hidden && daysUntilBirthday(it.month, it.day, timeZoneId) == 0 }
+    }
+
+    // EXACT POST-LOGIN SEQUENCE (runs once per cold-start session, never restarted on tab navigation)
+    when (postLoginStep) {
+        PostLoginStep.LOADING -> {
+            FlowingGoldLoadingScreen()
+            return
+        }
+        PostLoginStep.COMPLETE_REGISTRATION -> {
+            if (profile != null) {
+                CompleteRegistrationScreen(
+                    profile = profile,
+                    isBusy = isBusy,
+                    onSubmit = viewModel::completeMemberRegistration,
+                    onFinished = { viewModel.advancePostLoginStep(PostLoginStep.MOOD_CHECK) }
+                )
+            } else {
+                FlowingGoldLoadingScreen()
+            }
+            return
+        }
+        PostLoginStep.MOOD_CHECK -> {
+            MoodCheckScreen(
+                onSaveMood = { mood -> viewModel.saveMood(mood) },
+                onSkip = { viewModel.advancePostLoginStep(PostLoginStep.ANNOUNCEMENT_POPUP) }
+            )
+            return
+        }
+        PostLoginStep.ANNOUNCEMENT_POPUP -> {
+            AnnouncementPopupScreen(
+                announcements = announcements,
+                onContinue = {
+                    val next = if (todayCelebrants.isNotEmpty()) PostLoginStep.BIRTHDAY_POPUP else PostLoginStep.COMMUNITY_INTRO
+                    viewModel.advancePostLoginStep(next)
+                }
+            )
+            return
+        }
+        PostLoginStep.BIRTHDAY_POPUP -> {
+            if (todayCelebrants.isEmpty()) {
+                LaunchedEffect(Unit) {
+                    viewModel.advancePostLoginStep(PostLoginStep.COMMUNITY_INTRO)
+                }
+                FlowingGoldLoadingScreen()
+            } else {
+                BirthdayPopupOverlay(
+                    celebrants = todayCelebrants,
+                    onSendWish = { rec, msg -> viewModel.sendBirthdayWish(rec, msg) },
+                    onViewAllBirthdays = {
+                        viewModel.advancePostLoginStep(PostLoginStep.READY)
+                        navController.navigate(EmpyrRoutes.BIRTHDAYS)
+                    },
+                    onContinue = { viewModel.advancePostLoginStep(PostLoginStep.COMMUNITY_INTRO) }
+                )
+            }
+            return
+        }
+        PostLoginStep.COMMUNITY_INTRO -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(cs.background)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+            ) {
+                CommunityFeedScreen(
+                    postsState = communityPostsState,
+                    currentUserId = currentUserId,
+                    isApprovedMember = isApprovedMember,
+                    isAdmin = isAdmin,
+                    isRefreshing = isRefreshing,
+                    showContinueToDashboard = true,
+                    onContinueToDashboard = { viewModel.advancePostLoginStep(PostLoginStep.READY) },
+                    onRefresh = viewModel::triggerRefresh,
+                    onLoadImage = viewModel::loadCommunityImage,
+                    onCreatePost = viewModel::createCommunityPost,
+                    onToggleLike = viewModel::toggleLike,
+                    onUpdateCaption = viewModel::updatePostCaption,
+                    onDeletePost = viewModel::deleteCommunityPost,
+                    observeComments = viewModel::observeComments,
+                    onAddComment = viewModel::addComment
+                )
+            }
+            return
+        }
+        PostLoginStep.READY -> Unit
+    }
+
+    val showChromeBar = currentRoute == EmpyrRoutes.MAIN || currentRoute == null
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(EmpyrObsidian)
+            .background(cs.background)
     ) {
         val useRail = maxWidth >= 840.dp
 
         Scaffold(
-            containerColor = EmpyrObsidian,
+            containerColor = cs.background,
             contentWindowInsets = WindowInsets.statusBars,
             snackbarHost = {
                 SnackbarHost(snackbarHostState) { data ->
                     Snackbar(
                         snackbarData = data,
-                        containerColor = EmpyrCard,
-                        contentColor = EmpyrGoldBright,
+                        containerColor = cs.surface,
+                        contentColor = if (dark) EmpyrGoldBright else cs.primary,
                         actionColor = EmpyrGold
                     )
                 }
             },
             bottomBar = {
                 if (showChromeBar && !useRail) {
-                    androidx.compose.foundation.layout.Column {
+                    Column {
                         GoldHairlineDivider(strong = true)
                         NavigationBar(
-                            containerColor = EmpyrCard,
+                            containerColor = cs.surface,
                             tonalElevation = 0.dp,
                             windowInsets = WindowInsets.navigationBars
                         ) {
-                        primaryDestinations.forEach { dest ->
-                            val selected = currentRoute == dest.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigatePrimary(dest.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = dest.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = EmpyrGoldBright,
-                                    selectedTextColor = EmpyrGoldBright,
-                                    indicatorColor = EmpyrGoldContainer,
-                                    unselectedIconColor = EmpyrGraySecondary,
-                                    unselectedTextColor = EmpyrGraySecondary
-                                ),
-                                modifier = Modifier.testTag(dest.testTag)
-                            )
-                        }
+                            primaryTabs.forEach { tab ->
+                                val selected = pagerState.currentPage == tab.index
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateToTab(tab.index) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = if (dark) EmpyrGoldBright else cs.primary,
+                                        selectedTextColor = if (dark) EmpyrGoldBright else cs.primary,
+                                        indicatorColor = if (dark) EmpyrGoldContainer else cs.primaryContainer,
+                                        unselectedIconColor = cs.onSurfaceVariant,
+                                        unselectedTextColor = cs.onSurfaceVariant
+                                    ),
+                                    modifier = Modifier.testTag(tab.testTag)
+                                )
+                            }
                         }
                     }
                 }
@@ -290,27 +446,27 @@ private fun AuthenticatedEmpyrShell(
             ) {
                 if (showChromeBar && useRail) {
                     NavigationRail(
-                        containerColor = EmpyrCard,
+                        containerColor = cs.surface,
                         modifier = Modifier.fillMaxHeight()
                     ) {
-                        primaryDestinations.forEach { dest ->
-                            val selected = currentRoute == dest.route
+                        primaryTabs.forEach { tab ->
+                            val selected = pagerState.currentPage == tab.index
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { navigatePrimary(dest.route) },
+                                onClick = { navigateToTab(tab.index) },
                                 icon = {
                                     Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label
                                     )
                                 },
-                                label = { Text(dest.label, style = MaterialTheme.typography.labelSmall) },
+                                label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = EmpyrGoldBright,
-                                    selectedTextColor = EmpyrGoldBright,
-                                    indicatorColor = EmpyrGoldContainer,
-                                    unselectedIconColor = EmpyrGraySecondary,
-                                    unselectedTextColor = EmpyrGraySecondary
+                                    selectedIconColor = if (dark) EmpyrGoldBright else cs.primary,
+                                    selectedTextColor = if (dark) EmpyrGoldBright else cs.primary,
+                                    indicatorColor = if (dark) EmpyrGoldContainer else cs.primaryContainer,
+                                    unselectedIconColor = cs.onSurfaceVariant,
+                                    unselectedTextColor = cs.onSurfaceVariant
                                 )
                             )
                         }
@@ -325,43 +481,91 @@ private fun AuthenticatedEmpyrShell(
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = EmpyrRoutes.DASHBOARD
+                        startDestination = EmpyrRoutes.MAIN
                     ) {
-                        composable(EmpyrRoutes.DASHBOARD) {
-                            DashboardScreen(
-                                profileState = profileState,
-                                isAdmin = isAdmin,
-                                starshipsState = starshipsState,
-                                directoryState = directoryState,
-                                announcementsState = announcementsState,
-                                eventsState = eventsState,
-                                recognitionsState = recognitionsState,
-                                onOpenDirectory = { navigatePrimary(EmpyrRoutes.DIRECTORY) },
-                                onOpenStarships = { navigatePrimary(EmpyrRoutes.STARSHIPS) },
-                                onOpenAnnouncements = { navController.navigate(EmpyrRoutes.ANNOUNCEMENTS) },
-                                onOpenEvents = { navigatePrimary(EmpyrRoutes.EVENTS) },
-                                onOpenRecognitions = { navController.navigate(EmpyrRoutes.RECOGNITION) },
-                                onOpenResources = { navController.navigate(EmpyrRoutes.RESOURCES) },
-                                onOpenProfile = { navigatePrimary(EmpyrRoutes.PROFILE) },
-                                onOpenAdmin = { navController.navigate(EmpyrRoutes.admin("OVERVIEW")) }
-                            )
-                        }
-
-                        composable(EmpyrRoutes.DIRECTORY) {
-                            DirectoryScreen(
-                                directoryState = directoryState,
-                                starshipsState = starshipsState
-                            )
-                        }
-
-                        composable(EmpyrRoutes.STARSHIPS) {
-                            StarshipsScreen(
-                                starshipsState = starshipsState,
-                                directoryState = directoryState,
-                                onSelectStarship = { shipId ->
-                                    navController.navigate(EmpyrRoutes.starshipDetail(shipId))
+                        // Main 5-tab swipeable HorizontalPager: Swipe LEFT = Next, Swipe RIGHT = Previous
+                        composable(EmpyrRoutes.MAIN) {
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier.fillMaxSize()
+                            ) { page ->
+                                when (page) {
+                                    0 -> DashboardScreen(
+                                        profileState = profileState,
+                                        isAdmin = isAdmin,
+                                        isApprovedMember = isApprovedMember,
+                                        isRefreshing = isRefreshing,
+                                        onRefresh = viewModel::triggerRefresh,
+                                        starshipsState = starshipsState,
+                                        directoryState = directoryState,
+                                        announcementsState = announcementsState,
+                                        eventsState = eventsState,
+                                        recognitionsState = recognitionsState,
+                                        notificationsState = notificationsState,
+                                        onOpenDirectory = { navigateToTab(1) },
+                                        onOpenStarships = { navigateToTab(2) },
+                                        onOpenCommunity = { navigateToTab(3) },
+                                        onOpenMessages = {
+                                            if (isApprovedMember) navController.navigate(EmpyrRoutes.MESSAGES)
+                                        },
+                                        onOpenCalendar = { navController.navigate(EmpyrRoutes.CALENDAR) },
+                                        onOpenBirthdays = { navController.navigate(EmpyrRoutes.BIRTHDAYS) },
+                                        onOpenNotifications = { navController.navigate(EmpyrRoutes.NOTIFICATIONS) },
+                                        onOpenAnnouncements = { navController.navigate(EmpyrRoutes.ANNOUNCEMENTS) },
+                                        onOpenEvents = { navController.navigate(EmpyrRoutes.EVENTS) },
+                                        onOpenRecognitions = { navController.navigate(EmpyrRoutes.RECOGNITION) },
+                                        onOpenResources = { navController.navigate(EmpyrRoutes.RESOURCES) },
+                                        onOpenProfile = { navigateToTab(4) },
+                                        onOpenAdmin = { navController.navigate(EmpyrRoutes.admin("OVERVIEW")) }
+                                    )
+                                    1 -> DirectoryScreen(
+                                        directoryState = directoryState,
+                                        starshipsState = starshipsState
+                                    )
+                                    2 -> StarshipsScreen(
+                                        starshipsState = starshipsState,
+                                        directoryState = directoryState,
+                                        announcementsState = announcementsState,
+                                        eventsState = eventsState,
+                                        isRefreshing = isRefreshing,
+                                        onRefresh = viewModel::triggerRefresh,
+                                        onOpenAnnouncements = { navController.navigate(EmpyrRoutes.ANNOUNCEMENTS) },
+                                        onOpenEvents = { navController.navigate(EmpyrRoutes.EVENTS) }
+                                    )
+                                    3 -> CommunityFeedScreen(
+                                        postsState = communityPostsState,
+                                        currentUserId = currentUserId,
+                                        isApprovedMember = isApprovedMember,
+                                        isAdmin = isAdmin,
+                                        isRefreshing = isRefreshing,
+                                        onRefresh = viewModel::triggerRefresh,
+                                        onLoadImage = viewModel::loadCommunityImage,
+                                        onCreatePost = viewModel::createCommunityPost,
+                                        onToggleLike = viewModel::toggleLike,
+                                        onUpdateCaption = viewModel::updatePostCaption,
+                                        onDeletePost = viewModel::deleteCommunityPost,
+                                        observeComments = viewModel::observeComments,
+                                        onAddComment = viewModel::addComment
+                                    )
+                                    else -> ProfileScreen(
+                                        profileState = profileState,
+                                        isAdmin = isAdmin,
+                                        isDarkTheme = isDarkTheme,
+                                        onToggleTheme = { darkNow ->
+                                            val mode = if (darkNow) "DARK" else "LIGHT"
+                                            onThemeModeChanged(mode)
+                                            viewModel.setThemeMode(mode)
+                                        },
+                                        registrationsState = userRegsState,
+                                        onUpdateProfile = viewModel::updateOwnProfile,
+                                        onUpdateBirthday = viewModel::updateOwnBirthday,
+                                        onOpenVerifyQr = { token -> navController.navigate(EmpyrRoutes.verify(token)) },
+                                        onOpenAdmin = { navController.navigate(EmpyrRoutes.admin("OVERVIEW")) },
+                                        onMessage = { msg -> shellScope.launch { snackbarHostState.showSnackbar(msg) } },
+                                        onSignedOut = onSignedOut
+                                    )
                                 }
-                            )
+                            }
                         }
 
                         composable(
@@ -370,6 +574,7 @@ private fun AuthenticatedEmpyrShell(
                         ) { entry ->
                             val shipId = entry.arguments?.getString("starshipId").orEmpty()
                             val ship = (starshipsState as? UiState.Success)?.data?.firstOrNull { it.id == shipId }
+                                ?: (starshipsState as? UiState.Success)?.data?.firstOrNull()
                             val members = (directoryState as? UiState.Success)?.data.orEmpty()
                             StarshipDetailScreen(
                                 starship = ship,
@@ -385,20 +590,6 @@ private fun AuthenticatedEmpyrShell(
                                 onDeleteAnnouncement = viewModel::adminDeleteAnnouncement,
                                 onOpenAdminPublish = { navController.navigate(EmpyrRoutes.admin("BROADCASTS")) },
                                 onBack = { navController.popBackStack() }
-                            )
-                        }
-
-                        composable(EmpyrRoutes.UPDATES) {
-                            UpdatesHubScreen(
-                                announcementsState = announcementsState,
-                                eventsState = eventsState,
-                                registrationsState = userRegsState,
-                                isAdmin = isAdmin,
-                                onDeleteAnnouncement = viewModel::adminDeleteAnnouncement,
-                                onOpenAdminPublish = { navController.navigate(EmpyrRoutes.admin("BROADCASTS")) },
-                                onRsvp = viewModel::rsvpToEvent,
-                                onCheckIn = viewModel::checkInToEvent,
-                                onCancelRsvp = viewModel::cancelRsvp
                             )
                         }
 
@@ -423,21 +614,111 @@ private fun AuthenticatedEmpyrShell(
                             ResourcesScreen(
                                 resourcesState = resourcesState,
                                 onBack = { navController.popBackStack() },
-                                onMessage = { msg ->
-                                    shellScope.launch { snackbarHostState.showSnackbar(msg) }
-                                }
+                                onMessage = { msg -> shellScope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
                         }
 
-                        composable(EmpyrRoutes.PROFILE) {
-                            ProfileScreen(
-                                profileState = profileState,
-                                isAdmin = isAdmin,
-                                registrationsState = userRegsState,
-                                onUpdateProfile = viewModel::updateOwnProfile,
-                                onOpenAdmin = { navController.navigate(EmpyrRoutes.admin("OVERVIEW")) },
-                                onSignedOut = onSignedOut
+                        composable(EmpyrRoutes.BIRTHDAYS) {
+                            BirthdayCenterScreen(
+                                birthdaysState = birthdaysState,
+                                timeZoneId = timeZoneId,
+                                isRefreshing = isRefreshing,
+                                onRefresh = viewModel::triggerRefresh,
+                                onSendWish = viewModel::sendBirthdayWish,
+                                onBack = { navController.popBackStack() }
                             )
+                        }
+
+                        composable(EmpyrRoutes.CALENDAR) {
+                            CalendarScreen(
+                                eventsState = eventsState,
+                                birthdaysState = birthdaysState,
+                                currentTimeZoneId = timeZoneId,
+                                reminderMinutes = preferences.calendarReminderMinutes,
+                                isRefreshing = isRefreshing,
+                                onRefresh = viewModel::triggerRefresh,
+                                onSelectTimeZone = viewModel::selectTimeZone,
+                                onSelectReminderMinutes = viewModel::selectReminderMinutes,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable(EmpyrRoutes.NOTIFICATIONS) {
+                            NotificationsScreen(
+                                notificationsState = notificationsState,
+                                preferences = preferences,
+                                isRefreshing = isRefreshing,
+                                onRefresh = viewModel::triggerRefresh,
+                                onMarkRead = viewModel::markNotificationRead,
+                                onUpdatePreferences = viewModel::savePreferences,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable(
+                            route = EmpyrRoutes.VERIFY,
+                            arguments = listOf(navArgument("token") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            })
+                        ) { entry ->
+                            val token = entry.arguments?.getString("token").orEmpty()
+                            QrVerificationScreen(
+                                initialToken = token,
+                                onVerifyToken = viewModel::verifyToken,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        // Private Messaging (STRICTLY approved members only)
+                        composable(EmpyrRoutes.MESSAGES) {
+                            if (!isApprovedMember) {
+                                LaunchedEffect(Unit) { navController.popBackStack() }
+                            } else {
+                                MessagingInboxScreen(
+                                    currentUserId = currentUserId,
+                                    conversationsState = conversationsState,
+                                    directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
+                                    isRefreshing = isRefreshing,
+                                    onRefresh = viewModel::triggerRefresh,
+                                    onStartChatWithMember = { member ->
+                                        viewModel.openOrCreateConversation(member) { convId ->
+                                            navController.navigate(EmpyrRoutes.chat(convId))
+                                        }
+                                    },
+                                    onOpenConversation = { conv ->
+                                        navController.navigate(EmpyrRoutes.chat(conv.id))
+                                    },
+                                    onDeleteForSelf = viewModel::hideConversationForSelf,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                        }
+
+                        composable(
+                            route = EmpyrRoutes.CHAT,
+                            arguments = listOf(navArgument("convId") { type = NavType.StringType })
+                        ) { entry ->
+                            if (!isApprovedMember) {
+                                LaunchedEffect(Unit) { navController.popBackStack() }
+                            } else {
+                                val convId = entry.arguments?.getString("convId").orEmpty()
+                                val conv = (conversationsState as? UiState.Success)?.data?.firstOrNull { it.id == convId }
+                                if (conv != null) {
+                                    ChatDetailScreen(
+                                        conversation = conv,
+                                        currentUserId = currentUserId,
+                                        observeMessages = viewModel::observeMessages,
+                                        onMarkRead = viewModel::markConversationRead,
+                                        onSendMessage = viewModel::sendMessage,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                } else {
+                                    LaunchedEffect(convId) {
+                                        // wait briefly for snapshot listener
+                                    }
+                                }
+                            }
                         }
 
                         composable(

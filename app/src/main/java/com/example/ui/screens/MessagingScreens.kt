@@ -1,0 +1,312 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.ChatMessage
+import com.example.data.Conversation
+import com.example.data.DirectoryMember
+import com.example.data.UiState
+import com.example.ui.components.EmpyrEmptyState
+import com.example.ui.components.EmpyrSurfaceCard
+import com.example.ui.components.EmpyrTopBar
+import com.example.ui.components.MemberAvatarBadge
+import com.example.ui.components.StatusPill
+import com.example.ui.components.StatusTone
+import com.example.ui.theme.EmpyrGold
+import com.example.ui.theme.EmpyrGoldBright
+import com.example.ui.theme.EmpyrObsidian
+import kotlinx.coroutines.flow.Flow
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MessagingInboxScreen(
+    currentUserId: String,
+    conversationsState: UiState<List<Conversation>>,
+    directoryMembers: List<DirectoryMember>,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onStartChatWithMember: (DirectoryMember) -> Unit,
+    onOpenConversation: (Conversation) -> Unit,
+    onDeleteForSelf: (Conversation) -> Unit,
+    onBack: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    var search by remember { mutableStateOf("") }
+    var showNewChat by remember { mutableStateOf(false) }
+
+    val conversations = (conversationsState as? UiState.Success)?.data.orEmpty()
+    val filtered = remember(conversations, search) {
+        if (search.isBlank()) conversations
+        else conversations.filter { conv ->
+            val otherName = conv.participantNames.entries.firstOrNull { it.key != currentUserId }?.value.orEmpty()
+            otherName.contains(search, ignoreCase = true) || conv.lastMessage.contains(search, ignoreCase = true)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.background)
+    ) {
+        EmpyrTopBar(
+            title = "Messages",
+            subtitle = "Private conversations for approved members",
+            onBack = onBack,
+            trailing = {
+                IconButton(onClick = { showNewChat = true }) {
+                    Icon(Icons.Default.PersonSearch, contentDescription = "Start new conversation", tint = EmpyrGoldBright)
+                }
+            }
+        )
+
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            placeholder = { Text("Search by EMPYR Screen Name...") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+        )
+
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f)
+        ) {
+            if (filtered.isEmpty()) {
+                EmpyrEmptyState(
+                    icon = Icons.Default.Chat,
+                    title = "No Conversations Yet",
+                    description = "Search for an approved member by EMPYR Screen Name to start a private message.",
+                    actionLabel = "Start Chat",
+                    onAction = { showNewChat = true }
+                )
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(filtered, key = { it.id }) { conv ->
+                        val otherUid = conv.participantUids.firstOrNull { it != currentUserId }.orEmpty()
+                        val otherName = conv.participantNames[otherUid] ?: "EMPYR Member"
+                        val otherInit = conv.participantInitials[otherUid] ?: "EM"
+                        val unread = conv.unreadCounts[currentUserId] ?: 0L
+                        EmpyrSurfaceCard(onClick = { onOpenConversation(conv) }) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    MemberAvatarBadge(initials = otherInit, size = 44.dp, highlightGold = unread > 0)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column {
+                                        Text(otherName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = cs.onSurface)
+                                        Text(
+                                            text = conv.lastMessage.ifBlank { "No messages yet" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (unread > 0) {
+                                        StatusPill(label = "$unread", tone = StatusTone.GOLD)
+                                    }
+                                    IconButton(onClick = { onDeleteForSelf(conv) }) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete from inbox", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNewChat) {
+        var memberQuery by remember { mutableStateOf("") }
+        val candidates = directoryMembers.filter {
+            it.ownerUid.isNotBlank() &&
+                it.ownerUid != currentUserId &&
+                (it.status == "ACTIVE" || it.status == "HONORARY") &&
+                (memberQuery.isBlank() || it.publicScreenName.contains(memberQuery, ignoreCase = true))
+        }
+        AlertDialog(
+            onDismissRequest = { showNewChat = false },
+            title = { Text("Message an Approved Member") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = memberQuery,
+                        onValueChange = { memberQuery = it },
+                        placeholder = { Text("EMPYR Screen Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (candidates.isEmpty()) {
+                        Text("No matching approved members found.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        candidates.take(8).forEach { member ->
+                            TextButton(
+                                onClick = {
+                                    showNewChat = false
+                                    onStartChatWithMember(member)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    MemberAvatarBadge(initials = member.avatarInitials, size = 32.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(member.publicScreenName, color = cs.onSurface)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNewChat = false }) { Text("Close") }
+            }
+        )
+    }
+}
+
+@Composable
+fun ChatDetailScreen(
+    conversation: Conversation,
+    currentUserId: String,
+    observeMessages: (String) -> Flow<List<ChatMessage>>,
+    onMarkRead: (Conversation) -> Unit,
+    onSendMessage: (Conversation, String) -> Unit,
+    onBack: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val otherUid = conversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
+    val otherName = conversation.participantNames[otherUid] ?: "EMPYR Member"
+    val messages by observeMessages(conversation.id).collectAsStateWithLifecycle(initialValue = emptyList())
+    var draft by remember { mutableStateOf("") }
+
+    LaunchedEffect(conversation.id, messages.size) {
+        onMarkRead(conversation)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.background)
+    ) {
+        EmpyrTopBar(title = otherName, subtitle = "Private conversation", onBack = onBack)
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(messages, key = { it.id }) { msg ->
+                val mine = msg.senderUid == currentUserId
+                val timeStr = msg.createdAt?.toDate()?.let {
+                    SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
+                }.orEmpty()
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (mine) EmpyrGold else cs.surfaceVariant
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(
+                                text = msg.body,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (mine) EmpyrObsidian else cs.onSurface
+                            )
+                            if (timeStr.isNotBlank()) {
+                                Text(
+                                    text = timeStr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (mine) EmpyrObsidian.copy(alpha = 0.7f) else cs.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(cs.surface)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = { Text("Type a message...") },
+                modifier = Modifier.weight(1f),
+                maxLines = 4
+            )
+            IconButton(
+                onClick = {
+                    val text = draft.trim()
+                    if (text.isNotEmpty()) {
+                        onSendMessage(conversation, text)
+                        draft = ""
+                    }
+                }
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message", tint = EmpyrGoldBright)
+            }
+        }
+    }
+}

@@ -41,6 +41,14 @@ service cloud.firestore {
       return val is timestamp && val <= request.time;
     }
 
+    function isApprovedMember() {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.membershipStatus in ['ACTIVE', 'HONORARY']
+      );
+    }
+
     // --- VALIDATION BLUEPRINTS ---
 
     function isValidAdminRecord(data) {
@@ -65,6 +73,19 @@ service cloud.firestore {
              data.avatarInitials is string && data.avatarInitials.size() <= 4 &&
              (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 160)) &&
              (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('fullName' in data) || data.fullName == null || (data.fullName is string && data.fullName.size() <= 100)) &&
+             (!('empyrScreenName' in data) || data.empyrScreenName == null || (data.empyrScreenName is string && data.empyrScreenName.size() <= 100)) &&
+             (!('username' in data) || data.username == null || (data.username is string && data.username.size() <= 40)) &&
+             (!('birthdayMonth' in data) || data.birthdayMonth == null || (data.birthdayMonth is int && data.birthdayMonth >= 1 && data.birthdayMonth <= 12)) &&
+             (!('birthdayDay' in data) || data.birthdayDay == null || (data.birthdayDay is int && data.birthdayDay >= 1 && data.birthdayDay <= 31)) &&
+             (!('birthdayYear' in data) || data.birthdayYear == null || (data.birthdayYear is int && data.birthdayYear >= 1900 && data.birthdayYear <= 2026)) &&
+             (!('hideBirthday' in data) || data.hideBirthday == null || data.hideBirthday is bool) &&
+             (!('photoData' in data) || data.photoData == null || (data.photoData is string && data.photoData.size() <= 600000)) &&
+             (!('themeMode' in data) || data.themeMode == null || data.themeMode in ['DARK', 'LIGHT']) &&
+             (!('timeZoneId' in data) || data.timeZoneId == null || (data.timeZoneId is string && data.timeZoneId.size() <= 64)) &&
+             (!('country' in data) || data.country == null || (data.country is string && data.country.size() <= 80)) &&
+             (!('verificationToken' in data) || data.verificationToken == null || (data.verificationToken is string && data.verificationToken.size() <= 64)) &&
+             (!('profileCompleted' in data) || data.profileCompleted == null || data.profileCompleted is bool) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -84,6 +105,8 @@ service cloud.firestore {
              data.awardsCount is int && data.awardsCount >= 0 && data.awardsCount <= 500 &&
              data.bio is string && data.bio.size() <= 500 &&
              data.avatarInitials is string && data.avatarInitials.size() >= 1 && data.avatarInitials.size() <= 4 &&
+             (!('empyrScreenName' in data) || data.empyrScreenName == null || (data.empyrScreenName is string && data.empyrScreenName.size() <= 100)) &&
+             (!('photoData' in data) || data.photoData == null || (data.photoData is string && data.photoData.size() <= 600000)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -207,7 +230,7 @@ service cloud.firestore {
 
       allow create: if isSignedIn() && isValidId(userId) &&
                        incoming().keys().hasAll(['userId', 'displayName', 'memberId', 'role', 'membershipStatus', 'tier', 'starshipId', 'starshipName', 'position', 'bio', 'joinedYear', 'avatarInitials', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'displayName', 'memberId', 'role', 'membershipStatus', 'tier', 'starshipId', 'starshipName', 'position', 'bio', 'joinedYear', 'avatarInitials', 'email', 'phone', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'fullName', 'empyrScreenName', 'username', 'memberId', 'role', 'membershipStatus', 'tier', 'starshipId', 'starshipName', 'position', 'bio', 'joinedYear', 'avatarInitials', 'email', 'phone', 'birthdayMonth', 'birthdayDay', 'birthdayYear', 'hideBirthday', 'photoData', 'themeMode', 'timeZoneId', 'country', 'verificationToken', 'profileCompleted', 'createdAt', 'updatedAt']) &&
                        incoming().userId == userId &&
                        isValidUserProfile(incoming()) &&
                        (
@@ -232,11 +255,31 @@ service cloud.firestore {
                            incoming().membershipStatus == existing().membershipStatus &&
                            incoming().tier == existing().tier &&
                            incoming().memberId == existing().memberId &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'phone', 'email', 'position', 'avatarInitials', 'updatedAt'])
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'fullName', 'empyrScreenName', 'username', 'bio', 'phone', 'email', 'position', 'avatarInitials', 'birthdayMonth', 'birthdayDay', 'birthdayYear', 'hideBirthday', 'photoData', 'themeMode', 'timeZoneId', 'country', 'verificationToken', 'profileCompleted', 'updatedAt'])
                          )
                        );
 
       allow delete: if isAdmin() && isValidId(userId);
+
+      // Private Mood Check records (owner-only, never public)
+      match /moods/{moodId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(moodId) &&
+                         incoming().userId == userId &&
+                         incoming().mood is string && incoming().mood.size() >= 1 && incoming().mood.size() <= 40 &&
+                         isValidTimestamp(incoming().createdAt);
+        allow update, delete: if false;
+      }
+
+      // Per-user preferences (theme, time zone, notification toggles)
+      match /preferences/{prefId} {
+        allow get, list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(prefId) &&
+                                 incoming().userId == userId &&
+                                 incoming().themeMode in ['DARK', 'LIGHT'] &&
+                                 isValidTimestamp(incoming().updatedAt);
+        allow delete: if false;
+      }
     }
 
     // 3. Official Non-PII Member Directory
@@ -248,7 +291,7 @@ service cloud.firestore {
 
       allow create: if isSignedIn() && isValidId(entryId) &&
                        incoming().keys().hasAll(['ownerUid', 'fullName', 'memberId', 'position', 'starshipId', 'starshipName', 'division', 'tier', 'status', 'directoryStatus', 'joinedYear', 'awardsCount', 'bio', 'avatarInitials', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['ownerUid', 'fullName', 'memberId', 'position', 'starshipId', 'starshipName', 'division', 'tier', 'status', 'directoryStatus', 'joinedYear', 'awardsCount', 'bio', 'avatarInitials', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'fullName', 'empyrScreenName', 'photoData', 'memberId', 'position', 'starshipId', 'starshipName', 'division', 'tier', 'status', 'directoryStatus', 'joinedYear', 'awardsCount', 'bio', 'avatarInitials', 'createdAt', 'updatedAt']) &&
                        isValidDirectoryMember(incoming()) &&
                        (
                          isAdmin() ||
@@ -439,6 +482,167 @@ service cloud.firestore {
                          incoming().action in ['MEMBER_REGISTERED', 'EVENT_RSVP', 'EVENT_CHECKIN', 'PROFILE_UPDATED']
                        );
       allow update, delete: if false;
+    }
+
+    // 11. Unique Username Reservations
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidId(username);
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(username) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().username == username &&
+                       isValidTimestamp(incoming().createdAt);
+      allow update, delete: if false;
+    }
+
+    // 12. Live QR Verification Tokens (Non-PII verification reference)
+    match /verificationTokens/{token} {
+      allow get: if isSignedIn() && isValidId(token);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(token) &&
+                       incoming().token == token &&
+                       (
+                         isAdmin() ||
+                         (
+                           incoming().userId == request.auth.uid &&
+                           incoming().membershipStatus == 'PENDING' &&
+                           incoming().valid == false
+                         )
+                       ) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn() && isValidId(token) &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           incoming().userId == existing().userId &&
+                           incoming().membershipStatus == existing().membershipStatus &&
+                           incoming().valid == existing().valid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['empyrScreenName', 'position', 'avatarInitials', 'updatedAt'])
+                         )
+                       ) &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && isValidId(token);
+    }
+
+    // 13. Non-PII Birthday Directory (NO birth years stored!)
+    match /birthdays/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (existing().hidden == false || isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.hidden == false || isAdmin());
+      allow create, update: if isSignedIn() && isValidId(userId) &&
+                               (isOwner(userId) || isAdmin()) &&
+                               incoming().userId == userId &&
+                               incoming().month is int && incoming().month >= 1 && incoming().month <= 12 &&
+                               incoming().day is int && incoming().day >= 1 && incoming().day <= 31 &&
+                               incoming().hidden is bool &&
+                               !('year' in incoming()) && !('birthdayYear' in incoming()) &&
+                               isValidTimestamp(incoming().updatedAt);
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // 14. Birthday Greetings (Approved members)
+    match /birthdayGreetings/{greetingId} {
+      allow get, list: if isSignedIn() && (isApprovedMember() || resource.data.recipientUid == request.auth.uid);
+      allow create: if isApprovedMember() && isValidId(greetingId) &&
+                       incoming().senderUid == request.auth.uid &&
+                       incoming().message is string && incoming().message.size() >= 1 && incoming().message.size() <= 400 &&
+                       isValidTimestamp(incoming().createdAt);
+      allow update, delete: if isAdmin();
+    }
+
+    // 15. EMPYR Community Photo Feed (Upload restricted to approved members)
+    match /communityPosts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && (existing().status == 'PUBLISHED' || isAdmin());
+      allow list: if isSignedIn() && (resource.data.status == 'PUBLISHED' || isAdmin());
+      allow create: if isApprovedMember() && isValidId(postId) &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().status == 'PUBLISHED' &&
+                       incoming().caption is string && incoming().caption.size() <= 1500 &&
+                       incoming().imageIds is list && incoming().imageIds.size() >= 1 && incoming().imageIds.size() <= 5 &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow update: if isSignedIn() && isValidId(postId) &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().authorUid == request.auth.uid &&
+                           incoming().authorUid == existing().authorUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'status', 'updatedAt'])
+                         ) ||
+                         (
+                           isApprovedMember() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'viewsCount'])
+                         )
+                       );
+      allow delete: if isValidId(postId) && (existing().authorUid == request.auth.uid || isAdmin());
+
+      match /likes/{userId} {
+        allow get, list: if isSignedIn();
+        allow create: if isApprovedMember() && isOwner(userId) && incoming().userId == userId && isValidTimestamp(incoming().createdAt);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn();
+        allow create: if isApprovedMember() && isValidId(commentId) &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 600 &&
+                         isValidTimestamp(incoming().createdAt);
+        allow delete: if existing().authorUid == request.auth.uid || isAdmin();
+      }
+    }
+
+    // 16. Community Images (compressed base64 synced via Firestore)
+    match /communityImages/{imageId} {
+      allow get: if isSignedIn() && isValidId(imageId);
+      allow list: if false;
+      allow create: if isApprovedMember() && isValidId(imageId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().imageBase64 is string && incoming().imageBase64.size() <= 600000 &&
+                       isValidTimestamp(incoming().createdAt);
+      allow delete: if existing().ownerUid == request.auth.uid || isAdmin();
+    }
+
+    // 17. Private Messaging (STRICTLY approved members & participants ONLY; pending denied!)
+    match /conversations/{convId} {
+      allow get: if isApprovedMember() && isValidId(convId) &&
+                    request.auth.uid in existing().participantUids;
+      allow list: if isApprovedMember() &&
+                     request.auth.uid in resource.data.participantUids;
+      allow create: if isApprovedMember() && isValidId(convId) &&
+                       incoming().participantUids is list &&
+                       incoming().participantUids.size() == 2 &&
+                       request.auth.uid in incoming().participantUids &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow update: if isApprovedMember() && isValidId(convId) &&
+                       request.auth.uid in existing().participantUids &&
+                       incoming().participantUids == existing().participantUids &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow delete: if false;
+
+      match /messages/{msgId} {
+        allow get, list: if isApprovedMember() &&
+                            request.auth.uid in resource.data.participantUids;
+        allow create: if isApprovedMember() && isValidId(msgId) &&
+                         request.auth.uid in incoming().participantUids &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000 &&
+                         isValidTimestamp(incoming().createdAt);
+        allow update, delete: if false;
+      }
+    }
+
+    // 18. In-App Notifications
+    match /notifications/{notifId} {
+      allow get, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isAdmin() && isValidId(notifId) &&
+                       incoming().title is string && incoming().title.size() >= 1 &&
+                       isValidTimestamp(incoming().createdAt);
+      allow update: if isSignedIn() && existing().userId == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
   }
 }

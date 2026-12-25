@@ -61,7 +61,6 @@ import com.example.data.attemptAutoSignIn
 import com.example.data.onGoogleSignInClicked
 import com.example.ui.components.AsyncBannerImage
 import com.example.ui.components.EmpyrErrorBanner
-import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.components.MetallicEmblem3D
 import com.example.ui.components.MetallicGoldButton
 import com.example.ui.components.MetallicShimmerText
@@ -264,12 +263,13 @@ fun AuthScreen(
                     )
 
                     Spacer(Modifier.height(14.dp))
-                    GoldHairlineDivider(strong = true, modifier = Modifier.width(196.dp))
-                    Spacer(Modifier.height(12.dp))
 
                     Text(
-                        text = "One Organization. One Community. One Connection.",
-                        style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.3.sp),
+                        text = "TOGETHER WE RISE.",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            letterSpacing = 2.4.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = EmpyrIvory.copy(alpha = 0.9f),
                         textAlign = TextAlign.Center
                     )

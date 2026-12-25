@@ -260,33 +260,53 @@ class EmpyrRepository(
                     ?: "EMPYR Member"
                 val initials = computeInitials(cleanName)
                 val shortCode = uid.take(4).uppercase()
+                val token = "tok_${uid.take(10).replace(Regex("[^a-zA-Z0-9]"), "")}_${shortId().take(8)}"
                 val payload = mapOf(
                     "userId" to uid,
                     "displayName" to cleanName.take(100),
+                    "fullName" to cleanName.take(100),
+                    "empyrScreenName" to cleanName.take(100),
                     "memberId" to if (adminBootstrap) "EMP-2021-0001" else "EMP-2026-$shortCode",
                     "role" to if (adminBootstrap) "ADMIN" else "MEMBER",
                     "membershipStatus" to if (adminBootstrap) "ACTIVE" else "PENDING",
                     "tier" to if (adminBootstrap) "FOUNDER" else "APPLICANT",
-                    "starshipId" to if (adminBootstrap) "starship_aurelia" else "",
-                    "starshipName" to if (adminBootstrap) "Aurelia Vanguard" else "Pending Assignment",
+                    "starshipId" to OFFICIAL_STARSHIP_ID,
+                    "starshipName" to OFFICIAL_STARSHIP_NAME,
                     "position" to if (adminBootstrap) "Director General" else "Member Candidate",
                     "bio" to if (adminBootstrap) {
-                        "Executive administrator of EMPYR International overseeing global Starships and institutional governance."
+                        "Executive administrator of EMPYR INTERNATIONAL."
                     } else {
-                        "Registered candidate awaiting council confirmation and Starship assignment."
+                        "New member applicant awaiting approval."
                     },
                     "joinedYear" to if (adminBootstrap) 2021L else 2026L,
                     "avatarInitials" to initials,
                     "email" to email?.take(160),
+                    "verificationToken" to token,
+                    "profileCompleted" to adminBootstrap,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
                 docRef.set(payload).await()
+                db.collection("verificationTokens").document(token).set(
+                    mapOf(
+                        "token" to token,
+                        "userId" to uid,
+                        "empyrScreenName" to cleanName.take(100),
+                        "memberId" to if (adminBootstrap) "EMP-2021-0001" else "EMP-2026-$shortCode",
+                        "membershipStatus" to if (adminBootstrap) "ACTIVE" else "PENDING",
+                        "starshipName" to OFFICIAL_STARSHIP_NAME,
+                        "position" to if (adminBootstrap) "Director General" else "Member Candidate",
+                        "avatarInitials" to initials,
+                        "valid" to adminBootstrap,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
                 appendAuditLog(
                     actorUid = uid,
                     actorName = cleanName,
                     action = "MEMBER_REGISTERED",
-                    summary = if (adminBootstrap) "Director General initialized EMPYR CONNECT session." else "$cleanName registered for membership approval."
+                    summary = if (adminBootstrap) "Administrator initialized EMPYR CONNECT." else "$cleanName submitted a membership application."
                 )
             }
             Result.success(Unit)
@@ -298,27 +318,136 @@ class EmpyrRepository(
         }
     }
 
-    suspend fun updateOwnProfile(
-        displayName: String,
-        bio: String,
-        phone: String,
-        position: String
+    suspend fun ensureOfficialStarshipExists(commanderName: String): Result<Unit> {
+        requireUserId()
+        val path = "starships/$OFFICIAL_STARSHIP_ID"
+        return try {
+            val ref = db.collection("starships").document(OFFICIAL_STARSHIP_ID)
+            if (!ref.get().await().exists()) {
+                ref.set(
+                    mapOf(
+                        "name" to OFFICIAL_STARSHIP_NAME,
+                        "code" to "EMP-01",
+                        "region" to "International",
+                        "motto" to "TOGETHER WE RISE.",
+                        "description" to "The official and only Starship of EMPYR INTERNATIONAL, uniting every approved member in one global community.",
+                        "commanderName" to commanderName.ifBlank { "Administrator" }.take(100),
+                        "memberCount" to 1L,
+                        "foundedYear" to 2021L,
+                        "specialty" to "Community & Leadership",
+                        "headquarters" to "International",
+                        "status" to "ACTIVE",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun completeMemberRegistration(
+        fullName: String,
+        empyrScreenName: String,
+        username: String,
+        birthdayMonth: Long?,
+        birthdayDay: Long?,
+        birthdayYear: Long?,
+        hideBirthday: Boolean
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "users/$uid"
         return try {
-            val cleanName = displayName.trim().take(100)
-            require(cleanName.isNotEmpty()) { "Display name is required." }
+            val cleanFull = fullName.trim().take(100)
+            val cleanScreen = empyrScreenName.trim().take(100)
+            val cleanUser = username.trim().lowercase().replace(Regex("[^a-z0-9._-]"), "").take(40)
+            require(cleanFull.length >= 2) { "Please enter your full name." }
+            require(cleanScreen.length >= 2) { "Please enter your EMPYR Screen Name." }
+            require(cleanUser.length >= 3) { "Username must be at least 3 characters." }
+
+            val userRef = db.collection("usernames").document(cleanUser)
+            val existingUser = userRef.get().await()
+            if (existingUser.exists() && existingUser.getString("userId") != uid) {
+                return Result.failure(IllegalArgumentException("That username is already taken. Please choose another."))
+            }
+            if (!existingUser.exists()) {
+                userRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "username" to cleanUser,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            val updates = mutableMapOf<String, Any>(
+                "fullName" to cleanFull,
+                "empyrScreenName" to cleanScreen,
+                "displayName" to cleanScreen,
+                "username" to cleanUser,
+                "avatarInitials" to computeInitials(cleanScreen),
+                "hideBirthday" to hideBirthday,
+                "profileCompleted" to true,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (birthdayMonth != null && birthdayDay != null) {
+                updates["birthdayMonth"] = birthdayMonth.coerceIn(1L, 12L)
+                updates["birthdayDay"] = birthdayDay.coerceIn(1L, 31L)
+                if (birthdayYear != null) updates["birthdayYear"] = birthdayYear.coerceIn(1900L, 2026L)
+                val bRef = db.collection("birthdays").document(uid)
+                val bData = mapOf(
+                    "userId" to uid,
+                    "empyrScreenName" to cleanScreen,
+                    "avatarInitials" to computeInitials(cleanScreen),
+                    "month" to birthdayMonth.coerceIn(1L, 12L),
+                    "day" to birthdayDay.coerceIn(1L, 31L),
+                    "hidden" to hideBirthday,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (bRef.get().await().exists()) {
+                    bRef.update(bData - "createdAt").await()
+                } else {
+                    bRef.set(bData).await()
+                }
+            }
+            db.collection("users").document(uid).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateOwnProfile(
+        displayName: String,
+        bio: String,
+        phone: String,
+        position: String,
+        empyrScreenName: String? = null
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "users/$uid"
+        return try {
+            val cleanScreen = (empyrScreenName?.takeIf { it.isNotBlank() } ?: displayName).trim().take(100)
+            require(cleanScreen.isNotEmpty()) { "EMPYR Screen Name is required." }
             val updates = mapOf(
-                "displayName" to cleanName,
+                "displayName" to cleanScreen,
+                "empyrScreenName" to cleanScreen,
                 "bio" to bio.trim().take(500),
                 "phone" to phone.trim().take(40),
                 "position" to position.trim().take(100),
-                "avatarInitials" to computeInitials(cleanName),
+                "avatarInitials" to computeInitials(cleanScreen),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             db.collection("users").document(uid).update(updates).await()
-            appendAuditLog(uid, cleanName, "PROFILE_UPDATED", "Updated personal member profile details.")
+            appendAuditLog(uid, cleanScreen, "PROFILE_UPDATED", "Updated member profile.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -490,27 +619,46 @@ class EmpyrRepository(
         val uid = requireUserId()
         val path = "users/${targetUser.userId}"
         return try {
+            val screenNameSafe = targetUser.publicScreenName.take(100)
+            val shipIdSafe = OFFICIAL_STARSHIP_ID
+            val shipNameSafe = OFFICIAL_STARSHIP_NAME
             db.collection("users").document(targetUser.userId).update(
                 mapOf(
                     "membershipStatus" to status,
                     "tier" to tier,
-                    "starshipId" to starshipId,
-                    "starshipName" to starshipName,
+                    "starshipId" to shipIdSafe,
+                    "starshipName" to shipNameSafe,
                     "position" to position.take(100),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            // Sync live QR verification token validity whenever admin changes status
+            val token = targetUser.verificationToken?.takeIf { it.isNotBlank() }
+            if (token != null) {
+                val tokRef = db.collection("verificationTokens").document(token)
+                if (tokRef.get().await().exists()) {
+                    tokRef.update(
+                        mapOf(
+                            "empyrScreenName" to screenNameSafe,
+                            "membershipStatus" to status,
+                            "starshipName" to shipNameSafe,
+                            "position" to position.ifBlank { "Member" }.take(100),
+                            "valid" to (status == "ACTIVE" || status == "HONORARY"),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
             // Sync approved member into published Directory
             if (status == "ACTIVE" || status == "HONORARY") {
                 val dirId = "dir_${targetUser.userId.take(24).replace(Regex("[^a-zA-Z0-9_-]"), "")}"
                 val dirRef = db.collection("directory").document(dirId)
                 val existing = dirRef.get().await()
-                val shipIdSafe = starshipId.ifBlank { "starship_aurelia" }
-                val shipNameSafe = starshipName.ifBlank { "Aurelia Vanguard" }
                 if (existing.exists()) {
                     dirRef.update(
                         mapOf(
-                            "fullName" to targetUser.displayName.take(100),
+                            "fullName" to screenNameSafe,
+                            "empyrScreenName" to screenNameSafe,
                             "position" to position.ifBlank { "Member" }.take(100),
                             "starshipId" to shipIdSafe,
                             "starshipName" to shipNameSafe,
@@ -524,26 +672,27 @@ class EmpyrRepository(
                     dirRef.set(
                         mapOf(
                             "ownerUid" to targetUser.userId,
-                            "fullName" to targetUser.displayName.take(100),
+                            "fullName" to screenNameSafe,
+                            "empyrScreenName" to screenNameSafe,
                             "memberId" to targetUser.memberId.take(40),
                             "position" to position.ifBlank { "Member" }.take(100),
                             "starshipId" to shipIdSafe,
                             "starshipName" to shipNameSafe,
-                            "division" to "Fellowship",
+                            "division" to "Member",
                             "tier" to tier,
                             "status" to status,
                             "directoryStatus" to "PUBLISHED",
                             "joinedYear" to targetUser.joinedYear,
                             "awardsCount" to 0L,
                             "bio" to targetUser.bio.take(500),
-                            "avatarInitials" to targetUser.avatarInitials.ifBlank { computeInitials(targetUser.displayName) },
+                            "avatarInitials" to targetUser.avatarInitials.ifBlank { computeInitials(screenNameSafe) },
                             "createdAt" to FieldValue.serverTimestamp(),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
                     ).await()
                 }
             }
-            appendAuditLog(uid, adminName, "MEMBER_UPDATED", "Set ${targetUser.displayName} to $status ($tier) in $starshipName.")
+            appendAuditLog(uid, adminName, "MEMBER_UPDATED", "Set $screenNameSafe to $status ($tier) in $shipNameSafe.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
