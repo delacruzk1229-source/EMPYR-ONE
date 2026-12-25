@@ -347,50 +347,69 @@ fun EmpyrTopBar(
     onBack: (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {}
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (onBack != null) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .shadow(4.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(EmpyrMetallicSurfaceGradient)
-                    .border(1.dp, EmpyrSilverBevelGradient, CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Navigate back",
-                    tint = EmpyrGoldBright,
-                    modifier = Modifier.size(20.dp)
+            .background(
+                Brush.verticalGradient(
+                    listOf(EmpyrCard.copy(alpha = 0.72f), EmpyrObsidian.copy(alpha = 0f))
                 )
-            }
-            Spacer(Modifier.width(12.dp))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            MetallicShimmerText(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.headlineMedium,
-                maxLines = 1,
-                durationMillis = 4800,
-                boldEmboss = true
             )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = EmpyrSilverLight.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onBack != null) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .shadow(3.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(EmpyrMetallicSurfaceGradient)
+                        .border(1.dp, EmpyrGoldMuted.copy(alpha = 0.55f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Navigate back",
+                        tint = EmpyrGoldBright,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
             }
+            Column(modifier = Modifier.weight(1f)) {
+                MetallicShimmerText(
+                    text = title.uppercase(),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = CinzelFontFamily,
+                        fontSize = 20.sp,
+                        letterSpacing = 1.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1,
+                    durationMillis = 5200,
+                    boldEmboss = true
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = InterFontFamily,
+                            letterSpacing = 0.25.sp
+                        ),
+                        color = EmpyrSilverLight.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            trailing()
         }
-        trailing()
+        GoldHairlineDivider(strong = false)
     }
 }
 
@@ -456,7 +475,7 @@ fun EmpyrSurfaceCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
