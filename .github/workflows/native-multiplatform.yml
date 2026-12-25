@@ -1,8 +1,8 @@
 name: Native Multiplatform Foundation
 
 concurrency:
-  group: empyr-connect-${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
-  cancel-in-progress: false
+  group: empyr-connect-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 on:
   push:
