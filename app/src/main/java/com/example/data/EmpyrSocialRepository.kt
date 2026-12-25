@@ -684,6 +684,64 @@ class EmpyrSocialRepository(
         }
     }
 
+    suspend fun addGroupMembers(
+        convId: String,
+        members: List<DirectoryMember>
+    ): Result<Unit> {
+        val uid = requireUserId()
+        val additions = members.filter { it.ownerUid.isNotBlank() && it.ownerUid != uid }
+            .distinctBy { it.ownerUid }
+        if (additions.isEmpty()) return Result.failure(IllegalArgumentException("Select at least one new member."))
+        val ref = db.collection("conversations").document(convId)
+        return try {
+            db.runTransaction { transaction ->
+                val snapshot = transaction.get(ref)
+                val conversation = snapshot.toObject(Conversation::class.java)
+                    ?: throw IllegalStateException("This group chat could not be found.")
+                if (!conversation.isGroup && !convId.startsWith("grp_") && conversation.groupName.isNullOrBlank()) {
+                    throw IllegalArgumentException("Members can only be added to group chats.")
+                }
+                if (uid !in conversation.participantUids) {
+                    throw IllegalStateException("You must be a member of this group to add people.")
+                }
+                val newMembers = additions.filter { it.ownerUid !in conversation.participantUids }
+                if (newMembers.isEmpty()) {
+                    throw IllegalArgumentException("All selected members are already in this group.")
+                }
+                val uids = (conversation.participantUids + newMembers.map { it.ownerUid }).distinct()
+                val names = conversation.participantNames.toMutableMap()
+                val initials = conversation.participantInitials.toMutableMap()
+                val photos = conversation.participantPhotos.toMutableMap()
+                val unread = conversation.unreadCounts.toMutableMap()
+                newMembers.forEach { member ->
+                    names[member.ownerUid] = member.publicScreenName.take(100)
+                    initials[member.ownerUid] = member.avatarInitials.ifBlank { "EM" }.take(4)
+                    photos[member.ownerUid] = member.photoData.orEmpty()
+                    unread[member.ownerUid] = 0L
+                }
+                transaction.update(ref, mapOf(
+                    "participantUids" to uids,
+                    "participantNames" to names,
+                    "participantInitials" to initials,
+                    "participantPhotos" to photos,
+                    "unreadCounts" to unread,
+                    "deletedFor" to (conversation.deletedFor - newMembers.map { it.ownerUid }.toSet()),
+                    "lastMessage" to "${newMembers.size} member${if (newMembers.size == 1) "" else "s"} added",
+                    "lastSenderUid" to uid,
+                    "lastMessageAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                Unit
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "conversations/$convId")
+            Result.failure(e)
+        }
+    }
+
     suspend fun updateGroupDetails(
         convId: String,
         groupName: String,
