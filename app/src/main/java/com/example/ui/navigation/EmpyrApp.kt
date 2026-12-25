@@ -954,6 +954,7 @@ private fun AuthenticatedEmpyrShell(
                                 initialTab = tab,
                                 onSeedSampleData = viewModel::seedSampleDataNow,
                                 onUpdateMember = viewModel::adminUpdateMember,
+                                onDeleteMember = viewModel::adminDeleteMember,
                                 onSaveStarship = viewModel::adminSaveStarship,
                                 onPublishAnnouncement = viewModel::adminPublishAnnouncement,
                                 onDeleteAnnouncement = viewModel::adminDeleteAnnouncement,
