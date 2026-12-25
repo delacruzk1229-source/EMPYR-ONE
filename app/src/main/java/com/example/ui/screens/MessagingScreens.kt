@@ -430,16 +430,15 @@ fun ChatDetailScreen(
                         } else Modifier
                     )
                     if (isGroupConversation) {
-                        TextButton(
+                        IconButton(
                             onClick = { showAddMembers = true },
                             modifier = Modifier.testTag("chat_add_members_btn")
                         ) {
                             Icon(
                                 Icons.Default.GroupAdd,
-                                contentDescription = null,
+                                contentDescription = "Add people to group",
                                 tint = if (dark) EmpyrGoldBright else cs.primary
                             )
-                            Text("Add Members")
                         }
                         IconButton(
                             onClick = { showEditGroup = true },
@@ -510,7 +509,7 @@ fun ChatDetailScreen(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Bottom,
+                                verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                             ) {
                                 if (!mine) {
