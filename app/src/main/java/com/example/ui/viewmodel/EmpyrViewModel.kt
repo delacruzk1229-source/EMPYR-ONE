@@ -204,6 +204,13 @@ class EmpyrViewModel(
 
     init {
         viewModelScope.launch {
+            preferences.collect { savedPreferences ->
+                if (savedPreferences.timeZoneId.isNotBlank()) {
+                    _timeZoneId.value = savedPreferences.timeZoneId
+                }
+            }
+        }
+        viewModelScope.launch {
             repository.ensureUserProfileExists(initialDisplayName, userEmail)
                 .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
             if (isBootstrappedAdmin) {
