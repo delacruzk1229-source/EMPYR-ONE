@@ -286,7 +286,7 @@ fun AdminConsoleScreen(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(ship.name, style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
-                                    Text("Cmdr. ${ship.commanderName} • ${ship.headquarters}", style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+                                    Text("Founder: ${ship.commanderName} • ${ship.headquarters}", style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
                                 }
                                 IconButton(onClick = { editingStarship = ship }) {
                                     Icon(Icons.Default.Edit, contentDescription = "Edit Starship", tint = EmpyrGoldBright)
