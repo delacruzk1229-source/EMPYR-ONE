@@ -44,6 +44,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,8 +86,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
     profileState: UiState<UserProfile?>,
     isAdmin: Boolean,
     isDarkTheme: Boolean,
@@ -144,6 +149,11 @@ fun ProfileScreen(
             subtitle = "Profile photo, membership card & settings"
         )
 
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f)
+        ) {
         when (profileState) {
             is UiState.Loading -> EmpyrLoadingBox("Loading membership card...")
             is UiState.Error -> EmpyrErrorBanner(profileState.message, Modifier.padding(16.dp))
@@ -471,6 +481,7 @@ fun ProfileScreen(
                     }
                 }
             }
+        }
         }
     }
 }
