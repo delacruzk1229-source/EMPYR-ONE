@@ -8,7 +8,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
-import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -47,18 +47,52 @@ class EmpyrSocialRepository(
             throw error
         }
 
-    // --- SECURE ADMIN MEMBER REMOVAL (SERVER-SIDE) ---
+    // --- SPARK-COMPATIBLE ADMIN MEMBER PROFILE REMOVAL ---
+    // Firebase Authentication identities require a trusted backend to delete.
+    private suspend fun deleteQueryInBatches(query: Query) {
+        val docs = query.get().await().documents
+        docs.chunked(450).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { batch.delete(it.reference) }
+            batch.commit().await()
+        }
+    }
 
     suspend fun adminDeleteMember(targetUid: String): Result<Unit> {
         val callerUid = requireUserId()
-        if (targetUid.isBlank() || targetUid == callerUid) {
-            return Result.failure(IllegalArgumentException("A different member account must be selected."))
+        if (targetUid.isBlank() || targetUid == callerUid ||
+            !targetUid.matches(Regex("^[a-zA-Z0-9_-]{1,128}$"))) {
+            return Result.failure(IllegalArgumentException("A valid different member account must be selected."))
         }
         return try {
-            FirebaseFunctions.getInstance("us-central1")
-                .getHttpsCallable("adminDeleteMember")
-                .call(mapOf("targetUid" to targetUid))
-                .await()
+            val userRef = db.collection("users").document(targetUid)
+            val userSnap = userRef.get().await()
+            val username = userSnap.getString("username")?.trim()?.lowercase().orEmpty()
+
+            if (db.collection("admins").document(targetUid).get().await().exists()) {
+                throw IllegalStateException("Administrator accounts cannot be removed through member management.")
+            }
+
+            deleteQueryInBatches(db.collection("directory").whereEqualTo("ownerUid", targetUid))
+            deleteQueryInBatches(db.collection("verificationTokens").whereEqualTo("userId", targetUid))
+            deleteQueryInBatches(db.collection("eventRegistrations").whereEqualTo("userId", targetUid))
+            deleteQueryInBatches(db.collection("notifications").whereEqualTo("userId", targetUid))
+            deleteQueryInBatches(db.collection("birthdayGreetings").whereEqualTo("senderUid", targetUid))
+            deleteQueryInBatches(db.collection("birthdayGreetings").whereEqualTo("recipientUid", targetUid))
+
+            listOf("moods", "preferences", "fcmTokens").forEach { collectionName ->
+                deleteQueryInBatches(userRef.collection(collectionName))
+            }
+
+            db.collection("birthdays").document(targetUid).delete().await()
+
+            if (username.isNotBlank()) {
+                val usernameRef = db.collection("usernames").document(username)
+                val usernameSnap = usernameRef.get().await()
+                if (usernameSnap.getString("userId") == targetUid) usernameRef.delete().await()
+            }
+
+            userRef.delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
