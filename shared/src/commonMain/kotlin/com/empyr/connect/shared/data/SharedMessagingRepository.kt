@@ -7,8 +7,7 @@ import dev.gitlive.firebase.firestore.DocumentSnapshot
 import dev.gitlive.firebase.firestore.FieldValue
 import dev.gitlive.firebase.firestore.FirebaseFirestore
 import dev.gitlive.firebase.firestore.Timestamp
-import dev.gitlive.firebase.firestore.firestore
-import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.firestore.toMilliseconds
 import dev.gitlive.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
