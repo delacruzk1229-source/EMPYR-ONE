@@ -46,10 +46,11 @@ interface EmpyrDataContract {
 
     suspend fun openOrCreateConversation(otherUid: String): String
     suspend fun createGroupConversation(name: String, memberUids: List<String>): String
-    suspend fun addGroupMembers(conversationId: String, memberIds: List<String>)
-    suspend fun removeGroupMember(conversationId: String, memberId: String)
+    suspend fun addGroupMembers(conversationId: String, callerUid: String, members: List<DirectoryMember>)
+    suspend fun removeGroupMember(conversationId: String, callerUid: String, memberId: String)
+    suspend fun removeDeletedAccountFromConversations(deletedUid: String)
     suspend fun updateGroupDetails(conversationId: String, name: String, photoData: String?)
-    suspend fun sendMessage(conversationId: String, senderId: String, text: String)
+    suspend fun sendMessage(conversation: Conversation, senderUid: String, senderScreenName: String, body: String)
     suspend fun markConversationRead(conversationId: String, userId: String)
     suspend fun hideConversationForSelf(conversationId: String, userId: String)
     suspend fun markNotificationRead(notificationId: String)
