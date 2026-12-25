@@ -173,7 +173,7 @@ fun StarshipsScreen(
                         Spacer(Modifier.height(12.dp))
                         GoldHairlineDivider()
                         Spacer(Modifier.height(10.dp))
-                        DetailInfoRow("Leadership", officialShip?.commanderName?.ifBlank { "Administrator" } ?: "Administrator")
+                        DetailInfoRow("Founder", officialShip?.commanderName?.ifBlank { "Administrator" } ?: "Administrator")
                         DetailInfoRow("Region", officialShip?.region?.ifBlank { "International" } ?: "International")
                         DetailInfoRow("Approved Members", members.size.toString())
                     }
