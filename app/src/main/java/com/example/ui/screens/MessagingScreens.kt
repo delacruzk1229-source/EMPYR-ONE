@@ -92,6 +92,7 @@ fun MessagingInboxScreen(
     var search by remember { mutableStateOf("") }
     var showNewChat by remember { mutableStateOf(false) }
     var showCreateGroup by remember { mutableStateOf(false) }
+    var conversationPendingDeletion by remember { mutableStateOf<Conversation?>(null) }
 
     val conversations = (conversationsState as? UiState.Success)?.data.orEmpty()
     val filtered = remember(conversations, search) {
@@ -231,7 +232,7 @@ fun MessagingInboxScreen(
                                             if (unread > 0) {
                                                 StatusPill(label = "$unread", tone = StatusTone.GOLD)
                                             }
-                                            IconButton(onClick = { onDeleteForSelf(conv) }) {
+                                            IconButton(onClick = { conversationPendingDeletion = conv }) {
                                                 Icon(
                                                     Icons.Default.DeleteOutline,
                                                     contentDescription = "Delete from inbox",
@@ -248,6 +249,27 @@ fun MessagingInboxScreen(
                 }
             }
         }
+    }
+
+
+    conversationPendingDeletion?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { conversationPendingDeletion = null },
+            containerColor = cs.surface,
+            title = { Text("Delete Conversation?", color = cs.onSurface) },
+            text = { Text("This will permanently remove this conversation from your inbox. You will no longer see its previous messages. Other participants may retain their own history.", color = cs.onSurfaceVariant) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteForSelf(pending)
+                    conversationPendingDeletion = null
+                }) { Text("Delete", color = cs.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { conversationPendingDeletion = null }) {
+                    Text("Cancel", color = cs.onSurfaceVariant)
+                }
+            }
+        )
     }
 
     if (showNewChat) {
@@ -423,10 +445,19 @@ fun ChatDetailScreen(
                     val timeStr = msg.createdAt?.toDate()?.let {
                         SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
                     }.orEmpty()
-                    Box(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                     ) {
+                        if (!mine) {
+                            MemberAvatarBadge(
+                                initials = conversation.participantInitials[msg.senderUid] ?: "EM",
+                                size = 30.dp,
+                                photoData = conversation.participantPhotos[msg.senderUid]
+                            )
+                            Spacer(Modifier.width(7.dp))
+                        }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (mine) EmpyrGold else cs.surfaceVariant
