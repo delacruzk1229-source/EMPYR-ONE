@@ -533,6 +533,15 @@ class EmpyrSocialRepository(
                 .firstOrNull { it.participantUids.toSet() == uids.toSet() && myUid !in it.deletedFor }
 
             if (existing != null) {
+                db.collection("conversations").document(existing.id).update(
+                    mapOf(
+                        "participantPhotos" to mapOf(
+                            myUid to (myPhotoData ?: existing.participantPhotos[myUid].orEmpty()),
+                            otherUid to (otherPhotoData ?: existing.participantPhotos[otherUid].orEmpty())
+                        ),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
                 Result.success(existing.id)
             } else {
                 val baseRef = db.collection("conversations").document(baseId)
