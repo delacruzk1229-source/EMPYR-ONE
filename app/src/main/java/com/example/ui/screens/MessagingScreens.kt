@@ -522,29 +522,31 @@ fun ChatDetailScreen(
                                     )
                                     Spacer(Modifier.width(7.dp))
                                 }
-                                Column(
-                                    horizontalAlignment = if (mine) Alignment.End else Alignment.Start
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (mine) EmpyrGold else cs.surfaceVariant
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (mine) EmpyrGold else cs.surfaceVariant
-                                    ) {
-                                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                            Text(
-                                                text = msg.body,
-                                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-                                                color = if (mine) EmpyrObsidian else cs.onSurface
-                                            )
-                                        }
-                                    }
-                                    if (timeStr.isNotBlank()) {
+                                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                         Text(
-                                            text = timeStr,
-                                            modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant
+                                            text = msg.body,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                            color = if (mine) EmpyrObsidian else cs.onSurface
                                         )
                                     }
+                                }
+                            }
+                            if (timeStr.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                                ) {
+                                    if (!mine) Spacer(Modifier.width(37.dp))
+                                    Text(
+                                        text = timeStr,
+                                        modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
