@@ -57,7 +57,7 @@ class SharedMessagingRepository(
             .collection(FirestoreSchema.MESSAGES)
             .document(messageId)
             .set(
-                mapOf(
+                mapOf<String, Any?>(
                     "conversationId" to conversation.id,
                     "participantUids" to conversation.participantUids,
                     "senderUid" to senderUid,
@@ -77,7 +77,7 @@ class SharedMessagingRepository(
             clean.take(180)
         }
         db.collection(FirestoreSchema.CONVERSATIONS).document(conversation.id).update(
-            mapOf(
+            mapOf<String, Any?>(
                 "lastMessage" to preview,
                 "lastSenderUid" to senderUid,
                 "lastMessageAt" to FieldValue.serverTimestamp(),
@@ -105,10 +105,10 @@ class SharedMessagingRepository(
         require(additions.isNotEmpty()) { "Select at least one member for the group chat." }
 
         val participantIds = (listOf(creatorUid) + additions.map { it.ownerUid }).distinct().sorted()
-        val names = mutableMapOf(creatorUid to creatorScreenName.take(100))
-        val initials = mutableMapOf(creatorUid to creatorInitials.take(4))
-        val photos = mutableMapOf(creatorUid to creatorPhotoData.orEmpty())
-        val unread = mutableMapOf(creatorUid to 0L)
+        val names = mutableMapOf<String, String>(creatorUid to creatorScreenName.take(100))
+        val initials = mutableMapOf<String, String>(creatorUid to creatorInitials.take(4))
+        val photos = mutableMapOf<String, String>(creatorUid to creatorPhotoData.orEmpty())
+        val unread = mutableMapOf<String, Long>(creatorUid to 0L)
         additions.forEach { member ->
             names[member.ownerUid] = (member.empyrScreenName?.takeIf { it.isNotBlank() } ?: member.fullName).take(100)
             initials[member.ownerUid] = member.avatarInitials.ifBlank { "EM" }.take(4)
@@ -171,7 +171,7 @@ class SharedMessagingRepository(
             }
             update(
                 ref,
-                mapOf(
+                mapOf<String, Any?>(
                     "participantUids" to ids,
                     "participantNames" to names,
                     "participantInitials" to initials,
@@ -204,7 +204,7 @@ class SharedMessagingRepository(
 
             update(
                 ref,
-                mapOf(
+                mapOf<String, Any?>(
                     "participantUids" to (conversation.participantUids - memberUid),
                     "participantNames" to (conversation.participantNames - memberUid),
                     "participantInitials" to (conversation.participantInitials - memberUid),
@@ -235,7 +235,7 @@ class SharedMessagingRepository(
                 val conversation = toConversation(fresh)
                 update(
                     ref,
-                    mapOf(
+                    mapOf<String, Any?>(
                         "participantUids" to (conversation.participantUids - deletedUid),
                         "participantNames" to (conversation.participantNames - deletedUid),
                         "participantInitials" to (conversation.participantInitials - deletedUid),
