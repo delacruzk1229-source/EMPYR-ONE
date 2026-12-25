@@ -100,6 +100,8 @@ class EmpyrSocialRepository(
                 "eventNotifications" to prefs.eventNotifications,
                 "calendarNotifications" to prefs.calendarNotifications,
                 "calendarReminderMinutes" to prefs.calendarReminderMinutes.coerceIn(5L, 1440L),
+                "lastDailyCheckInDate" to prefs.lastDailyCheckInDate?.take(10),
+                "lastDailyMood" to prefs.lastDailyMood?.take(40),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             db.collection("users").document(uid).collection("preferences").document("main")
