@@ -263,32 +263,33 @@ service cloud.firestore {
 
       // Private Mood Check records (owner-only, never public)
       match /moods/{moodId} {
-        allow get, list: if isOwner(userId);
+        allow get, list: if isOwner(userId) || isAdmin();
         allow create: if isOwner(userId) && isValidId(moodId) &&
                          incoming().userId == userId &&
                          incoming().mood is string && incoming().mood.size() >= 1 && incoming().mood.size() <= 40 &&
                          isValidTimestamp(incoming().createdAt);
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isAdmin();
       }
 
       // Per-user preferences (theme, time zone, notification toggles)
       match /preferences/{prefId} {
-        allow get, list: if isOwner(userId);
+        allow get, list: if isOwner(userId) || isAdmin();
         allow create, update: if isOwner(userId) && isValidId(prefId) &&
                                  incoming().userId == userId &&
                                  incoming().themeMode in ['DARK', 'LIGHT'] &&
                                  isValidTimestamp(incoming().updatedAt);
-        allow delete: if false;
+        allow delete: if isAdmin();
       }
 
       // Per-user FCM device tokens (strictly owner-isolated; Cloud Functions Admin SDK reads them server-side)
       match /fcmTokens/{tokenId} {
-        allow get, list: if isOwner(userId);
+        allow get, list: if isOwner(userId) || isAdmin();
         allow create, update: if isOwner(userId) && isValidId(tokenId) &&
                                  incoming().token is string && incoming().token.size() >= 10 && incoming().token.size() <= 4096 &&
                                  incoming().platform == 'android' &&
                                  isValidTimestamp(incoming().updatedAt);
-        allow delete: if isOwner(userId);
+        allow delete: if isOwner(userId) || isAdmin();
       }
     }
 
@@ -502,7 +503,8 @@ service cloud.firestore {
                        incoming().userId == request.auth.uid &&
                        incoming().username == username &&
                        isValidTimestamp(incoming().createdAt);
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(username);
     }
 
     // 12. Live QR Verification Tokens (Non-PII verification reference)
@@ -651,7 +653,7 @@ service cloud.firestore {
 
     // 18. In-App Notifications
     match /notifications/{notifId} {
-      allow get, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
       allow create: if isAdmin() && isValidId(notifId) &&
                        incoming().title is string && incoming().title.size() >= 1 &&
                        isValidTimestamp(incoming().createdAt);
