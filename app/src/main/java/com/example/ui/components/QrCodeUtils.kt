@@ -158,7 +158,7 @@ fun decodeBase64ToBitmap(base64: String?): Bitmap? {
  * Saves both sides by rendering the same Compose component used on the Profile screen.
  * This prevents the Gallery export from drifting away from the on-screen card design.
  */
-suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Result<String> {
+suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile, darkTheme: Boolean): Result<String> {
     return try {
         val (front, back) = withContext(Dispatchers.Main.immediate) {
             var currentContext: android.content.Context? = context
@@ -187,7 +187,7 @@ suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile
 
             suspend fun captureFace(flipped: Boolean): Bitmap {
                 composeView.setContent {
-                    com.example.ui.theme.EmpyrOneTheme(darkTheme = true) {
+                    com.example.ui.theme.EmpyrOneTheme(darkTheme = darkTheme) {
                         DigitalMembershipCard(
                             profile = profile,
                             flipped = flipped,
