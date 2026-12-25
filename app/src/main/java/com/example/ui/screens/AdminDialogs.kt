@@ -162,7 +162,7 @@ fun ManageMemberDialog(
             title = { Text("Permanently Delete Member?", color = MaterialTheme.colorScheme.error) },
             text = {
                 Text(
-                    "This permanently deletes ${member.publicScreenName}'s Firebase sign-in account and removes their member profile, directory entry, birthday listing, verification tokens, and device tokens. Their existing conversation history is retained for the other participants. This action cannot be undone.",
+                    "This removes ${member.publicScreenName}'s EMPYR member profile and associated directory, birthday, verification, registration, notification, and device-token records. Their Firebase sign-in identity is not deleted on the free Spark plan, and existing conversation history is retained. This action cannot be undone.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
