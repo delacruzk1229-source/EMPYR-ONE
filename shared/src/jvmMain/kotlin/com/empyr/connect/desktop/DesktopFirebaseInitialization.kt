@@ -1,12 +1,12 @@
 package com.empyr.connect.desktop
 
 import android.app.Application
+import com.github.javakeyring.Keyring
 import com.google.firebase.FirebasePlatform
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.apps
 import dev.gitlive.firebase.FirebaseOptions
 import dev.gitlive.firebase.initialize
-import java.io.File
 import java.util.Properties
 
 /**
@@ -23,35 +23,25 @@ fun initializeDesktopFirebase() {
     stream.use(properties::load)
 
     FirebasePlatform.initializeFirebasePlatform(object : FirebasePlatform() {
-        private val storeFile = File(
-            System.getProperty("user.home"),
-            ".empyr-connect/firebase-store.properties"
-        )
         private val lock = Any()
-
-        private fun loadValues(): Properties = Properties().also { values ->
-            if (storeFile.isFile) storeFile.inputStream().use(values::load)
-        }
-
-        private fun saveValues(values: Properties) {
-            storeFile.parentFile?.mkdirs()
-            storeFile.outputStream().use { values.store(it, "EMPYR CONNECT Firebase session storage") }
-        }
+        private val fallback = mutableMapOf<String, String>()
+        private val keyring = runCatching { Keyring.create() }.getOrNull()
+        private val service = "EMPYR CONNECT Firebase"
 
         override fun store(key: String, value: String) = synchronized(lock) {
-            val values = loadValues()
-            values.setProperty(key, value)
-            saveValues(values)
+            if (keyring != null) keyring.setPassword(service, key, value)
+            else fallback[key] = value
         }
 
         override fun retrieve(key: String): String? = synchronized(lock) {
-            loadValues().getProperty(key)
+            if (keyring != null) runCatching { keyring.getPassword(service, key) }.getOrNull()
+            else fallback[key]
         }
 
         override fun clear(key: String) = synchronized(lock) {
-            val values = loadValues()
-            values.remove(key)
-            saveValues(values)
+            if (keyring != null) runCatching { keyring.deletePassword(service, key) }
+            else fallback.remove(key)
+            Unit
         }
 
         override fun log(msg: String) {
