@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ChatMessage
 import com.example.data.Conversation
@@ -530,16 +531,9 @@ fun ChatDetailScreen(
                                         color = if (mine) EmpyrGold else cs.surfaceVariant
                                     ) {
                                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                            if (isGroupConversation && !mine) {
-                                                Text(
-                                                    text = msg.senderScreenName.ifBlank { conversation.participantNames[msg.senderUid] ?: "Member" },
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = if (dark) EmpyrGoldBright else cs.primary
-                                                )
-                                            }
                                             Text(
                                                 text = msg.body,
-                                                style = MaterialTheme.typography.bodyMedium,
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
                                                 color = if (mine) EmpyrObsidian else cs.onSurface
                                             )
                                         }
