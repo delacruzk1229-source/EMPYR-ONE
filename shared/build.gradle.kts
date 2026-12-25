@@ -40,6 +40,7 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
+            implementation("com.github.javakeyring:java-keyring:1.0.4")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
