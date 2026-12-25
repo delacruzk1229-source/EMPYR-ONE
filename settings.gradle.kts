@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "EMPYR CONNECT"
 
-include(":app")
+include(":app", ":shared")
