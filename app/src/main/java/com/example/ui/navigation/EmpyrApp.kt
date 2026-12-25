@@ -726,6 +726,8 @@ private fun AuthenticatedEmpyrShell(
                                         onAddComment = viewModel::addComment
                                     )
                                     else -> ProfileScreen(
+                                        isRefreshing = isRefreshing,
+                                        onRefresh = viewModel::triggerRefresh,
                                         profileState = profileState,
                                         isAdmin = isAdmin,
                                         isDarkTheme = isDarkTheme,
