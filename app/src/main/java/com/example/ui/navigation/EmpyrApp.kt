@@ -381,7 +381,13 @@ private fun AuthenticatedEmpyrShell(
 
     LaunchedEffect(viewModel) {
         viewModel.statusMessage.collect { msg ->
-            snackbarHostState.showSnackbar(msg)
+            val normalized = msg.trim()
+            val isPlatformCancellation =
+                normalized.equals("Request canceled by EMPYR CONNECT", ignoreCase = true) ||
+                    normalized.startsWith("Request cancelled by EMPYR CONNECT", ignoreCase = true)
+            if (!isPlatformCancellation) {
+                snackbarHostState.showSnackbar(msg)
+            }
         }
     }
 
