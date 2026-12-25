@@ -182,6 +182,7 @@ exports.adminDeleteMember = onCall(
     try {
       await Promise.all([
         db.recursiveDelete(userRef),
+        db.collection("admins").doc(targetUid).delete(),
         deleteQuery(db.collection("directory").where("ownerUid", "==", targetUid)),
         deleteQuery(db.collection("verificationTokens").where("userId", "==", targetUid)),
         deleteQuery(db.collection("eventRegistrations").where("userId", "==", targetUid)),
