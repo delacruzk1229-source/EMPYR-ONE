@@ -69,8 +69,8 @@ fun ManageMemberDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Manage ${member.publicScreenName}", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Manage ${member.publicScreenName}", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -90,7 +90,7 @@ fun ManageMemberDialog(
                 if (isFounderAdmin) {
                     Text(
                         "Primary administrator account (always ADMIN).",
-                        color = EmpyrGraySecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     ChipSelectRow(roles, role) {
@@ -160,8 +160,8 @@ fun EditStarshipDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text(if (existing == null) "Charter Starship" else "Edit Starship", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(if (existing == null) "Charter Starship" else "Edit Starship", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -214,8 +214,8 @@ fun PublishAnnouncementDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Publish Directive", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Publish Directive", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -234,7 +234,7 @@ fun PublishAnnouncementDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Pin to Dashboard", color = EmpyrWhite)
+                    Text("Pin to Dashboard", color = MaterialTheme.colorScheme.onSurface)
                     Switch(
                         checked = pinned,
                         onCheckedChange = { pinned = it },
@@ -271,8 +271,8 @@ fun CreateEventDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Schedule Event", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Schedule Event", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -319,8 +319,8 @@ fun CreateRecognitionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Confer Recognition", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Confer Recognition", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -362,8 +362,8 @@ fun CreateResourceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Publish Resource", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Publish Resource", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
