@@ -20,7 +20,7 @@ private data class MessageWrite(
     val senderUid: String,
     val senderScreenName: String,
     val body: String,
-    val createdAt: FieldValue = FieldValue.serverTimestamp(),
+    val createdAt: FieldValue = FieldValue.serverTimestamp,
 )
 
 @Serializable
@@ -36,8 +36,8 @@ private data class GroupConversationWrite(
     val lastSenderUid: String,
     val unreadCounts: Map<String, Long>,
     val deletedFor: List<String>,
-    val createdAt: FieldValue = FieldValue.serverTimestamp(),
-    val updatedAt: FieldValue = FieldValue.serverTimestamp(),
+    val createdAt: FieldValue = FieldValue.serverTimestamp,
+    val updatedAt: FieldValue = FieldValue.serverTimestamp,
 )
 
 /**
@@ -104,10 +104,10 @@ class SharedMessagingRepository(
         db.collection(FirestoreSchema.CONVERSATIONS).document(conversation.id).updateFields {
             "lastMessage" to preview
             "lastSenderUid" to senderUid
-            "lastMessageAt" to FieldValue.serverTimestamp()
+            "lastMessageAt" to FieldValue.serverTimestamp
             "unreadCounts" to unread
             "deletedFor" to emptyList<String>()
-            "updatedAt" to FieldValue.serverTimestamp()
+            "updatedAt" to FieldValue.serverTimestamp
         }
     }
 
@@ -201,7 +201,7 @@ class SharedMessagingRepository(
                 "participantInitials" to initials
                 "participantPhotos" to photos
                 "unreadCounts" to unread
-                "updatedAt" to FieldValue.serverTimestamp()
+                "updatedAt" to FieldValue.serverTimestamp
             }
         }
     }
@@ -231,7 +231,7 @@ class SharedMessagingRepository(
                 "participantInitials" to (conversation.participantInitials - memberUid)
                 "participantPhotos" to (conversation.participantPhotos - memberUid)
                 "unreadCounts" to (conversation.unreadCounts - memberUid)
-                "updatedAt" to FieldValue.serverTimestamp()
+                "updatedAt" to FieldValue.serverTimestamp
             }
         }
     }
@@ -260,7 +260,7 @@ class SharedMessagingRepository(
                     "participantPhotos" to (conversation.participantPhotos - deletedUid)
                     "unreadCounts" to (conversation.unreadCounts - deletedUid)
                     "deletedFor" to (conversation.deletedFor - deletedUid)
-                    "updatedAt" to FieldValue.serverTimestamp()
+                    "updatedAt" to FieldValue.serverTimestamp
                 }
             }
         }
