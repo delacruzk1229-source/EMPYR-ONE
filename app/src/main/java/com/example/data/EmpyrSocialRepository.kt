@@ -80,6 +80,35 @@ class EmpyrSocialRepository(
             deleteQueryInBatches(db.collection("birthdayGreetings").whereEqualTo("senderUid", targetUid))
             deleteQueryInBatches(db.collection("birthdayGreetings").whereEqualTo("recipientUid", targetUid))
 
+            // Remove deleted accounts from every conversation before deleting the profile.
+            // This keeps group membership, participant maps, and unread counters in sync.
+            db.collection("conversations")
+                .whereArrayContains("participantUids", targetUid)
+                .get().await().documents.forEach { conversationDoc ->
+                    val conversationRef = db.collection("conversations").document(conversationDoc.id)
+                    db.runTransaction { transaction ->
+                        val current = transaction.get(conversationRef)
+                        if (current.exists()) {
+                            val participantUids = current.get("participantUids") as? List<String> ?: emptyList()
+                            val participantNames = (current.get("participantNames") as? Map<String, String>).orEmpty()
+                            val participantInitials = (current.get("participantInitials") as? Map<String, String>).orEmpty()
+                            val participantPhotos = (current.get("participantPhotos") as? Map<String, String>).orEmpty()
+                            val unreadCounts = (current.get("unreadCounts") as? Map<String, Long>).orEmpty()
+                            val deletedFor = current.get("deletedFor") as? List<String> ?: emptyList()
+                            transaction.update(conversationRef, mapOf(
+                                "participantUids" to (participantUids - targetUid),
+                                "participantNames" to (participantNames - targetUid),
+                                "participantInitials" to (participantInitials - targetUid),
+                                "participantPhotos" to (participantPhotos - targetUid),
+                                "unreadCounts" to (unreadCounts - targetUid),
+                                "deletedFor" to (deletedFor - targetUid),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            ))
+                        }
+                        Unit
+                    }.await()
+                }
+
             listOf("moods", "preferences", "fcmTokens").forEach { collectionName ->
                 deleteQueryInBatches(userRef.collection(collectionName))
             }
@@ -728,6 +757,49 @@ class EmpyrSocialRepository(
                     "deletedFor" to (conversation.deletedFor - newMembers.map { it.ownerUid }.toSet()),
                     "lastMessage" to "${newMembers.size} member${if (newMembers.size == 1) "" else "s"} added",
                     "lastSenderUid" to uid,
+                    "lastMessageAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                Unit
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "conversations/$convId")
+            Result.failure(e)
+        }
+    }
+
+
+    suspend fun removeGroupMember(convId: String, targetUid: String): Result<Unit> {
+        val callerUid = requireUserId()
+        if (targetUid.isBlank() || targetUid == callerUid) {
+            return Result.failure(IllegalArgumentException("Select another member to remove."))
+        }
+        val ref = db.collection("conversations").document(convId)
+        return try {
+            db.runTransaction { transaction ->
+                val snapshot = transaction.get(ref)
+                val conversation = snapshot.toObject(Conversation::class.java)
+                    ?: throw IllegalStateException("This group chat could not be found.")
+                if (!conversation.isGroup && !convId.startsWith("grp_") && conversation.groupName.isNullOrBlank()) {
+                    throw IllegalArgumentException("Members can only be removed from group chats.")
+                }
+                if (callerUid !in conversation.participantUids) {
+                    throw IllegalStateException("You must be a member of this group to remove people.")
+                }
+                if (targetUid !in conversation.participantUids) {
+                    throw IllegalArgumentException("That member is no longer in this group.")
+                }
+                transaction.update(ref, mapOf(
+                    "participantUids" to (conversation.participantUids - targetUid),
+                    "participantNames" to (conversation.participantNames - targetUid),
+                    "participantInitials" to (conversation.participantInitials - targetUid),
+                    "participantPhotos" to (conversation.participantPhotos - targetUid),
+                    "unreadCounts" to (conversation.unreadCounts - targetUid),
+                    "lastMessage" to "A member was removed from the group",
+                    "lastSenderUid" to callerUid,
                     "lastMessageAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 ))
