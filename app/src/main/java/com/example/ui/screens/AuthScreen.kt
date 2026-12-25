@@ -305,7 +305,11 @@ fun AuthScreen(
                             },
                             onAuthError = { msg ->
                                 isLoading = false
-                                errorMessage = msg
+                                val normalized = msg.trim().lowercase()
+                                val isCancellationNotice =
+                                    ("request canceled" in normalized || "request cancelled" in normalized) &&
+                                        ("empyr connect" in normalized || "credential" in normalized || "sign-in" in normalized)
+                                if (!isCancellationNotice) errorMessage = msg
                             },
                             scope = scope,
                             onAuthCancelled = {
