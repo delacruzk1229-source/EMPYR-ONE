@@ -149,7 +149,7 @@ class SharedMessagingRepository(
                 participantNames = names,
                 participantInitials = initials,
                 participantPhotos = photos,
-                lastMessage = "${creatorScreenName.take(24)} created the group \\\"$cleanName\\\"".replace("\\\\", "\\"),
+                lastMessage = "${creatorScreenName.take(24)} created the group $cleanName",
                 lastSenderUid = creatorUid,
                 unreadCounts = unread,
                 deletedFor = emptyList(),
