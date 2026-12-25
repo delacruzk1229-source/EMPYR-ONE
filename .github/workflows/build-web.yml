@@ -6,6 +6,8 @@ on:
     paths:
       - "web/**"
       - ".github/workflows/build-web.yml"
+      - "firebase.json"
+      - ".firebaserc"
   pull_request:
     branches:
       - main
