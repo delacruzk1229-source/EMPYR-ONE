@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -621,7 +623,7 @@ private fun AuthenticatedEmpyrShell(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .then(if (!showChromeBar) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
+                        .then(if (!showChromeBar && currentRoute != EmpyrRoutes.CHAT) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
                 ) {
                     NavHost(
                         navController = navController,
