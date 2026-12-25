@@ -520,12 +520,23 @@ class EmpyrSocialRepository(
             return Result.failure(IllegalArgumentException("Select another approved member to message."))
         }
         val uids = listOf(myUid, otherUid).sorted()
-        val convId = "conv_${uids[0].take(16)}_${uids[1].take(16)}"
-        val path = "conversations/$convId"
+        val baseId = "conv_${uids[0].take(16)}_${uids[1].take(16)}"
         return try {
-            val ref = db.collection("conversations").document(convId)
-            val snap = ref.get().await()
-            if (!snap.exists()) {
+            // Reuse an active conversation if one exists. A conversation hidden by this
+            // member is deliberately excluded so a new DM starts with an empty history.
+            val existing = db.collection("conversations")
+                .whereArrayContains("participantUids", myUid)
+                .get().await()
+                .toObjects(Conversation::class.java)
+                .firstOrNull { it.participantUids.toSet() == uids.toSet() && myUid !in it.deletedFor }
+
+            if (existing != null) {
+                Result.success(existing.id)
+            } else {
+                val baseRef = db.collection("conversations").document(baseId)
+                val baseSnap = baseRef.get().await()
+                val convId = if (!baseSnap.exists()) baseId else "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}"
+                val ref = db.collection("conversations").document(convId)
                 ref.set(
                     mapOf(
                         "participantUids" to uids,
@@ -539,22 +550,12 @@ class EmpyrSocialRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
-            } else {
-                val existingDeleted = (snap.get("deletedFor") as? List<*>)?.filterIsInstance<String>().orEmpty()
-                if (myUid in existingDeleted) {
-                    ref.update(
-                        mapOf(
-                            "deletedFor" to (existingDeleted - myUid),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                }
+                Result.success(convId)
             }
-            Result.success(convId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
+            handleFirestoreError(e, OperationType.WRITE, "conversations/$baseId")
             Result.failure(e)
         }
     }
