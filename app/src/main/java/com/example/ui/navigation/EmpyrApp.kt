@@ -274,15 +274,6 @@ private fun AuthenticatedEmpyrShell(
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
     val navController = rememberNavController()
-    var openBirthdayCenterAfterLogin by remember { mutableStateOf(false) }
-    LaunchedEffect(postLoginStep, openBirthdayCenterAfterLogin) {
-        if (postLoginStep == PostLoginStep.READY && openBirthdayCenterAfterLogin) {
-            openBirthdayCenterAfterLogin = false
-            navController.navigate(EmpyrRoutes.BIRTHDAYS) {
-                launchSingleTop = true
-            }
-        }
-    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { primaryTabs.size })
@@ -456,13 +447,10 @@ private fun AuthenticatedEmpyrShell(
             } else {
                 BirthdayPopupOverlay(
                     celebrants = todayCelebrants,
+                    allPublicBirthdays = (birthdaysState as? UiState.Success)?.data.orEmpty(),
+                    timeZoneId = timeZoneId,
                     onSendWish = { rec, msg -> viewModel.sendBirthdayWish(rec, msg) },
-                    onViewAllBirthdays = {
-                        // The NavHost is intentionally not composed during the login overlay.
-                        // Defer navigation until READY so the destination graph is mounted.
-                        openBirthdayCenterAfterLogin = true
-                        viewModel.advancePostLoginStep(PostLoginStep.READY)
-                    },
+                    onViewAllBirthdays = { /* The complete list is displayed in the popup. */ },
                     onContinue = { viewModel.advancePostLoginStep(PostLoginStep.COMMUNITY_INTRO) }
                 )
             }
