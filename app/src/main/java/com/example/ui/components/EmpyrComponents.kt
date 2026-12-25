@@ -87,6 +87,7 @@ import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrGoldContainer
 import com.example.ui.theme.EmpyrGoldDeep
 import com.example.ui.theme.EmpyrGoldGradient
+import com.example.ui.theme.EmpyrGoldMuted
 import com.example.ui.theme.EmpyrGoldShadow
 import com.example.ui.theme.EmpyrGoldSpecular
 import com.example.ui.theme.EmpyrGraySecondary
