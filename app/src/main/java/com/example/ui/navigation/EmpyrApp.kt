@@ -81,6 +81,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
 import com.example.data.Conversation
+import com.example.data.DirectoryMember
 import com.example.data.EmpyrRepository
 import com.example.data.EmpyrSocialRepository
 import com.example.data.OFFICIAL_STARSHIP_ID
@@ -104,6 +105,7 @@ import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DirectoryScreen
 import com.example.ui.screens.EventsScreen
 import com.example.ui.screens.MessagingInboxScreen
+import com.example.ui.screens.MemberProfilePopup
 import com.example.ui.screens.MoodCheckScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.ProfileScreen
@@ -278,6 +280,7 @@ private fun AuthenticatedEmpyrShell(
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
     val navController = rememberNavController()
+    var selectedMemberProfileUid by remember { mutableStateOf<String?>(null) }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { primaryTabs.size })
@@ -709,7 +712,7 @@ private fun AuthenticatedEmpyrShell(
                                                 navController.navigate(EmpyrRoutes.chat(conv.id))
                                             },
                                             onOpenMemberProfile = { uid ->
-                                                navController.navigate(EmpyrRoutes.memberProfile(uid))
+                                                selectedMemberProfileUid = uid
                                             },
                                             onDeleteForSelf = viewModel::hideConversationForSelf,
                                             onBack = { navigateToTab(0) },
@@ -888,7 +891,7 @@ private fun AuthenticatedEmpyrShell(
                                         navController.navigate(EmpyrRoutes.chat(conv.id))
                                     },
                                     onOpenMemberProfile = { uid ->
-                                        navController.navigate(EmpyrRoutes.memberProfile(uid))
+                                        selectedMemberProfileUid = uid
                                     },
                                     onDeleteForSelf = viewModel::hideConversationForSelf,
                                     onBack = { navController.popBackStack() }
@@ -924,7 +927,7 @@ private fun AuthenticatedEmpyrShell(
                                         onUpdateGroupDetails = viewModel::updateGroupDetails,
                                         onAddGroupMembers = viewModel::addGroupMembers,
                                         onOpenMemberProfile = { uid ->
-                                            navController.navigate(EmpyrRoutes.memberProfile(uid))
+                                            selectedMemberProfileUid = uid
                                         },
                                         isRefreshing = isRefreshing,
                                         onRefresh = viewModel::triggerRefresh,
@@ -986,6 +989,14 @@ private fun AuthenticatedEmpyrShell(
                                 onBack = { navController.popBackStack() }
                             )
                         }
+                    }
+                    val selectedProfile = (directoryState as? UiState.Success)?.data
+                        ?.firstOrNull { it.ownerUid == selectedMemberProfileUid }
+                    if (selectedProfile != null) {
+                        MemberProfilePopup(
+                            member = selectedProfile,
+                            onDismiss = { selectedMemberProfileUid = null }
+                        )
                     }
                 }
             }
