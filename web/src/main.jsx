@@ -14,12 +14,15 @@ import {
 } from "lucide-react";
 import "./style.css";
 
+// Firebase Web App config supplied for the existing EMPYR project.
+// These client config values are public by design; access is protected by Firebase Auth and Firestore rules.
 const config = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID
+  apiKey: "AIzaSyBt0c7lF0WQr3HyWOeWxqW7-1Uw8u-Jag4",
+  authDomain: "gen-lang-client-0921431379.firebaseapp.com",
+  projectId: "gen-lang-client-0921431379",
+  storageBucket: "gen-lang-client-0921431379.firebasestorage.app",
+  messagingSenderId: "317065482311",
+  appId: "1:317065482311:web:9b7438fe5ed5eedf8f2162"
 };
 const databaseId = import.meta.env.VITE_FIRESTORE_DATABASE_ID || "ai-studio-android-empyrone-08c01561-9dae-4159-aa14-039c64ac41da";
 const configured = Boolean(config.apiKey && config.authDomain && config.projectId && config.appId);
