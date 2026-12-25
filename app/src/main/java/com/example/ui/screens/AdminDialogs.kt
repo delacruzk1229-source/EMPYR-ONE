@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.Starship
 import com.example.data.UserProfile
 import com.example.ui.theme.EmpyrCard
@@ -477,12 +480,25 @@ private fun ChipSelectRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         options.chunked(3).forEach { chunk ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 chunk.forEach { option ->
                     FilterChip(
                         selected = selected == option,
                         onClick = { onSelect(option) },
-                        label = { Text(labelOf(option), maxLines = 1) },
+                        modifier = Modifier.weight(1f).padding(horizontal = 1.dp),
+                        label = {
+                            Text(
+                                text = labelOf(option),
+                                maxLines = 2,
+                                softWrap = true,
+                                textAlign = TextAlign.Center,
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp
+                            )
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = EmpyrObsidian,
                             labelColor = EmpyrGraySecondary,
