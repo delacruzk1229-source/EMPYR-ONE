@@ -6,6 +6,7 @@ on:
       - main
       - feature/app-improvements
       - fix/message-avatars-group-name-birthdays
+      - kmp-native-cross-platform
   workflow_dispatch:
 
 permissions:
