@@ -223,7 +223,7 @@ class EmpyrViewModel(
                         _postLoginStep.value = if (profile.profileCompleted == false && !isBootstrappedAdmin) {
                             PostLoginStep.COMPLETE_REGISTRATION
                         } else {
-                            PostLoginStep.MOOD_CHECK
+                            if (isDailyCheckInDue()) PostLoginStep.MOOD_CHECK else PostLoginStep.ANNOUNCEMENT_POPUP
                         }
                     }
                 }
@@ -314,10 +314,44 @@ class EmpyrViewModel(
         }
     }
 
+    private fun currentLocalDate(): String {
+        val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        formatter.timeZone = TimeZone.getTimeZone(_timeZoneId.value)
+        return formatter.format(Date())
+    }
+
+    private fun isDailyCheckInDue(): Boolean =
+        preferences.value.lastDailyCheckInDate != currentLocalDate()
+
     fun saveMood(mood: String) {
         viewModelScope.launch {
-            socialRepository.saveMood(mood)
-            _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
+            val cleanMood = mood.take(40)
+            val moodResult = socialRepository.saveMood(cleanMood)
+            if (moodResult.isFailure) {
+                _statusMessage.tryEmit(friendlyFirestoreMessage(moodResult.exceptionOrNull()!!))
+                return@launch
+            }
+            val prefResult = socialRepository.savePreferences(
+                preferences.value.copy(lastDailyCheckInDate = currentLocalDate(), lastDailyMood = cleanMood)
+            )
+            if (prefResult.isSuccess) {
+                _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
+            } else {
+                _statusMessage.tryEmit(friendlyFirestoreMessage(prefResult.exceptionOrNull()!!))
+            }
+        }
+    }
+
+    fun skipDailyCheckIn() {
+        viewModelScope.launch {
+            val result = socialRepository.savePreferences(
+                preferences.value.copy(lastDailyCheckInDate = currentLocalDate())
+            )
+            if (result.isSuccess) {
+                _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
+            } else {
+                _statusMessage.tryEmit(friendlyFirestoreMessage(result.exceptionOrNull()!!))
+            }
         }
     }
 
