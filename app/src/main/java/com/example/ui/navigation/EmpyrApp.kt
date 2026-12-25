@@ -923,6 +923,8 @@ private fun AuthenticatedEmpyrShell(
                                         onOpenMemberProfile = { uid ->
                                             navController.navigate(EmpyrRoutes.memberProfile(uid))
                                         },
+                                        isRefreshing = isRefreshing,
+                                        onRefresh = viewModel::triggerRefresh,
                                         onBack = { navController.popBackStack() }
                                     )
                                 } else {
