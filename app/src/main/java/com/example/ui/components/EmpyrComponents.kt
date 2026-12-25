@@ -598,11 +598,12 @@ fun MemberAvatarBadge(
     initials: String,
     size: Dp = 46.dp,
     highlightGold: Boolean = false,
-    photoData: String? = null
+    photoData: String? = null,
+    modifier: Modifier = Modifier
 ) {
     val photoBitmap = remember(photoData) { decodeBase64ToBitmap(photoData) }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(size)
             .shadow(4.dp, CircleShape)
             .clip(CircleShape)
