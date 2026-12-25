@@ -11,11 +11,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 /**
  * Shared native application entry point.
@@ -29,6 +31,7 @@ import dev.gitlive.firebase.auth.auth
 fun EmpyrConnectApp() {
     val auth = Firebase.auth
     val user by auth.authStateChanged.collectAsState(initial = auth.currentUser)
+    val scope = rememberCoroutineScope()
 
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -62,7 +65,7 @@ fun EmpyrConnectApp() {
                             signedInUser.displayName ?: signedInUser.email ?: signedInUser.uid,
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        Button(onClick = { auth.signOut() }) { Text("Sign out") }
+                        Button(onClick = { scope.launch { auth.signOut() } }) { Text("Sign out") }
                     }
                     EmpyrMessagingScreen(
                         currentUserUid = signedInUser.uid,
