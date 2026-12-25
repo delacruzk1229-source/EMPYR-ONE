@@ -146,8 +146,21 @@ fun onGoogleSignInClicked(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign-in failed. Please try again.")
+            val cancellationText = sequenceOf(e.message, e.localizedMessage)
+                .filterNotNull()
+                .joinToString(" ")
+            val isExpectedCancellation =
+                e.javaClass.simpleName.contains("Cancel", ignoreCase = true) ||
+                    cancellationText.contains("cancel", ignoreCase = true) ||
+                    cancellationText.contains("dismiss", ignoreCase = true)
+
+            if (isExpectedCancellation) {
+                Log.i(AUTH_TAG, "Google Sign-In was cancelled or dismissed; no user-facing error shown.")
+                onAuthCancelled()
+            } else {
+                Log.e(AUTH_TAG, "Google Sign-In failed", e)
+                onAuthError(e.localizedMessage ?: "Sign-in failed. Please try again.")
+            }
         }
     }
 }
