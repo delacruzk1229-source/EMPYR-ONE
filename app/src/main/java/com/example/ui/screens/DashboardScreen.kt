@@ -110,6 +110,7 @@ fun DashboardScreen(
     recognitionsState: UiState<List<Recognition>>,
     notificationsState: UiState<List<EmpyrNotification>>,
     unreadMessagesCount: Int = 0,
+    fallbackDisplayName: String? = null,
     onOpenDirectory: () -> Unit,
     onOpenStarships: () -> Unit,
     onOpenCommunity: () -> Unit,
@@ -128,6 +129,23 @@ fun DashboardScreen(
     val dark = LocalEmpyrDarkTheme.current
 
     val profile = (profileState as? UiState.Success)?.data
+    val welcomeMemberName = remember(profile, fallbackDisplayName) {
+        val fromProfile = profile?.let { p ->
+            p.empyrScreenName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
+                ?: p.fullName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
+                ?: p.displayName.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
+                ?: p.username?.takeIf { it.isNotBlank() }
+                ?: p.email?.substringBefore("@")
+                    ?.replace(".", " ")
+                    ?.split(" ")
+                    ?.filter { it.isNotBlank() }
+                    ?.joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
+                    ?.takeIf { it.isNotBlank() }
+        }
+        fromProfile
+            ?: fallbackDisplayName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
+            ?: "Member"
+    }
     val starships = (starshipsState as? UiState.Success)?.data.orEmpty()
     val members = (directoryState as? UiState.Success)?.data.orEmpty()
     val announcements = (announcementsState as? UiState.Success)?.data.orEmpty()
@@ -259,7 +277,8 @@ fun DashboardScreen(
                             MemberAvatarBadge(
                                 initials = profile?.avatarInitials ?: "EC",
                                 size = 48.dp,
-                                highlightGold = isAdmin
+                                highlightGold = isAdmin,
+                                photoData = profile?.photoData
                             )
                         }
                     }
@@ -322,7 +341,7 @@ fun DashboardScreen(
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = profile?.publicScreenName ?: "EMPYR Member",
+                                    text = welcomeMemberName,
                                     style = MaterialTheme.typography.displayMedium.copy(fontSize = 24.sp),
                                     color = EmpyrWhite,
                                     maxLines = 1,

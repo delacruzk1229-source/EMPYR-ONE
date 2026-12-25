@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,9 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
@@ -62,10 +68,12 @@ import com.example.ui.components.EmpyrLoadingBox
 import com.example.ui.components.EmpyrSurfaceCard
 import com.example.ui.components.EmpyrTopBar
 import com.example.ui.components.GoldHairlineDivider
+import com.example.ui.components.MemberAvatarBadge
 import com.example.ui.components.MetallicGoldButton
 import com.example.ui.components.OutlinedGoldButton
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
+import com.example.ui.components.compressImageUriToBase64
 import com.example.ui.components.saveTwoSidedMembershipCardPng
 import com.example.ui.components.statusToneFor
 import com.example.ui.theme.EmpyrGold
@@ -84,6 +92,7 @@ fun ProfileScreen(
     onToggleTheme: (Boolean) -> Unit,
     registrationsState: UiState<List<EventRegistration>>,
     onUpdateProfile: (String, String, String, String) -> Unit,
+    onUpdatePhoto: (String?) -> Unit = {},
     onUpdateBirthday: (Long, Long, Boolean) -> Unit,
     onOpenVerifyQr: (String) -> Unit,
     onOpenAdmin: () -> Unit,
@@ -99,7 +108,27 @@ fun ProfileScreen(
     var cardFlipped by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showBirthdayDialog by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
     var savingCard by remember { mutableStateOf(false) }
+    var uploadingPhoto by remember { mutableStateOf(false) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            uploadingPhoto = true
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    compressImageUriToBase64(context, uri, maxDim = 512, maxBytes = 280_000)
+                }
+                uploadingPhoto = false
+                res.fold(
+                    onSuccess = { (base64, _) -> onUpdatePhoto(base64) },
+                    onFailure = { err -> onMessage(err.message ?: "Could not load selected photo.") }
+                )
+            }
+        }
+    }
 
     val profile = (profileState as? UiState.Success)?.data
     val activeRegs = (registrationsState as? UiState.Success)?.data.orEmpty()
@@ -112,7 +141,7 @@ fun ProfileScreen(
     ) {
         EmpyrTopBar(
             title = "Profile",
-            subtitle = "Membership card & settings"
+            subtitle = "Profile photo, membership card & settings"
         )
 
         when (profileState) {
@@ -126,6 +155,69 @@ fun ProfileScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        // Profile Photo Upload / Change Card
+                        item {
+                            EmpyrSurfaceCard(featured = true) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    MemberAvatarBadge(
+                                        initials = profile.avatarInitials,
+                                        size = 76.dp,
+                                        highlightGold = true,
+                                        photoData = profile.photoData
+                                    )
+                                    Spacer(Modifier.width(16.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = profile.publicScreenName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = cs.onSurface
+                                        )
+                                        Text(
+                                            text = "Profile Photo",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedGoldButton(
+                                                text = when {
+                                                    uploadingPhoto -> "Uploading..."
+                                                    !profile.photoData.isNullOrBlank() -> "Change Photo"
+                                                    else -> "Upload Photo"
+                                                },
+                                                icon = Icons.Default.AddAPhoto,
+                                                onClick = {
+                                                    if (!uploadingPhoto) {
+                                                        photoPicker.launch(
+                                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                        )
+                                                    }
+                                                },
+                                                modifier = Modifier.weight(1f).testTag("profile_upload_photo_btn")
+                                            )
+                                            if (!profile.photoData.isNullOrBlank()) {
+                                                TextButton(
+                                                    onClick = { onUpdatePhoto(null) },
+                                                    modifier = Modifier.testTag("profile_remove_photo_btn")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.DeleteOutline,
+                                                        contentDescription = "Remove profile photo",
+                                                        tint = EmpyrUrgent,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Flippable Digital Membership Card
                         item {
                             DigitalMembershipCard(
                                 profile = profile,
@@ -317,12 +409,43 @@ fun ProfileScreen(
                             Spacer(Modifier.height(10.dp))
                             OutlinedGoldButton(
                                 text = "Sign Out",
-                                onClick = { signOutUser(credentialManager, scope, onSignedOut) },
+                                onClick = { showSignOutDialog = true },
                                 icon = Icons.AutoMirrored.Filled.Logout,
                                 modifier = Modifier.fillMaxWidth().testTag("profile_sign_out_btn")
                             )
                             Spacer(Modifier.height(18.dp))
                         }
+                    }
+
+                    if (showSignOutDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showSignOutDialog = false },
+                            containerColor = cs.surface,
+                            title = { Text("Sign Out?", color = cs.onSurface) },
+                            text = {
+                                Text(
+                                    "Are you sure you want to sign out of EMPYR CONNECT?",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        showSignOutDialog = false
+                                        signOutUser(credentialManager, scope, onSignedOut)
+                                    },
+                                    modifier = Modifier.testTag("confirm_sign_out_btn")
+                                ) {
+                                    Text("SIGN OUT", color = EmpyrUrgent)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showSignOutDialog = false }) {
+                                    Text("CANCEL", color = if (dark) EmpyrGoldBright else cs.primary)
+                                }
+                            }
+                        )
                     }
 
                     if (showEditDialog) {

@@ -457,6 +457,32 @@ class EmpyrRepository(
         }
     }
 
+    suspend fun updateOwnPhoto(photoBase64: String?): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "users/$uid"
+        return try {
+            val clean: Any? = photoBase64?.takeIf { it.isNotBlank() }
+            if (clean is String) {
+                require(clean.length <= 600_000) { "Profile photo is too large. Please pick a smaller photo." }
+            }
+            val updates = mapOf<String, Any?>(
+                "photoData" to clean,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("users").document(uid).update(updates).await()
+            val dirRef = db.collection("directory").document(uid)
+            if (dirRef.get().await().exists()) {
+                dirRef.update(updates).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     // --- EVENT RSVP & ATTENDANCE ---
 
     suspend fun rsvpToEvent(event: EmpyrEvent, memberName: String, memberId: String): Result<Unit> {

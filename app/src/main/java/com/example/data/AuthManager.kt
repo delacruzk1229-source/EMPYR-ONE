@@ -113,16 +113,35 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             val msg = e.message.orEmpty()
-            val isConfigError = msg.contains("28444") ||
+            val isShaConfigError = msg.contains("28444") ||
                 msg.contains("developer console", ignoreCase = true) ||
-                msg.contains("configuration", ignoreCase = true) ||
-                msg.contains("reauth", ignoreCase = true)
-            if (isConfigError) {
-                Log.e(AUTH_TAG, "Google Sign-In configuration error: $msg", e)
-                onAuthError("Google Sign-In isn't authorized for this app build. Add its SHA-1 fingerprint in Firebase Console.")
-            } else {
-                Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: $msg", e)
-                onAuthCancelled()
+                msg.contains("configuration", ignoreCase = true)
+            val isReauthError = msg.contains("reauth", ignoreCase = true)
+            when {
+                isShaConfigError -> {
+                    val apkSha1 = getAppSigningSha1(context)
+                    Log.e(AUTH_TAG, "Google Sign-In configuration error (SHA-1=$apkSha1): $msg", e)
+                    onAuthError(
+                        buildString {
+                            append("Google Sign-In isn't authorized for this app build. ")
+                            if (apkSha1 != null) append("Add this SHA-1 in Firebase Console: $apkSha1. ")
+                            else append("Add its SHA-1 fingerprint in Firebase Console. ")
+                            if (msg.isNotBlank()) append("(${msg.take(140)})")
+                        }
+                    )
+                }
+                isReauthError -> {
+                    val apkSha1 = getAppSigningSha1(context)
+                    Log.e(AUTH_TAG, "Google Sign-In reauth error (SHA-1=$apkSha1): $msg", e)
+                    onAuthError(
+                        "Google Sign-In verification failed (${msg.take(140)})." +
+                            if (apkSha1 != null) " Build SHA-1: $apkSha1" else ""
+                    )
+                }
+                else -> {
+                    Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: $msg", e)
+                    onAuthCancelled()
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -130,6 +149,24 @@ fun onGoogleSignInClicked(
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Sign-in failed. Please try again.")
         }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun getAppSigningSha1(context: Context): String? {
+    return try {
+        val pm = context.packageManager
+        val certBytes = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+            info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+        } else {
+            val info = pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNATURES)
+            info.signatures?.firstOrNull()?.toByteArray()
+        } ?: return null
+        val digest = java.security.MessageDigest.getInstance("SHA-1").digest(certBytes)
+        digest.joinToString(":") { "%02X".format(it) }
+    } catch (_: Exception) {
+        null
     }
 }
 

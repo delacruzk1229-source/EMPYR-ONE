@@ -302,6 +302,12 @@ class EmpyrViewModel(
         }
     }
 
+    fun updateOwnPhoto(photoBase64: String?) {
+        runAction(if (photoBase64.isNullOrBlank()) "Profile photo removed." else "Profile photo updated.") {
+            repository.updateOwnPhoto(photoBase64)
+        }
+    }
+
     fun updateOwnBirthday(month: Long, day: Long, hidden: Boolean) {
         runAction(if (hidden) "Birthday hidden from community." else "Birthday updated.") {
             socialRepository.upsertOwnBirthday(currentMemberName(), currentMemberInitials(), month, day, hidden)

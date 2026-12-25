@@ -12,6 +12,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -595,8 +597,10 @@ fun statusToneFor(value: String): StatusTone = when (value.uppercase()) {
 fun MemberAvatarBadge(
     initials: String,
     size: Dp = 46.dp,
-    highlightGold: Boolean = false
+    highlightGold: Boolean = false,
+    photoData: String? = null
 ) {
+    val photoBitmap = remember(photoData) { decodeBase64ToBitmap(photoData) }
     Box(
         modifier = Modifier
             .size(size)
@@ -619,14 +623,23 @@ fun MemberAvatarBadge(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = initials.ifBlank { "EC" }.take(2).uppercase(),
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontFamily = CinzelFontFamily,
-                fontWeight = FontWeight.Bold
-            ),
-            color = if (highlightGold) EmpyrObsidian else EmpyrGoldBright
-        )
+        if (photoBitmap != null) {
+            Image(
+                bitmap = photoBitmap.asImageBitmap(),
+                contentDescription = "Member profile photo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = initials.ifBlank { "EC" }.take(2).uppercase(),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = if (highlightGold) EmpyrObsidian else EmpyrGoldBright
+            )
+        }
     }
 }
 
@@ -1089,7 +1102,7 @@ fun DigitalMembershipCard(
                     )
                 }
 
-                // Member details + functional real QR code replacing emblem area
+                // Member details + official golden EMPYR emblem (no profile picture, no QR on front)
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -1099,14 +1112,8 @@ fun DigitalMembershipCard(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        MemberAvatarBadge(
-                            initials = profile.avatarInitials.ifBlank { "EC" },
-                            size = 38.dp,
-                            highlightGold = true
-                        )
-                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = profile.publicScreenName,
                             style = MaterialTheme.typography.titleMedium.copy(
@@ -1136,22 +1143,11 @@ fun DigitalMembershipCard(
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        val qrPayload = "empyrconnect://verify/${profile.verificationToken?.takeIf { it.isNotBlank() } ?: profile.memberId}"
-                        RealQrCodeImage(
-                            content = qrPayload,
-                            contentDescription = "Scannable QR verification code for ${profile.publicScreenName}",
-                            modifier = Modifier
-                                .size(92.dp)
-                                .border(1.5.dp, EmpyrGold, RoundedCornerShape(8.dp))
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "SCAN TO VERIFY",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
-                            color = EmpyrGoldBright
-                        )
-                    }
+                    MetallicEmblem3D(
+                        size = 92.dp,
+                        showLightSweep = true,
+                        ringWidth = 2.dp
+                    )
                 }
             }
         } else {
@@ -1231,6 +1227,23 @@ fun DigitalMembershipCard(
                             Spacer(Modifier.height(10.dp))
                             Text("STARSHIP", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
                             Text("EMPYR INTERNATIONAL", style = MaterialTheme.typography.labelMedium, color = EmpyrWhite)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val qrPayload = "empyrconnect://verify/${profile.verificationToken?.takeIf { it.isNotBlank() } ?: profile.memberId}"
+                            RealQrCodeImage(
+                                content = qrPayload,
+                                contentDescription = "Scannable QR verification code for ${profile.publicScreenName}",
+                                modifier = Modifier
+                                    .size(88.dp)
+                                    .border(1.5.dp, EmpyrGold, RoundedCornerShape(8.dp))
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = "SCAN TO VERIFY",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
+                                color = EmpyrGoldBright
+                            )
                         }
                     }
 

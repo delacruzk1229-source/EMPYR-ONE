@@ -3,9 +3,12 @@ package com.example.ui.components
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Environment
@@ -26,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.UserProfile
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -137,7 +141,8 @@ fun decodeBase64ToBitmap(base64: String?): Bitmap? {
 }
 
 /**
- * Renders BOTH the front (with real QR code) and back (preserving VERIFIED CREDENTIAL icon + text)
+ * Renders BOTH the front (with original golden EMPYR emblem, no profile picture) and back
+ * (preserving VERIFIED CREDENTIAL icon + exact text, plus real scannable QR code)
  * of the EMPYR CONNECT Digital Membership Card into a single high-resolution PNG and saves it via MediaStore.
  */
 fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Result<String> {
@@ -179,7 +184,7 @@ fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Resul
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
 
-        // FRONT CARD
+        // FRONT CARD (golden EMPYR emblem, no QR code, no profile picture)
         val frontRect = RectF(pad.toFloat(), pad.toFloat(), (w - pad).toFloat(), (pad + cardH).toFloat())
         c.drawRoundRect(frontRect, 34f, 34f, fillPaint)
         c.drawRoundRect(frontRect, 34f, 34f, borderPaint)
@@ -198,16 +203,34 @@ fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Resul
 
         c.drawText("STATUS: ${profile.membershipStatus}", frontRect.left + 44f, frontRect.bottom - 42f, Paint(labelPaint).apply { color = gold })
 
-        val qrPayload = "empyrconnect://verify/${profile.verificationToken?.takeIf { it.isNotBlank() } ?: profile.memberId}"
-        val qrBmp = generateQrBitmap(qrPayload, 290)
-        if (qrBmp != null) {
-            val qrBg = RectF(frontRect.right - 338f, frontRect.top + 190f, frontRect.right - 44f, frontRect.top + 484f)
-            c.drawRoundRect(qrBg, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
-            c.drawBitmap(qrBmp, null, RectF(qrBg.left + 12f, qrBg.top + 12f, qrBg.right - 12f, qrBg.bottom - 12f), null)
-            c.drawText("SCAN TO VERIFY", qrBg.left + 46f, qrBg.bottom + 36f, Paint(labelPaint).apply { textSize = 20f; color = gold })
+        val emblemBmp = BitmapFactory.decodeResource(context.resources, R.drawable.ic_empyr_original)
+        if (emblemBmp != null) {
+            val radius = 136f
+            val ex = frontRect.right - 190f
+            val ey = frontRect.top + 360f
+            val dst = RectF(ex - radius, ey - radius, ex + radius, ey + radius)
+            val matrix = Matrix().apply {
+                val scale = maxOf(dst.width() / emblemBmp.width, dst.height() / emblemBmp.height)
+                setScale(scale, scale)
+                val dx = dst.left + (dst.width() - emblemBmp.width * scale) / 2f
+                val dy = dst.top + (dst.height() - emblemBmp.height * scale) / 2f
+                postTranslate(dx, dy)
+            }
+            val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = BitmapShader(emblemBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                    setLocalMatrix(matrix)
+                }
+            }
+            c.drawCircle(ex, ey, radius + 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.parseColor("#0B0B0B") })
+            c.drawCircle(ex, ey, radius, shaderPaint)
+            c.drawCircle(ex, ey, radius + 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 6f
+                color = gold
+            })
         }
 
-        // BACK CARD (preserving VERIFIED CREDENTIAL icon + exact text)
+        // BACK CARD (preserving VERIFIED CREDENTIAL icon + exact text, plus real scannable QR code)
         val backTop = (pad + cardH + gap).toFloat()
         val backRect = RectF(pad.toFloat(), backTop, (w - pad).toFloat(), backTop + cardH)
         c.drawRoundRect(backRect, 34f, 34f, fillPaint)
@@ -236,6 +259,20 @@ fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Resul
 
         c.drawText("STARSHIP", backRect.left + 44f, backRect.top + 492f, labelPaint)
         c.drawText("EMPYR INTERNATIONAL", backRect.left + 44f, backRect.top + 538f, Paint(valuePaint).apply { textSize = 30f })
+
+        val qrPayload = "empyrconnect://verify/${profile.verificationToken?.takeIf { it.isNotBlank() } ?: profile.memberId}"
+        val qrBmp = generateQrBitmap(qrPayload, 290)
+        if (qrBmp != null) {
+            val qrBg = RectF(backRect.right - 338f, backRect.top + 210f, backRect.right - 44f, backRect.top + 504f)
+            c.drawRoundRect(qrBg, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
+            c.drawRoundRect(qrBg, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 4f
+                color = gold
+            })
+            c.drawBitmap(qrBmp, null, RectF(qrBg.left + 12f, qrBg.top + 12f, qrBg.right - 12f, qrBg.bottom - 12f), null)
+            c.drawText("SCAN TO VERIFY", qrBg.left + 46f, qrBg.bottom + 36f, Paint(labelPaint).apply { textSize = 20f; color = gold })
+        }
 
         c.drawText("Powered by EMPYR INTERNATIONAL.", backRect.left + 44f, backRect.bottom - 44f, labelPaint)
 

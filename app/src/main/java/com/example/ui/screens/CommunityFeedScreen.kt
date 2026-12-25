@@ -201,6 +201,10 @@ fun CommunityFeedScreen(
             }
         }
 
+        uploadError?.let { err ->
+            EmpyrErrorBanner(err, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
@@ -239,6 +243,14 @@ fun CommunityFeedScreen(
                             onClick = {
                                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             }
+                        )
+                    } else {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "Photo uploads are available once your membership is approved.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }

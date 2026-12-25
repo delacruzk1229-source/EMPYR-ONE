@@ -512,6 +512,12 @@ private fun AuthenticatedEmpyrShell(
                                         recognitionsState = recognitionsState,
                                         notificationsState = notificationsState,
                                         unreadMessagesCount = unreadMessagesCount,
+                                        fallbackDisplayName = displayName?.takeIf { it.isNotBlank() }
+                                            ?: userEmail?.substringBefore("@")
+                                                ?.replace(".", " ")
+                                                ?.split(" ")
+                                                ?.filter { it.isNotBlank() }
+                                                ?.joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } },
                                         onOpenDirectory = { navigateToTab(1) },
                                         onOpenStarships = { navigateToTab(2) },
                                         onOpenCommunity = { navigateToTab(3) },
@@ -575,6 +581,7 @@ private fun AuthenticatedEmpyrShell(
                                         },
                                         registrationsState = userRegsState,
                                         onUpdateProfile = viewModel::updateOwnProfile,
+                                        onUpdatePhoto = viewModel::updateOwnPhoto,
                                         onUpdateBirthday = viewModel::updateOwnBirthday,
                                         onOpenVerifyQr = { token -> navController.navigate(EmpyrRoutes.verify(token)) },
                                         onOpenAdmin = { navController.navigate(EmpyrRoutes.admin("OVERVIEW")) },

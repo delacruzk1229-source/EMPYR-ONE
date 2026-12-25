@@ -54,9 +54,17 @@ data class UserProfile(
 
     @get:Exclude
     val publicScreenName: String
-        get() = empyrScreenName?.takeIf { it.isNotBlank() }
-            ?: displayName.takeIf { it.isNotBlank() }
-            ?: "EMPYR Member"
+        get() = empyrScreenName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
+            ?: fullName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
+            ?: displayName.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
+            ?: username?.takeIf { it.isNotBlank() }
+            ?: email?.substringBefore("@")
+                ?.replace(".", " ")
+                ?.split(" ")
+                ?.filter { it.isNotBlank() }
+                ?.joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
+                ?.takeIf { it.isNotBlank() }
+            ?: "Member"
 }
 
 @Keep
@@ -84,9 +92,9 @@ data class DirectoryMember(
 ) {
     @get:Exclude
     val publicScreenName: String
-        get() = empyrScreenName?.takeIf { it.isNotBlank() }
-            ?: fullName.takeIf { it.isNotBlank() }
-            ?: "EMPYR Member"
+        get() = empyrScreenName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
+            ?: fullName.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
+            ?: "Member"
 }
 
 @Keep

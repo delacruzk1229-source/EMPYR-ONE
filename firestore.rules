@@ -316,7 +316,7 @@ service cloud.firestore {
                            incoming().directoryStatus == existing().directoryStatus &&
                            incoming().tier == existing().tier &&
                            incoming().awardsCount == existing().awardsCount &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'bio', 'position', 'avatarInitials', 'updatedAt'])
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'bio', 'position', 'avatarInitials', 'photoData', 'updatedAt'])
                          )
                        );
 
