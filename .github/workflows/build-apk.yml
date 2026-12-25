@@ -46,6 +46,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
 
       - name: Prepare CI debug keystore and print SHA-1
         env:
@@ -80,8 +82,14 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          ls -la
+          if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            ./gradlew :app:assembleDebug --no-daemon
+          else
+            echo "gradlew not present in repo; using Gradle 9.3.1 from setup-gradle."
+            gradle :app:assembleDebug --no-daemon
+          fi
 
       - name: Rename APK
         run: |
