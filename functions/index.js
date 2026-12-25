@@ -130,13 +130,11 @@ exports.adminDeleteMember = onCall(
     }
 
     const callerUid = request.auth.uid;
-    const callerEmail = (request.auth.token.email || "").toLowerCase();
-    const callerIsBootstrapAdmin =
-      request.auth.token.email_verified === true &&
-      callerEmail === "darylaxl28@gmail.com";
     const callerAdminDoc = await db.collection("admins").doc(callerUid).get();
 
-    if (!callerIsBootstrapAdmin && !callerAdminDoc.exists) {
+    // Authorization is based only on the server-managed admins collection.
+    // Never grant administrator access based on a hardcoded email address.
+    if (!callerAdminDoc.exists) {
       throw new HttpsError("permission-denied", "Administrator access is required.");
     }
 
@@ -155,9 +153,9 @@ exports.adminDeleteMember = onCall(
     }
 
     const targetData = userSnap.data();
-    const targetEmail = String(targetData.email || "").toLowerCase();
-    if (targetEmail === "darylaxl28@gmail.com") {
-      throw new HttpsError("failed-precondition", "The primary administrator account is protected.");
+    const targetAdminDoc = await db.collection("admins").doc(targetUid).get();
+    if (targetAdminDoc.exists) {
+      throw new HttpsError("failed-precondition", "Administrator accounts cannot be removed through member management.");
     }
 
     // Remove the Authentication identity first. If this fails, do not erase
