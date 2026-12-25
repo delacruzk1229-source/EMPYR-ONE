@@ -484,7 +484,8 @@ class EmpyrViewModel(
                 myInitials = currentMemberInitials(),
                 groupName = groupName,
                 groupPhotoBase64 = groupPhotoBase64,
-                members = members
+                members = members,
+                myPhotoData = (userProfile.value as? UiState.Success)?.data?.photoData
             )
             _isBusy.value = false
             res.fold(
