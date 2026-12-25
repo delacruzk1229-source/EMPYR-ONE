@@ -35,6 +35,8 @@ kotlin {
             implementation(compose.material3)
             implementation(compose.ui)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            implementation("dev.gitlive:firebase-auth:3.0.0")
+            implementation("dev.gitlive:firebase-firestore:3.0.0")
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
