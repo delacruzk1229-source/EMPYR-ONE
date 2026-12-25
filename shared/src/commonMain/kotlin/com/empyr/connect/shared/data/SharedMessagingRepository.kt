@@ -21,7 +21,7 @@ class SharedMessagingRepository(
 ) {
     fun observeConversations(uid: String): Flow<List<Conversation>> =
         db.collection(FirestoreSchema.CONVERSATIONS)
-            .whereArrayContains("participantUids", uid)
+            .where { "participantUids" contains uid }
             .snapshots
             .map { snapshot ->
                 snapshot.documents
@@ -34,7 +34,7 @@ class SharedMessagingRepository(
         db.collection(FirestoreSchema.CONVERSATIONS)
             .document(conversationId)
             .collection(FirestoreSchema.MESSAGES)
-            .whereArrayContains("participantUids", uid)
+            .where { "participantUids" contains uid }
             .snapshots
             .map { snapshot ->
                 snapshot.documents.map(::toChatMessage)
@@ -147,8 +147,8 @@ class SharedMessagingRepository(
             .distinctBy { it.ownerUid }
         require(additions.isNotEmpty()) { "Select at least one new member." }
 
-        db.runTransaction { transaction ->
-            val snapshot = transaction.get(ref)
+        db.runTransaction {
+            val snapshot = get(ref)
             require(snapshot.exists) { "This group chat could not be found." }
             val conversation = toConversation(snapshot)
             require(conversation.isGroup || conversation.groupName != null || conversationId.startsWith("grp_")) {
@@ -169,7 +169,7 @@ class SharedMessagingRepository(
                 photos[member.ownerUid] = member.photoData.orEmpty()
                 unread[member.ownerUid] = 0L
             }
-            transaction.update(
+            update(
                 ref,
                 mapOf(
                     "participantUids" to ids,
@@ -192,8 +192,8 @@ class SharedMessagingRepository(
             "Select another member to remove."
         }
         val ref = db.collection(FirestoreSchema.CONVERSATIONS).document(conversationId)
-        db.runTransaction { transaction ->
-            val snapshot = transaction.get(ref)
+        db.runTransaction {
+            val snapshot = get(ref)
             require(snapshot.exists) { "This group chat could not be found." }
             val conversation = toConversation(snapshot)
             require(conversation.isGroup || conversation.groupName != null || conversationId.startsWith("grp_")) {
@@ -202,7 +202,7 @@ class SharedMessagingRepository(
             require(callerUid in conversation.participantUids) { "You must be a member of this group." }
             require(memberUid in conversation.participantUids) { "That member is no longer in this group." }
 
-            transaction.update(
+            update(
                 ref,
                 mapOf(
                     "participantUids" to (conversation.participantUids - memberUid),
@@ -223,17 +223,17 @@ class SharedMessagingRepository(
     suspend fun removeDeletedAccountFromConversations(deletedUid: String) {
         require(deletedUid.isNotBlank())
         val matches = db.collection(FirestoreSchema.CONVERSATIONS)
-            .whereArrayContains("participantUids", deletedUid)
+            .where { "participantUids" contains deletedUid }
             .get()
             .documents
 
         matches.forEach { match ->
             val ref = db.collection(FirestoreSchema.CONVERSATIONS).document(match.id)
-            db.runTransaction { transaction ->
-                val fresh = transaction.get(ref)
+            db.runTransaction {
+                val fresh = get(ref)
                 if (!fresh.exists) return@runTransaction
                 val conversation = toConversation(fresh)
-                transaction.update(
+                update(
                     ref,
                     mapOf(
                         "participantUids" to (conversation.participantUids - deletedUid),
@@ -250,25 +250,23 @@ class SharedMessagingRepository(
     }
 
     private fun toConversation(document: DocumentSnapshot): Conversation {
-        fun <T> value(field: String, fallback: T): T =
-            runCatching { document.get<T?>(field) ?: fallback }.getOrDefault(fallback)
         fun timestamp(field: String): Long? =
             runCatching { document.get<Timestamp?>(field)?.toMilliseconds()?.toLong() }.getOrNull()
 
         return Conversation(
             id = document.id,
-            isGroup = value("isGroup", false),
+            isGroup = runCatching { document.get<Boolean>("isGroup") }.getOrDefault(false),
             groupName = runCatching { document.get<String?>("groupName") }.getOrNull(),
             groupPhotoData = runCatching { document.get<String?>("groupPhotoData") }.getOrNull(),
             createdByUid = runCatching { document.get<String?>("createdByUid") }.getOrNull(),
-            participantUids = value("participantUids", emptyList()),
-            participantNames = value("participantNames", emptyMap()),
-            participantInitials = value("participantInitials", emptyMap()),
-            participantPhotos = value("participantPhotos", emptyMap()),
-            lastMessage = value("lastMessage", ""),
-            lastSenderUid = value("lastSenderUid", ""),
-            unreadCounts = value("unreadCounts", emptyMap()),
-            deletedFor = value("deletedFor", emptyList()),
+            participantUids = runCatching { document.get<List<String>>("participantUids") }.getOrDefault(emptyList()),
+            participantNames = runCatching { document.get<Map<String, String>>("participantNames") }.getOrDefault(emptyMap()),
+            participantInitials = runCatching { document.get<Map<String, String>>("participantInitials") }.getOrDefault(emptyMap()),
+            participantPhotos = runCatching { document.get<Map<String, String>>("participantPhotos") }.getOrDefault(emptyMap()),
+            lastMessage = runCatching { document.get<String>("lastMessage") }.getOrDefault(""),
+            lastSenderUid = runCatching { document.get<String>("lastSenderUid") }.getOrDefault(""),
+            unreadCounts = runCatching { document.get<Map<String, Long>>("unreadCounts") }.getOrDefault(emptyMap()),
+            deletedFor = runCatching { document.get<List<String>>("deletedFor") }.getOrDefault(emptyList()),
             lastMessageAtEpochMillis = timestamp("lastMessageAt"),
             createdAtEpochMillis = timestamp("createdAt"),
             updatedAtEpochMillis = timestamp("updatedAt"),
@@ -276,18 +274,16 @@ class SharedMessagingRepository(
     }
 
     private fun toChatMessage(document: DocumentSnapshot): ChatMessage {
-        fun <T> value(field: String, fallback: T): T =
-            runCatching { document.get<T?>(field) ?: fallback }.getOrDefault(fallback)
         val createdAt = runCatching {
             document.get<Timestamp?>("createdAt")?.toMilliseconds()?.toLong()
         }.getOrNull()
         return ChatMessage(
             id = document.id,
-            conversationId = value("conversationId", ""),
-            participantUids = value("participantUids", emptyList()),
-            senderUid = value("senderUid", ""),
-            senderScreenName = value("senderScreenName", ""),
-            body = value("body", ""),
+            conversationId = runCatching { document.get<String>("conversationId") }.getOrDefault(""),
+            participantUids = runCatching { document.get<List<String>>("participantUids") }.getOrDefault(emptyList()),
+            senderUid = runCatching { document.get<String>("senderUid") }.getOrDefault(""),
+            senderScreenName = runCatching { document.get<String>("senderScreenName") }.getOrDefault(""),
+            body = runCatching { document.get<String>("body") }.getOrDefault(""),
             createdAtEpochMillis = createdAt,
         )
     }
