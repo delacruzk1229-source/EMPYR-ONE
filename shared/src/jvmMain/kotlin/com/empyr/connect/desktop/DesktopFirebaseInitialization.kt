@@ -29,8 +29,13 @@ fun initializeDesktopFirebase() {
         private val service = "EMPYR CONNECT Firebase"
 
         override fun store(key: String, value: String) = synchronized(lock) {
-            if (keyring == null) fallback[key] = value
-            else keyring?.setPassword(service, key, value)
+            if (keyring == null) {
+                fallback[key] = value
+            } else {
+                runCatching { keyring.setPassword(service, key, value) }
+                    .onFailure { fallback[key] = value }
+            }
+            Unit
         }
 
         override fun retrieve(key: String): String? = synchronized(lock) {
