@@ -498,6 +498,22 @@ class EmpyrViewModel(
         }
     }
 
+    fun addGroupMembers(convId: String, members: List<DirectoryMember>) {
+        if (!isApprovedMember.value) {
+            _statusMessage.tryEmit("Only approved members can manage group chats.")
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = socialRepository.addGroupMembers(convId, members)
+            _isBusy.value = false
+            result.fold(
+                onSuccess = { _statusMessage.tryEmit("New members added to the group chat.") },
+                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+            )
+        }
+    }
+
     fun updateGroupDetails(convId: String, groupName: String, groupPhotoBase64: String?) {
         runAction("Group chat updated.") {
             socialRepository.updateGroupDetails(convId, groupName, groupPhotoBase64)
