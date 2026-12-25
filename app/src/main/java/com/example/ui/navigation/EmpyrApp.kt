@@ -1,5 +1,9 @@
 package com.example.ui.navigation
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -17,15 +21,17 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.RocketLaunch
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -48,9 +54,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -71,7 +79,10 @@ import com.example.R
 import com.example.data.Conversation
 import com.example.data.EmpyrRepository
 import com.example.data.EmpyrSocialRepository
+import com.example.data.OFFICIAL_STARSHIP_ID
 import com.example.data.UiState
+import com.example.notifications.EmpyrNotificationHelper
+import com.example.ui.components.EmpyrEmptyState
 import com.example.ui.components.EmpyrLoadingBox
 import com.example.ui.components.FlowingGoldLoadingScreen
 import com.example.ui.components.GoldHairlineDivider
@@ -142,7 +153,7 @@ private data class PrimaryTab(
 private val primaryTabs = listOf(
     PrimaryTab(0, "HOME", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
     PrimaryTab(1, "MEMBERS", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_directory"),
-    PrimaryTab(2, "STARSHIPS", Icons.Filled.RocketLaunch, Icons.Outlined.RocketLaunch, "nav_starships"),
+    PrimaryTab(2, "MESSAGES", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_messages"),
     PrimaryTab(3, "COMMUNITY", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary, "nav_community"),
     PrimaryTab(4, "PROFILE", Icons.Filled.Badge, Icons.Outlined.Badge, "nav_profile")
 )
@@ -267,6 +278,97 @@ private fun AuthenticatedEmpyrShell(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val shellScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val databaseId = remember(context) { context.getString(R.string.firestore_database_id) }
+    val currentRouteRef by rememberUpdatedState(currentRoute)
+    val activeChatConvIdRef by rememberUpdatedState(navBackStackEntry?.arguments?.getString("convId"))
+    val preferencesRef by rememberUpdatedState(preferences)
+
+    var askedNotificationPermission by remember(currentUserId) { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            EmpyrNotificationHelper.syncFcmToken(context, databaseId, currentUserId)
+        }
+    }
+
+    LaunchedEffect(currentUserId, postLoginStep) {
+        if (postLoginStep == PostLoginStep.READY) {
+            EmpyrNotificationHelper.ensureChannels(context)
+            EmpyrNotificationHelper.syncFcmToken(context, databaseId, currentUserId)
+            if (!askedNotificationPermission &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !EmpyrNotificationHelper.hasNotificationPermission(context)
+            ) {
+                askedNotificationPermission = true
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    val seenUnreadByConv = remember(currentUserId) { mutableMapOf<String, Long>() }
+    var initializedConvAlerts by remember(currentUserId) { mutableStateOf(false) }
+    LaunchedEffect(conversationsState, currentUserId) {
+        val list = (conversationsState as? UiState.Success)?.data ?: return@LaunchedEffect
+        if (!initializedConvAlerts) {
+            list.forEach { conv ->
+                seenUnreadByConv[conv.id] = (conv.unreadCounts[currentUserId] ?: 0L).coerceAtLeast(0L)
+            }
+            initializedConvAlerts = true
+            return@LaunchedEffect
+        }
+        val prefs = preferencesRef
+        list.forEach { conv ->
+            val unread = (conv.unreadCounts[currentUserId] ?: 0L).coerceAtLeast(0L)
+            val prevUnread = seenUnreadByConv[conv.id] ?: 0L
+            seenUnreadByConv[conv.id] = unread
+            val isViewingThisChat = currentRouteRef == EmpyrRoutes.CHAT && activeChatConvIdRef == conv.id
+            if (prefs.notificationsEnabled &&
+                prefs.messageNotifications &&
+                !isViewingThisChat &&
+                unread > prevUnread &&
+                conv.lastSenderUid != currentUserId &&
+                conv.lastMessage.isNotBlank()
+            ) {
+                val title = if (conv.isGroup) {
+                    conv.groupName?.takeIf { it.isNotBlank() } ?: "Group Chat"
+                } else {
+                    conv.participantNames[conv.lastSenderUid]?.takeIf { it.isNotBlank() } ?: "New Message"
+                }
+                EmpyrNotificationHelper.showSystemNotification(
+                    context = context,
+                    title = title,
+                    body = conv.lastMessage,
+                    channelId = EmpyrNotificationHelper.CHANNEL_MESSAGES,
+                    notificationId = conv.id.hashCode() and 0x7FFFFFFF
+                )
+            }
+        }
+    }
+
+    val seenNotifIds = remember(currentUserId) { mutableSetOf<String>() }
+    var initializedNotifAlerts by remember(currentUserId) { mutableStateOf(false) }
+    LaunchedEffect(notificationsState, currentUserId) {
+        val list = (notificationsState as? UiState.Success)?.data ?: return@LaunchedEffect
+        if (!initializedNotifAlerts) {
+            seenNotifIds.addAll(list.map { it.id })
+            initializedNotifAlerts = true
+            return@LaunchedEffect
+        }
+        val prefs = preferencesRef
+        list.forEach { notif ->
+            if (seenNotifIds.add(notif.id) && !notif.read && prefs.notificationsEnabled) {
+                EmpyrNotificationHelper.showSystemNotification(
+                    context = context,
+                    title = notif.title.ifBlank { "EMPYR CONNECT" },
+                    body = notif.body.ifBlank { "You have a new update." },
+                    channelId = EmpyrNotificationHelper.CHANNEL_GENERAL,
+                    notificationId = notif.id.hashCode() and 0x7FFFFFFF
+                )
+            }
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.statusMessage.collect { msg ->
@@ -421,10 +523,25 @@ private fun AuthenticatedEmpyrShell(
                                     selected = selected,
                                     onClick = { navigateToTab(tab.index) },
                                     icon = {
-                                        Icon(
-                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label
-                                        )
+                                        if (tab.index == 2 && unreadMessagesCount > 0) {
+                                            BadgedBox(
+                                                badge = {
+                                                    Badge(containerColor = EmpyrGoldBright, contentColor = cs.background) {
+                                                        Text(if (unreadMessagesCount > 99) "99+" else unreadMessagesCount.toString())
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                    contentDescription = tab.label
+                                                )
+                                            }
+                                        } else {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = tab.label
+                                            )
+                                        }
                                     },
                                     label = {
                                         Text(
@@ -464,10 +581,25 @@ private fun AuthenticatedEmpyrShell(
                                 selected = selected,
                                 onClick = { navigateToTab(tab.index) },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
+                                    if (tab.index == 2 && unreadMessagesCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(containerColor = EmpyrGoldBright, contentColor = cs.background) {
+                                                    Text(if (unreadMessagesCount > 99) "99+" else unreadMessagesCount.toString())
+                                                }
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = tab.label
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    }
                                 },
                                 label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
                                 colors = NavigationRailItemDefaults.colors(
@@ -519,11 +651,9 @@ private fun AuthenticatedEmpyrShell(
                                                 ?.filter { it.isNotBlank() }
                                                 ?.joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } },
                                         onOpenDirectory = { navigateToTab(1) },
-                                        onOpenStarships = { navigateToTab(2) },
+                                        onOpenStarships = { navController.navigate(EmpyrRoutes.starshipDetail(OFFICIAL_STARSHIP_ID)) },
                                         onOpenCommunity = { navigateToTab(3) },
-                                        onOpenMessages = {
-                                            if (isApprovedMember) navController.navigate(EmpyrRoutes.MESSAGES)
-                                        },
+                                        onOpenMessages = { navigateToTab(2) },
                                         onOpenCalendar = { navController.navigate(EmpyrRoutes.CALENDAR) },
                                         onOpenBirthdays = { navController.navigate(EmpyrRoutes.BIRTHDAYS) },
                                         onOpenNotifications = { navController.navigate(EmpyrRoutes.NOTIFICATIONS) },
@@ -545,16 +675,37 @@ private fun AuthenticatedEmpyrShell(
                                             }
                                         }
                                     )
-                                    2 -> StarshipsScreen(
-                                        starshipsState = starshipsState,
-                                        directoryState = directoryState,
-                                        announcementsState = announcementsState,
-                                        eventsState = eventsState,
-                                        isRefreshing = isRefreshing,
-                                        onRefresh = viewModel::triggerRefresh,
-                                        onOpenAnnouncements = { navController.navigate(EmpyrRoutes.ANNOUNCEMENTS) },
-                                        onOpenEvents = { navController.navigate(EmpyrRoutes.EVENTS) }
-                                    )
+                                    2 -> if (isApprovedMember) {
+                                        MessagingInboxScreen(
+                                            currentUserId = currentUserId,
+                                            conversationsState = conversationsState,
+                                            directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
+                                            isRefreshing = isRefreshing,
+                                            onRefresh = viewModel::triggerRefresh,
+                                            onStartChatWithMember = { member ->
+                                                viewModel.openOrCreateConversation(member) { convId ->
+                                                    navController.navigate(EmpyrRoutes.chat(convId))
+                                                }
+                                            },
+                                            onCreateGroupChat = { name, photoB64, selected ->
+                                                viewModel.createGroupConversation(name, photoB64, selected) { convId ->
+                                                    navController.navigate(EmpyrRoutes.chat(convId))
+                                                }
+                                            },
+                                            onOpenConversation = { conv ->
+                                                navController.navigate(EmpyrRoutes.chat(conv.id))
+                                            },
+                                            onDeleteForSelf = viewModel::hideConversationForSelf,
+                                            onBack = { navigateToTab(0) },
+                                            showBackButton = false
+                                        )
+                                    } else {
+                                        EmpyrEmptyState(
+                                            icon = Icons.Outlined.ChatBubbleOutline,
+                                            title = "Messages Locked",
+                                            description = "Private messaging and group chats unlock once an Administrator approves your membership."
+                                        )
+                                    }
                                     3 -> CommunityFeedScreen(
                                         postsState = communityPostsState,
                                         currentUserId = currentUserId,
@@ -710,6 +861,11 @@ private fun AuthenticatedEmpyrShell(
                                             navController.navigate(EmpyrRoutes.chat(convId))
                                         }
                                     },
+                                    onCreateGroupChat = { name, photoB64, selected ->
+                                        viewModel.createGroupConversation(name, photoB64, selected) { convId ->
+                                            navController.navigate(EmpyrRoutes.chat(convId))
+                                        }
+                                    },
                                     onOpenConversation = { conv ->
                                         navController.navigate(EmpyrRoutes.chat(conv.id))
                                     },
@@ -743,6 +899,7 @@ private fun AuthenticatedEmpyrShell(
                                         observeMessages = viewModel::observeMessages,
                                         onMarkRead = viewModel::markConversationRead,
                                         onSendMessage = viewModel::sendMessage,
+                                        onUpdateGroupDetails = viewModel::updateGroupDetails,
                                         onBack = { navController.popBackStack() }
                                     )
                                 } else {

@@ -9,10 +9,13 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 
 val CinzelFontFamily = FontFamily(
-    Font(R.font.cinzel, FontWeight.Normal),
-    Font(R.font.cinzel, FontWeight.Medium),
-    Font(R.font.cinzel, FontWeight.SemiBold),
-    Font(R.font.cinzel, FontWeight.Bold)
+    Font(R.font.cinzel, FontWeight.Light),
+    Font(R.font.cinzel_semibold, FontWeight.Normal),
+    Font(R.font.cinzel_semibold, FontWeight.Medium),
+    Font(R.font.cinzel_semibold, FontWeight.SemiBold),
+    Font(R.font.cinzel_bold, FontWeight.Bold),
+    Font(R.font.cinzel_black, FontWeight.ExtraBold),
+    Font(R.font.cinzel_black, FontWeight.Black)
 )
 
 val InterFontFamily = FontFamily(
@@ -28,28 +31,28 @@ val PlusJakartaSansFontFamily = InterFontFamily
 val EmpyrTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = CinzelFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Black,
         fontSize = 34.sp,
         lineHeight = 42.sp,
         letterSpacing = 2.sp
     ),
     displayMedium = TextStyle(
         fontFamily = CinzelFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
         lineHeight = 32.sp,
         letterSpacing = 1.6.sp
     ),
     headlineLarge = TextStyle(
         fontFamily = CinzelFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = 1.2.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = CinzelFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
         letterSpacing = 0.8.sp

@@ -205,7 +205,7 @@ fun DirectoryScreen(
                                     MemberAvatarBadge(
                                         initials = member.avatarInitials,
                                         size = 52.dp,
-                                        highlightGold = member.tier == "FOUNDER",
+                                        highlightGold = member.tier in setOf("FOUNDER", "CO-FOUNDER", "COMMANDER", "ADMIN"),
                                         photoData = member.photoData
                                     )
                                     Spacer(Modifier.width(14.dp))
@@ -298,7 +298,7 @@ fun DirectoryScreen(
                     MemberAvatarBadge(
                         initials = member.avatarInitials,
                         size = 64.dp,
-                        highlightGold = member.tier == "FOUNDER",
+                        highlightGold = member.tier in setOf("FOUNDER", "CO-FOUNDER", "COMMANDER", "ADMIN"),
                         photoData = member.photoData
                     )
                     Spacer(Modifier.width(16.dp))

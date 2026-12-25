@@ -514,6 +514,9 @@ class EmpyrSocialRepository(
         otherScreenName: String,
         otherInitials: String
     ): Result<String> {
+        if (otherUid.isBlank() || otherUid == myUid) {
+            return Result.failure(IllegalArgumentException("Select another approved member to message."))
+        }
         val uids = listOf(myUid, otherUid).sorted()
         val convId = "conv_${uids[0].take(16)}_${uids[1].take(16)}"
         val path = "conversations/$convId"
@@ -537,7 +540,12 @@ class EmpyrSocialRepository(
             } else {
                 val existingDeleted = (snap.get("deletedFor") as? List<*>)?.filterIsInstance<String>().orEmpty()
                 if (myUid in existingDeleted) {
-                    ref.update(mapOf("deletedFor" to (existingDeleted - myUid))).await()
+                    ref.update(
+                        mapOf(
+                            "deletedFor" to (existingDeleted - myUid),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
                 }
             }
             Result.success(convId)
@@ -549,12 +557,89 @@ class EmpyrSocialRepository(
         }
     }
 
+    suspend fun createGroupConversation(
+        myUid: String,
+        myScreenName: String,
+        myInitials: String,
+        groupName: String,
+        groupPhotoBase64: String?,
+        members: List<DirectoryMember>
+    ): Result<String> {
+        val cleanName = groupName.trim().take(60)
+        if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Please enter a group chat name."))
+        val distinctMembers = members.filter { it.ownerUid.isNotBlank() && it.ownerUid != myUid }.distinctBy { it.ownerUid }
+        if (distinctMembers.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Select at least one member for the group chat."))
+        }
+        val uids = (listOf(myUid) + distinctMembers.map { it.ownerUid }).distinct().sorted()
+        val names = mutableMapOf(myUid to myScreenName.take(100))
+        val initials = mutableMapOf(myUid to myInitials.take(4))
+        val unread = mutableMapOf(myUid to 0L)
+        distinctMembers.forEach { m ->
+            names[m.ownerUid] = m.publicScreenName.take(100)
+            initials[m.ownerUid] = m.avatarInitials.ifBlank { "EM" }.take(4)
+            unread[m.ownerUid] = 0L
+        }
+        val convId = "grp_${shortId()}"
+        val path = "conversations/$convId"
+        return try {
+            val payload = mutableMapOf<String, Any?>(
+                "isGroup" to true,
+                "groupName" to cleanName,
+                "createdByUid" to myUid,
+                "participantUids" to uids,
+                "participantNames" to names,
+                "participantInitials" to initials,
+                "lastMessage" to "$myScreenName created the group \"$cleanName\"",
+                "lastSenderUid" to myUid,
+                "unreadCounts" to unread,
+                "deletedFor" to emptyList<String>(),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (!groupPhotoBase64.isNullOrBlank()) {
+                payload["groupPhotoData"] = groupPhotoBase64
+            }
+            db.collection("conversations").document(convId).set(payload).await()
+            Result.success(convId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateGroupDetails(
+        convId: String,
+        groupName: String,
+        groupPhotoBase64: String?
+    ): Result<Unit> {
+        requireUserId()
+        val cleanName = groupName.trim().take(60)
+        if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Group name cannot be empty."))
+        val path = "conversations/$convId"
+        return try {
+            val updates = mutableMapOf<String, Any?>(
+                "groupName" to cleanName,
+                "groupPhotoData" to (groupPhotoBase64?.takeIf { it.isNotBlank() } ?: ""),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("conversations").document(convId).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun sendMessage(conv: Conversation, senderScreenName: String, body: String): Result<Unit> {
         val uid = requireUserId()
         val clean = body.trim().take(2000)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
         val msgId = "msg_${shortId()}"
-        val otherUid = conv.participantUids.firstOrNull { it != uid }
         val path = "conversations/${conv.id}/messages/$msgId"
         return try {
             db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(
@@ -568,13 +653,17 @@ class EmpyrSocialRepository(
                 )
             ).await()
             val newUnread = conv.unreadCounts.toMutableMap()
-            if (otherUid != null) {
-                newUnread[otherUid] = (newUnread[otherUid] ?: 0L) + 1L
+            conv.participantUids.forEach { participantId ->
+                if (participantId == uid) {
+                    newUnread[participantId] = 0L
+                } else {
+                    newUnread[participantId] = (newUnread[participantId] ?: 0L) + 1L
+                }
             }
-            newUnread[uid] = 0L
+            val preview = if (conv.isGroup) "${senderScreenName.take(24)}: ${clean.take(150)}" else clean.take(180)
             db.collection("conversations").document(conv.id).update(
                 mapOf(
-                    "lastMessage" to clean.take(180),
+                    "lastMessage" to preview,
                     "lastSenderUid" to uid,
                     "lastMessageAt" to FieldValue.serverTimestamp(),
                     "unreadCounts" to newUnread,

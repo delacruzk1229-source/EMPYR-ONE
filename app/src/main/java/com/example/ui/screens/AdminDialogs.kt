@@ -52,13 +52,16 @@ fun ManageMemberDialog(
     member: UserProfile,
     starships: List<Starship>,
     onDismiss: () -> Unit,
-    onSave: (status: String, tier: String, starshipId: String, starshipName: String, position: String) -> Unit
+    onSave: (status: String, tier: String, starshipId: String, starshipName: String, position: String, role: String) -> Unit
 ) {
     val statuses = listOf("PENDING", "ACTIVE", "HONORARY", "SUSPENDED")
-    val tiers = listOf("APPLICANT", "MEMBER", "OFFICER", "FELLOW", "FOUNDER")
+    val tiers = listOf("APPLICANT", "MEMBER", "OFFICER", "ADMIN", "COMMANDER", "CO-FOUNDER", "FOUNDER")
+    val roles = listOf("MEMBER", "ADMIN")
+    val isFounderAdmin = member.email.equals(com.example.data.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
 
     var status by remember { mutableStateOf(member.membershipStatus) }
-    var tier by remember { mutableStateOf(member.tier) }
+    var tier by remember { mutableStateOf(member.tier.takeIf { it != "FELLOW" } ?: "MEMBER") }
+    var role by remember { mutableStateOf(if (isFounderAdmin) "ADMIN" else member.role.ifBlank { "MEMBER" }) }
     var selectedShipId by remember { mutableStateOf(member.starshipId.ifBlank { starships.firstOrNull()?.id.orEmpty() }) }
     var position by remember { mutableStateOf(member.position) }
 
@@ -67,7 +70,7 @@ fun ManageMemberDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = EmpyrCard,
-        title = { Text("Manage ${member.displayName}", color = EmpyrWhite) },
+        title = { Text("Manage ${member.publicScreenName}", color = EmpyrWhite) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -76,7 +79,33 @@ fun ManageMemberDialog(
                 Text("STANDING", color = EmpyrGoldBright)
                 ChipSelectRow(statuses, status) { status = it }
                 Text("TIER", color = EmpyrGoldBright)
-                ChipSelectRow(tiers, tier) { tier = it }
+                ChipSelectRow(tiers, tier) {
+                    tier = it
+                    if (it == "ADMIN" && !isFounderAdmin) {
+                        role = "ADMIN"
+                        if (status == "PENDING") status = "ACTIVE"
+                    }
+                }
+                Text("ADMIN ACCESS", color = EmpyrGoldBright)
+                if (isFounderAdmin) {
+                    Text(
+                        "Primary administrator account (always ADMIN).",
+                        color = EmpyrGraySecondary
+                    )
+                } else {
+                    ChipSelectRow(roles, role) {
+                        role = it
+                        if (it == "ADMIN" && status == "PENDING") {
+                            status = "ACTIVE"
+                        }
+                    }
+                    if (role == "ADMIN") {
+                        Text(
+                            "Full Admin Console access: approve members, manage posts, broadcasts, events & portal.",
+                            color = EmpyrGoldBright
+                        )
+                    }
+                }
                 if (starships.isNotEmpty()) {
                     Text("STARSHIP", color = EmpyrGoldBright)
                     ChipSelectRow(
@@ -97,7 +126,7 @@ fun ManageMemberDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(status, tier, selectedShipId, selectedShipName, position) }) {
+            TextButton(onClick = { onSave(status, tier, selectedShipId, selectedShipName, position, role) }) {
                 Text("SAVE", color = EmpyrGoldBright)
             }
         },

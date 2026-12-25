@@ -206,10 +206,10 @@ fun FlowingGoldLoadingScreen(
                 text = "EMPYR\nINTERNATIONAL",
                 style = MaterialTheme.typography.displayLarge.copy(
                     fontFamily = CinzelFontFamily,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Black,
                     fontSize = 31.sp,
                     lineHeight = 38.sp,
-                    letterSpacing = 3.2.sp
+                    letterSpacing = 2.6.sp
                 ),
                 textAlign = TextAlign.Center,
                 maxLines = 2,

@@ -423,6 +423,43 @@ class EmpyrViewModel(
         }
     }
 
+    fun createGroupConversation(
+        groupName: String,
+        groupPhotoBase64: String?,
+        members: List<DirectoryMember>,
+        onOpened: (String) -> Unit
+    ) {
+        if (!isApprovedMember.value) {
+            _statusMessage.tryEmit("Group chats are available to approved members only.")
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = socialRepository.createGroupConversation(
+                myUid = currentUserId,
+                myScreenName = currentMemberName(),
+                myInitials = currentMemberInitials(),
+                groupName = groupName,
+                groupPhotoBase64 = groupPhotoBase64,
+                members = members
+            )
+            _isBusy.value = false
+            res.fold(
+                onSuccess = { convId ->
+                    _statusMessage.tryEmit("Group chat created.")
+                    onOpened(convId)
+                },
+                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+            )
+        }
+    }
+
+    fun updateGroupDetails(convId: String, groupName: String, groupPhotoBase64: String?) {
+        runAction("Group chat updated.") {
+            socialRepository.updateGroupDetails(convId, groupName, groupPhotoBase64)
+        }
+    }
+
     suspend fun fetchConversation(convId: String): Conversation? =
         socialRepository.fetchConversation(convId)
 
@@ -483,13 +520,16 @@ class EmpyrViewModel(
         tier: String,
         starshipId: String,
         starshipName: String,
-        position: String
+        position: String,
+        role: String = target.role
     ) {
-        runAction("${target.publicScreenName} updated to $status.") {
+        val label = if (role == "ADMIN") "$status • ADMIN" else status
+        runAction("${target.publicScreenName} updated to $label.") {
             repository.adminUpdateMember(
                 target, status, tier,
                 OFFICIAL_STARSHIP_ID, OFFICIAL_STARSHIP_NAME,
-                position, currentMemberName()
+                position, currentMemberName(),
+                role = role
             )
         }
     }

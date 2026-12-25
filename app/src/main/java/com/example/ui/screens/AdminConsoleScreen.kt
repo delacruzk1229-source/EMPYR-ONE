@@ -82,7 +82,7 @@ fun AdminConsoleScreen(
     auditLogsState: UiState<List<AuditLog>>,
     initialTab: String = "OVERVIEW",
     onSeedSampleData: () -> Unit,
-    onUpdateMember: (UserProfile, String, String, String, String, String) -> Unit,
+    onUpdateMember: (UserProfile, String, String, String, String, String, String) -> Unit,
     onSaveStarship: (String?, String, String, String, String, String, String, String, String, String, Long, Long) -> Unit,
     onPublishAnnouncement: (String, String, String, String, Boolean, String) -> Unit,
     onDeleteAnnouncement: (Announcement) -> Unit,
@@ -241,12 +241,15 @@ fun AdminConsoleScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(member.displayName, style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
+                                        Text(member.publicScreenName, style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
                                         Text(member.email ?: member.memberId, style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
                                         Spacer(Modifier.height(6.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             StatusPill(label = member.membershipStatus, tone = statusToneFor(member.membershipStatus))
                                             StatusPill(label = member.tier, tone = statusToneFor(member.tier))
+                                            if (member.role == "ADMIN") {
+                                                StatusPill(label = "ADMIN", tone = StatusTone.GOLD)
+                                            }
                                         }
                                     }
                                     IconButton(onClick = { editingMember = member }) {
@@ -426,8 +429,8 @@ fun AdminConsoleScreen(
             member = member,
             starships = starships,
             onDismiss = { editingMember = null },
-            onSave = { status, tier, shipId, shipName, pos ->
-                onUpdateMember(member, status, tier, shipId, shipName, pos)
+            onSave = { status, tier, shipId, shipName, pos, role ->
+                onUpdateMember(member, status, tier, shipId, shipName, pos, role)
                 editingMember = null
             }
         )

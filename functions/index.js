@@ -1,0 +1,116 @@
+const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore } = require("firebase-admin/firestore");
+const { getMessaging } = require("firebase-admin/messaging");
+
+initializeApp();
+
+const DATABASE_ID = "ai-studio-android-empyrone-08c01561-9dae-4159-aa14-039c64ac41da";
+const db = getFirestore(DATABASE_ID);
+const messaging = getMessaging();
+
+async function sendToUserTokens(userId, payload) {
+  const snap = await db.collection("users").doc(userId).collection("fcmTokens").get();
+  if (snap.empty) return;
+
+  const docs = snap.docs;
+  const tokens = docs.map((d) => d.data().token).filter(Boolean);
+  if (tokens.length === 0) return;
+
+  const response = await messaging.sendEachForMulticast({
+    tokens,
+    notification: {
+      title: payload.title,
+      body: payload.body,
+    },
+    data: {
+      title: payload.title,
+      body: payload.body,
+      type: payload.type || "general",
+    },
+    android: {
+      priority: "high",
+      notification: {
+        channelId: payload.type === "message" ? "empyr_messages" : "empyr_general",
+      },
+    },
+  });
+
+  // Clean up expired/invalid tokens automatically
+  const removals = [];
+  response.responses.forEach((res, idx) => {
+    if (!res.success && res.error && (
+      res.error.code === "messaging/registration-token-not-registered" ||
+      res.error.code === "messaging/invalid-registration-token"
+    )) {
+      removals.push(docs[idx].ref.delete());
+    }
+  });
+  await Promise.all(removals);
+}
+
+// 1. Direct Messages & Group Chats
+exports.onNewChatMessage = onDocumentCreated(
+  {
+    document: "conversations/{convId}/messages/{msgId}",
+    database: DATABASE_ID,
+  },
+  async (event) => {
+    const msg = event.data?.data();
+    if (!msg) return;
+    const convSnap = await db.collection("conversations").doc(event.params.convId).get();
+    const conv = convSnap.data() || {};
+    const recipients = (msg.participantUids || []).filter((uid) => uid !== msg.senderUid);
+    const title = conv.isGroup
+      ? `${conv.groupName || "Group Chat"}`
+      : (msg.senderScreenName || "New Message");
+    const body = conv.isGroup
+      ? `${msg.senderScreenName || "Member"}: ${msg.body || ""}`.slice(0, 180)
+      : (msg.body || "").slice(0, 180);
+
+    await Promise.all(
+      recipients.map((uid) => sendToUserTokens(uid, { title, body, type: "message" }))
+    );
+  }
+);
+
+// 2. Targeted In-App Notifications
+exports.onNewUserNotification = onDocumentCreated(
+  {
+    document: "notifications/{notifId}",
+    database: DATABASE_ID,
+  },
+  async (event) => {
+    const notif = event.data?.data();
+    if (!notif || !notif.userId) return;
+    await sendToUserTokens(notif.userId, {
+      title: notif.title || "EMPYR CONNECT",
+      body: notif.body || "You have a new update.",
+      type: "general",
+    });
+  }
+);
+
+// 3. Official Announcements
+exports.onNewAnnouncement = onDocumentCreated(
+  {
+    document: "announcements/{annId}",
+    database: DATABASE_ID,
+  },
+  async (event) => {
+    const ann = event.data?.data();
+    if (!ann || ann.status !== "PUBLISHED") return;
+    const usersSnap = await db.collection("users")
+      .where("membershipStatus", "in", ["ACTIVE", "HONORARY"])
+      .get();
+    await Promise.all(
+      usersSnap.docs.map((doc) =>
+        sendToUserTokens(doc.id, {
+          title: `EMPYR Announcement: ${ann.title || "Update"}`,
+          body: (ann.body || "").slice(0, 180),
+          type: "general",
+        })
+      )
+    );
+  }
+);

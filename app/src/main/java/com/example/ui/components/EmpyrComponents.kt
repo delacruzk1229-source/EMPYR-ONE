@@ -191,7 +191,7 @@ fun MetallicShimmerText(
 
     if (boldEmboss) {
         val fontSizeVal = if (style.fontSize.value > 0f) style.fontSize.value else 22f
-        val strokePx = (fontSizeVal * 0.052f * density).coerceIn(1.1f, 5.5f)
+        val strokePx = (fontSizeVal * 0.026f * density).coerceIn(0.8f, 3.2f)
         Box(modifier = modifier) {
             // Subtle dark carved depth shadow
             Text(
@@ -585,10 +585,10 @@ fun StatusPill(
 enum class StatusTone { GOLD, SUCCESS, WARNING, URGENT, INFO, NEUTRAL }
 
 fun statusToneFor(value: String): StatusTone = when (value.uppercase()) {
-    "ACTIVE", "PUBLISHED", "CHECKED_IN", "HONORARY", "FOUNDER" -> StatusTone.SUCCESS
+    "ACTIVE", "PUBLISHED", "CHECKED_IN", "HONORARY", "FOUNDER", "CO-FOUNDER" -> StatusTone.SUCCESS
     "PENDING", "CHARTERING", "IMPORTANT", "WARNING" -> StatusTone.WARNING
     "URGENT", "SUSPENDED", "CANCELLED" -> StatusTone.URGENT
-    "FELLOW", "OFFICER", "EXECUTIVE", "REGISTERED" -> StatusTone.GOLD
+    "COMMANDER", "ADMIN", "OFFICER", "EXECUTIVE", "REGISTERED" -> StatusTone.GOLD
     "COMPLETED", "DRAFT", "ARCHIVED" -> StatusTone.NEUTRAL
     else -> StatusTone.INFO
 }

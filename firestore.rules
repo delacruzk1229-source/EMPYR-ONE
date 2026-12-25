@@ -64,7 +64,7 @@ service cloud.firestore {
              data.memberId is string && data.memberId.size() >= 3 && data.memberId.size() <= 40 &&
              data.role in ['MEMBER', 'ADMIN'] &&
              data.membershipStatus in ['PENDING', 'ACTIVE', 'HONORARY', 'SUSPENDED'] &&
-             data.tier in ['APPLICANT', 'MEMBER', 'OFFICER', 'FELLOW', 'FOUNDER'] &&
+             data.tier in ['APPLICANT', 'MEMBER', 'OFFICER', 'ADMIN', 'COMMANDER', 'CO-FOUNDER', 'FOUNDER'] &&
              data.starshipId is string && data.starshipId.size() <= 128 &&
              data.starshipName is string && data.starshipName.size() <= 100 &&
              data.position is string && data.position.size() <= 100 &&
@@ -98,7 +98,7 @@ service cloud.firestore {
              data.starshipId is string && data.starshipId.size() >= 1 && data.starshipId.size() <= 128 &&
              data.starshipName is string && data.starshipName.size() >= 1 && data.starshipName.size() <= 100 &&
              data.division is string && data.division.size() >= 1 && data.division.size() <= 80 &&
-             data.tier in ['APPLICANT', 'MEMBER', 'OFFICER', 'FELLOW', 'FOUNDER'] &&
+             data.tier in ['APPLICANT', 'MEMBER', 'OFFICER', 'ADMIN', 'COMMANDER', 'CO-FOUNDER', 'FOUNDER'] &&
              data.status in ['ACTIVE', 'HONORARY', 'PENDING'] &&
              data.directoryStatus in ['PUBLISHED', 'PENDING', 'ARCHIVED'] &&
              data.joinedYear is int && data.joinedYear >= 2000 && data.joinedYear <= 2100 &&
@@ -279,6 +279,16 @@ service cloud.firestore {
                                  incoming().themeMode in ['DARK', 'LIGHT'] &&
                                  isValidTimestamp(incoming().updatedAt);
         allow delete: if false;
+      }
+
+      // Per-user FCM device tokens (strictly owner-isolated; Cloud Functions Admin SDK reads them server-side)
+      match /fcmTokens/{tokenId} {
+        allow get, list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(tokenId) &&
+                                 incoming().token is string && incoming().token.size() >= 10 && incoming().token.size() <= 4096 &&
+                                 incoming().platform == 'android' &&
+                                 isValidTimestamp(incoming().updatedAt);
+        allow delete: if isOwner(userId);
       }
     }
 
@@ -606,19 +616,24 @@ service cloud.firestore {
 
     // 17. Private Messaging (STRICTLY approved members & participants ONLY; pending denied!)
     match /conversations/{convId} {
-      allow get: if isApprovedMember() && isValidId(convId) &&
-                    request.auth.uid in existing().participantUids;
+      allow get: if isApprovedMember() && isValidId(convId) && (
+                    resource == null ||
+                    request.auth.uid in resource.data.participantUids
+                  );
       allow list: if isApprovedMember() &&
                      request.auth.uid in resource.data.participantUids;
       allow create: if isApprovedMember() && isValidId(convId) &&
                        incoming().participantUids is list &&
-                       incoming().participantUids.size() == 2 &&
+                       incoming().participantUids.size() >= 2 &&
+                       incoming().participantUids.size() <= 50 &&
                        request.auth.uid in incoming().participantUids &&
+                       (!('groupPhotoData' in incoming()) || incoming().groupPhotoData == null || (incoming().groupPhotoData is string && incoming().groupPhotoData.size() <= 350000)) &&
                        isValidTimestamp(incoming().createdAt) &&
                        isValidTimestamp(incoming().updatedAt);
       allow update: if isApprovedMember() && isValidId(convId) &&
                        request.auth.uid in existing().participantUids &&
                        incoming().participantUids == existing().participantUids &&
+                       (!('groupPhotoData' in incoming()) || incoming().groupPhotoData == null || (incoming().groupPhotoData is string && incoming().groupPhotoData.size() <= 350000)) &&
                        isValidTimestamp(incoming().updatedAt);
       allow delete: if false;
 

@@ -640,7 +640,8 @@ class EmpyrRepository(
         starshipId: String,
         starshipName: String,
         position: String,
-        adminName: String
+        adminName: String,
+        role: String = targetUser.role
     ): Result<Unit> {
         val uid = requireUserId()
         val path = "users/${targetUser.userId}"
@@ -648,8 +649,11 @@ class EmpyrRepository(
             val screenNameSafe = targetUser.publicScreenName.take(100)
             val shipIdSafe = OFFICIAL_STARSHIP_ID
             val shipNameSafe = OFFICIAL_STARSHIP_NAME
+            val isBootstrappedTarget = targetUser.email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
+            val safeRole = if (isBootstrappedTarget) "ADMIN" else if (role == "ADMIN") "ADMIN" else "MEMBER"
             db.collection("users").document(targetUser.userId).update(
                 mapOf(
+                    "role" to safeRole,
                     "membershipStatus" to status,
                     "tier" to tier,
                     "starshipId" to shipIdSafe,
@@ -658,6 +662,33 @@ class EmpyrRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            // Sync trusted admins/{uid} roster so Firestore rules grant/revoke full Admin permissions
+            val adminRef = db.collection("admins").document(targetUser.userId)
+            if (safeRole == "ADMIN") {
+                val adminSnap = adminRef.get().await()
+                if (adminSnap.exists()) {
+                    adminRef.update(
+                        mapOf(
+                            "label" to screenNameSafe,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    adminRef.set(
+                        mapOf(
+                            "userId" to targetUser.userId,
+                            "label" to screenNameSafe,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            } else if (!isBootstrappedTarget) {
+                val adminSnap = adminRef.get().await()
+                if (adminSnap.exists()) {
+                    adminRef.delete().await()
+                }
+            }
             // Sync live QR verification token validity whenever admin changes status
             val token = targetUser.verificationToken?.takeIf { it.isNotBlank() }
             if (token != null) {
@@ -718,7 +749,8 @@ class EmpyrRepository(
                     ).await()
                 }
             }
-            appendAuditLog(uid, adminName, "MEMBER_UPDATED", "Set $screenNameSafe to $status ($tier) in $shipNameSafe.")
+            val roleNote = if (safeRole == "ADMIN") " [ADMIN]" else ""
+            appendAuditLog(uid, adminName, "MEMBER_UPDATED", "Set $screenNameSafe to $status ($tier)$roleNote in $shipNameSafe.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

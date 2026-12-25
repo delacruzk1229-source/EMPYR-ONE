@@ -254,7 +254,7 @@ fun StarshipsScreen(
                                 MemberAvatarBadge(
                                     initials = member.avatarInitials,
                                     size = 46.dp,
-                                    highlightGold = member.tier == "FOUNDER"
+                                    highlightGold = member.tier in setOf("FOUNDER", "CO-FOUNDER", "COMMANDER", "ADMIN")
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {

@@ -334,9 +334,14 @@ data class CommunityImage(
 @IgnoreExtraProperties
 data class Conversation(
     @DocumentId val id: String = "",
+    val isGroup: Boolean = false,
+    val groupName: String? = null,
+    val groupPhotoData: String? = null,
+    val createdByUid: String? = null,
     val participantUids: List<String> = emptyList(),
     val participantNames: Map<String, String> = emptyMap(),
     val participantInitials: Map<String, String> = emptyMap(),
+    val participantPhotos: Map<String, String> = emptyMap(),
     val lastMessage: String = "",
     val lastSenderUid: String = "",
     val unreadCounts: Map<String, Long> = emptyMap(),

@@ -242,9 +242,9 @@ fun AuthScreen(
                         text = "EMPYR CONNECT",
                         style = MaterialTheme.typography.displayLarge.copy(
                             fontFamily = CinzelFontFamily,
-                            fontSize = 33.sp,
-                            letterSpacing = 3.2.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 32.sp,
+                            letterSpacing = 2.6.sp,
+                            fontWeight = FontWeight.Black
                         ),
                         textAlign = TextAlign.Center,
                         durationMillis = 3200,

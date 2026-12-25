@@ -91,11 +91,23 @@ fun CalendarScreen(
     onBack: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    var viewMode by remember { mutableStateOf("AGENDA") }
+    val today = remember(currentTimeZoneId) { todayKey(currentTimeZoneId) }
+    var viewMode by remember { mutableStateOf("MONTH") }
+    var displayedYear by remember(today) { mutableStateOf(today.year) }
+    var displayedMonth by remember(today) { mutableStateOf(today.month) }
+    var selectedDay by remember(today) { mutableStateOf(today) }
     var showZonePicker by remember { mutableStateOf(false) }
 
     val events = (eventsState as? UiState.Success)?.data.orEmpty()
     val birthdays = (birthdaysState as? UiState.Success)?.data.orEmpty().filter { !it.hidden }
+
+    val eventsByDay = remember(events, currentTimeZoneId) {
+        events.mapNotNull { ev -> eventDayKey(ev, currentTimeZoneId)?.let { it to ev } }
+            .groupBy({ it.first }, { it.second })
+    }
+    val birthdaysByMonthDay = remember(birthdays) {
+        birthdays.groupBy { it.month.toInt() to it.day.toInt() }
+    }
 
     Column(
         modifier = Modifier
@@ -121,8 +133,9 @@ fun CalendarScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
-                "AGENDA" to "Agenda",
-                "UPCOMING" to "Upcoming",
+                "MONTH" to "Month",
+                "YEAR" to "Year",
+                "DAY" to "Day",
                 "BIRTHDAYS" to "Birthdays",
                 "REMINDERS" to "Reminders"
             ).forEach { (id, label) ->
@@ -140,6 +153,189 @@ fun CalendarScreen(
             modifier = Modifier.weight(1f)
         ) {
             when (viewMode) {
+                "MONTH" -> {
+                    val monthEventDays = eventsByDay.keys
+                        .filter { it.year == displayedYear && it.month == displayedMonth }
+                        .map { it.day }.toSet()
+                    val monthBirthdayDays = birthdays
+                        .filter { it.month.toInt() == displayedMonth }
+                        .map { it.day.toInt() }.toSet()
+                    val dayEvents = eventsByDay[selectedDay].orEmpty()
+                    val dayBirthdays = birthdaysByMonthDay[selectedDay.month to selectedDay.day].orEmpty()
+
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            CalendarNavBar(
+                                title = monthTitle(displayedYear, displayedMonth),
+                                jumpLabel = "TODAY",
+                                onPrev = {
+                                    val (y, m) = shiftMonth(displayedYear, displayedMonth, -1)
+                                    displayedYear = y; displayedMonth = m
+                                },
+                                onNext = {
+                                    val (y, m) = shiftMonth(displayedYear, displayedMonth, 1)
+                                    displayedYear = y; displayedMonth = m
+                                },
+                                onJumpToday = {
+                                    displayedYear = today.year
+                                    displayedMonth = today.month
+                                    selectedDay = today
+                                }
+                            )
+                        }
+                        item {
+                            MonthCalendarGrid(
+                                year = displayedYear,
+                                month = displayedMonth,
+                                today = today,
+                                selected = selectedDay,
+                                eventDays = monthEventDays,
+                                birthdayDays = monthBirthdayDays,
+                                onSelectDay = { key ->
+                                    selectedDay = key
+                                    displayedYear = key.year
+                                    displayedMonth = key.month
+                                }
+                            )
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = fullDayTitle(selectedDay),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = EmpyrGoldBright
+                                )
+                                TextButton(onClick = { viewMode = "DAY" }) {
+                                    Text("Open Day View", color = EmpyrGoldBright)
+                                }
+                            }
+                        }
+                        if (dayEvents.isEmpty() && dayBirthdays.isEmpty()) {
+                            item {
+                                EmpyrSurfaceCard {
+                                    Text(
+                                        text = "No events or birthdays on this date.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            items(dayEvents, key = { "me_${it.id}" }) { event ->
+                                CalendarEventCard(event, currentTimeZoneId)
+                            }
+                            items(dayBirthdays, key = { "mb_${it.userId}" }) { b ->
+                                CalendarBirthdayCard(b)
+                            }
+                        }
+                    }
+                }
+                "YEAR" -> {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            CalendarNavBar(
+                                title = displayedYear.toString(),
+                                jumpLabel = "THIS YEAR",
+                                onPrev = { displayedYear -= 1 },
+                                onNext = { displayedYear += 1 },
+                                onJumpToday = {
+                                    displayedYear = today.year
+                                    displayedMonth = today.month
+                                    selectedDay = today
+                                }
+                            )
+                        }
+                        items((1..12).chunked(2)) { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { m ->
+                                    val mEventDays = eventsByDay.keys
+                                        .filter { it.year == displayedYear && it.month == m }
+                                        .map { it.day }.toSet()
+                                    val mEventCount = eventsByDay.entries
+                                        .filter { it.key.year == displayedYear && it.key.month == m }
+                                        .sumOf { it.value.size }
+                                    val mBirthdayDays = birthdays
+                                        .filter { it.month.toInt() == m }
+                                        .map { it.day.toInt() }.toSet()
+                                    MiniMonthCard(
+                                        year = displayedYear,
+                                        month = m,
+                                        today = today,
+                                        eventCount = mEventCount,
+                                        birthdayCount = birthdays.count { it.month.toInt() == m },
+                                        eventDays = mEventDays,
+                                        birthdayDays = mBirthdayDays,
+                                        onClick = {
+                                            displayedMonth = m
+                                            selectedDay = CalendarDayKey(displayedYear, m, 1)
+                                            viewMode = "MONTH"
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                "DAY" -> {
+                    val dayEvents = eventsByDay[selectedDay].orEmpty()
+                    val dayBirthdays = birthdaysByMonthDay[selectedDay.month to selectedDay.day].orEmpty()
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            CalendarNavBar(
+                                title = fullDayTitle(selectedDay),
+                                jumpLabel = "TODAY",
+                                onPrev = {
+                                    selectedDay = shiftDay(selectedDay, -1)
+                                    displayedYear = selectedDay.year
+                                    displayedMonth = selectedDay.month
+                                },
+                                onNext = {
+                                    selectedDay = shiftDay(selectedDay, 1)
+                                    displayedYear = selectedDay.year
+                                    displayedMonth = selectedDay.month
+                                },
+                                onJumpToday = {
+                                    selectedDay = today
+                                    displayedYear = today.year
+                                    displayedMonth = today.month
+                                }
+                            )
+                        }
+                        if (dayEvents.isEmpty() && dayBirthdays.isEmpty()) {
+                            item {
+                                EmpyrEmptyState(
+                                    icon = Icons.Default.CalendarMonth,
+                                    title = "Nothing Scheduled",
+                                    description = "No official events or birthdays fall on ${fullDayTitle(selectedDay)}."
+                                )
+                            }
+                        } else {
+                            items(dayEvents, key = { "de_${it.id}" }) { event ->
+                                CalendarEventCard(event, currentTimeZoneId)
+                            }
+                            items(dayBirthdays, key = { "db_${it.userId}" }) { b ->
+                                CalendarBirthdayCard(b)
+                            }
+                        }
+                    }
+                }
                 "REMINDERS" -> {
                     Column(
                         modifier = Modifier
@@ -186,57 +382,7 @@ fun CalendarScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(birthdays.sortedBy { daysUntilBirthday(it.month, it.day, currentTimeZoneId) }, key = { it.userId }) { b ->
-                                EmpyrSurfaceCard {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Cake, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(22.dp))
-                                        Spacer(Modifier.width(12.dp))
-                                        Column {
-                                            Text(b.empyrScreenName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = cs.onSurface)
-                                            Text(birthdayLabel(b.month, b.day), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    val displayed = if (viewMode == "UPCOMING") events.filter { it.status == "UPCOMING" } else events
-                    if (displayed.isEmpty()) {
-                        EmpyrEmptyState(
-                            icon = Icons.Default.CalendarMonth,
-                            title = "No Events on Calendar",
-                            description = "Official EMPYR INTERNATIONAL events will appear here in your local time zone."
-                        )
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(displayed, key = { it.id }) { event ->
-                                EmpyrSurfaceCard(featured = event.status == "UPCOMING") {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            StatusPill(label = event.category, tone = StatusTone.GOLD)
-                                            StatusPill(label = event.status, tone = if (event.status == "UPCOMING") StatusTone.SUCCESS else StatusTone.NEUTRAL)
-                                        }
-                                        Text(event.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                                        Text(
-                                            text = formatEventLocalTime(event, currentTimeZoneId),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = EmpyrGoldBright
-                                        )
-                                        Text(
-                                            text = event.onlinePlatform?.takeIf { it.isNotBlank() }?.let { "${event.location} • Online: $it" } ?: event.location,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant
-                                        )
-                                    }
-                                }
+                                CalendarBirthdayCard(b)
                             }
                         }
                     }

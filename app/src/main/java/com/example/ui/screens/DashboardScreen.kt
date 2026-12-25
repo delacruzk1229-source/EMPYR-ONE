@@ -190,8 +190,8 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontFamily = CinzelFontFamily,
                                     fontSize = 17.sp,
-                                    letterSpacing = 1.7.sp,
-                                    fontWeight = FontWeight.Bold
+                                    letterSpacing = 1.4.sp,
+                                    fontWeight = FontWeight.Black
                                 ),
                                 maxLines = 1,
                                 durationMillis = 3800,
@@ -206,38 +206,6 @@ fun DashboardScreen(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (isApprovedMember) {
-                            Box {
-                                IconButton(
-                                    onClick = onOpenMessages,
-                                    modifier = Modifier
-                                        .shadow(if (dark) 4.dp else 1.dp, CircleShape)
-                                        .clip(CircleShape)
-                                        .background(cs.surface)
-                                        .border(1.dp, EmpyrGold.copy(alpha = 0.45f), CircleShape)
-                                        .testTag("dashboard_messages_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ChatBubble,
-                                        contentDescription = "Messages",
-                                        tint = if (dark) EmpyrGoldBright else cs.primary,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                if (unreadMessagesCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(top = 6.dp, end = 6.dp)
-                                            .size(9.dp)
-                                            .clip(CircleShape)
-                                            .background(EmpyrGoldBright)
-                                            .border(1.dp, cs.background, CircleShape)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(8.dp))
-                        }
                         Box {
                             IconButton(
                                 onClick = onOpenNotifications,
