@@ -80,6 +80,7 @@ fun MessagingInboxScreen(
     onStartChatWithMember: (DirectoryMember) -> Unit,
     onCreateGroupChat: (groupName: String, groupPhotoBase64: String?, members: List<DirectoryMember>) -> Unit = { _, _, _ -> },
     onOpenConversation: (Conversation) -> Unit,
+    onOpenMemberProfile: (String) -> Unit = {},
     onDeleteForSelf: (Conversation) -> Unit,
     onBack: () -> Unit,
     showBackButton: Boolean = true
@@ -208,7 +209,10 @@ fun MessagingInboxScreen(
                                                 initials = initials,
                                                 size = 44.dp,
                                                 highlightGold = unread > 0 || conv.isGroup,
-                                                photoData = photoData
+                                                photoData = photoData,
+                                                modifier = if (!conv.isGroup && otherUid.isNotBlank()) {
+                                                    Modifier.clickable { onOpenMemberProfile(otherUid) }
+                                                } else Modifier
                                             )
                                             Spacer(Modifier.width(12.dp))
                                             Column {
