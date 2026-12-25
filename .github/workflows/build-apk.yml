@@ -6,6 +6,7 @@ on:
       - main
       - feature/app-improvements
       - fix/message-avatars-group-name-birthdays
+      - fix/member-delete-and-directory-photos
   workflow_dispatch:
 
 permissions:
