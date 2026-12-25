@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -83,6 +87,7 @@ import com.example.ui.theme.InterFontFamily
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import kotlin.math.abs
 import java.util.Date
 import java.util.Locale
 
@@ -106,6 +111,7 @@ fun CommunityFeedScreen(
     onAddComment: (CommunityPost, String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -189,6 +195,25 @@ fun CommunityFeedScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .pointerInput(filter, swipeThresholdPx) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            totalDrag += dragAmount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (abs(totalDrag) >= swipeThresholdPx) {
+                                val filters = listOf("LATEST", "MOST_LIKED", "MINE")
+                                val currentIndex = filters.indexOf(filter).coerceAtLeast(0)
+                                val nextIndex = (currentIndex + if (totalDrag < 0f) 1 else -1)
+                                    .coerceIn(filters.indices)
+                                filter = filters[nextIndex]
+                            }
+                        },
+                        onDragCancel = { totalDrag = 0f }
+                    )
+                }
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
