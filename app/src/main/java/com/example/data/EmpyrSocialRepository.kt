@@ -614,7 +614,14 @@ class EmpyrSocialRepository(
                 .whereArrayContains("participantUids", myUid)
                 .get().await()
                 .toObjects(Conversation::class.java)
-                .firstOrNull { it.participantUids.toSet() == uids.toSet() && myUid !in it.deletedFor }
+                .firstOrNull { conversation ->
+                    val isGroupConversation = conversation.isGroup ||
+                        conversation.id.startsWith("grp_") ||
+                        !conversation.groupName.isNullOrBlank()
+                    !isGroupConversation &&
+                        conversation.participantUids.toSet() == uids.toSet() &&
+                        myUid !in conversation.deletedFor
+                }
 
             if (existing != null) {
                 db.collection("conversations").document(existing.id).update(
