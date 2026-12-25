@@ -94,6 +94,7 @@ import com.example.ui.theme.EmpyrGrayTertiary
 import com.example.ui.theme.EmpyrInfo
 import com.example.ui.theme.EmpyrInfoBg
 import com.example.ui.theme.EmpyrIvory
+import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.EmpyrMetallicSurfaceGradient
 import com.example.ui.theme.EmpyrObsidian
 import com.example.ui.theme.EmpyrRichBlack
