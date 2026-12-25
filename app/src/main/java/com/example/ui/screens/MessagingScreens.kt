@@ -100,7 +100,7 @@ fun MessagingInboxScreen(
     val filtered = remember(conversations, search) {
         if (search.isBlank()) conversations
         else conversations.filter { conv ->
-            val title = if (isGroupConversation) {
+            val title = if (conv.isGroup || conv.id.startsWith("grp_") || !conv.groupName.isNullOrBlank()) {
                 conv.groupName.orEmpty()
             } else {
                 conv.participantNames.entries.firstOrNull { it.key != currentUserId }?.value.orEmpty()
@@ -186,13 +186,13 @@ fun MessagingInboxScreen(
                                 } else {
                                     conv.participantNames[otherUid] ?: "Member"
                                 }
-                                val initials = if (conv.isGroup) {
+                                val initials = if (isGroupConversation) {
                                     displayName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                                         .take(2).joinToString("") { it.first().uppercase() }.ifBlank { "GC" }
                                 } else {
                                     conv.participantInitials[otherUid] ?: "EM"
                                 }
-                                val photoData = if (conv.isGroup) {
+                                val photoData = if (isGroupConversation) {
                                     conv.groupPhotoData?.takeIf { it.isNotBlank() }
                                 } else {
                                     directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData
@@ -223,7 +223,7 @@ fun MessagingInboxScreen(
                                                     color = cs.onSurface
                                                 )
                                                 Text(
-                                                    text = if (conv.isGroup) {
+                                                    text = if (isGroupConversation) {
                                                         "${conv.participantUids.size} members • ${conv.lastMessage.ifBlank { "No messages yet" }}"
                                                     } else {
                                                         conv.lastMessage.ifBlank { "No messages yet" }
@@ -372,16 +372,16 @@ fun ChatDetailScreen(
     } else {
         "Private conversation"
     }
-    val headerInitials = if (conversation.isGroup) {
+    val headerInitials = if (isGroupConversation) {
         headerTitle.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
             .take(2).joinToString("") { it.first().uppercase() }.ifBlank { "GC" }
     } else {
         conversation.participantInitials[otherUid] ?: "EM"
     }
-    val headerPhoto = if (conversation.isGroup) {
+    val headerPhoto = if (isGroupConversation) {
         conversation.groupPhotoData?.takeIf { it.isNotBlank() }
     } else {
-        conversation.participantPhotos[otherUid]
+        otherMemberPhoto ?: conversation.participantPhotos[otherUid]
     }
     val messages by observeMessages(conversation.id).collectAsStateWithLifecycle(initialValue = emptyList())
     var draft by remember { mutableStateOf("") }
@@ -416,7 +416,7 @@ fun ChatDetailScreen(
                             Modifier.clickable { onOpenMemberProfile(otherUid) }
                         } else Modifier
                     )
-                    if (conversation.isGroup) {
+                    if (isGroupConversation) {
                         IconButton(
                             onClick = { showEditGroup = true },
                             modifier = Modifier.testTag("chat_edit_group_btn")
@@ -478,7 +478,7 @@ fun ChatDetailScreen(
                             color = if (mine) EmpyrGold else cs.surfaceVariant
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                if (conversation.isGroup && !mine) {
+                                if (isGroupConversation && !mine) {
                                     Text(
                                         text = msg.senderScreenName.ifBlank { conversation.participantNames[msg.senderUid] ?: "Member" },
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
@@ -504,7 +504,7 @@ fun ChatDetailScreen(
             }
         }
 
-        if (showEditGroup && conversation.isGroup) {
+        if (showEditGroup && isGroupConversation) {
             EditGroupChatDialog(
                 conversation = conversation,
                 onDismiss = { showEditGroup = false },
