@@ -88,7 +88,7 @@ class EmpyrSocialRepository(
         val uid = requireUserId()
         val path = "users/$uid/preferences/main"
         return try {
-            val payload = mapOf(
+            val payload = mutableMapOf<String, Any?>(
                 "userId" to uid,
                 "themeMode" to if (prefs.themeMode == "LIGHT") "LIGHT" else "DARK",
                 "timeZoneId" to prefs.timeZoneId.ifBlank { "UTC" }.take(64),
@@ -100,10 +100,10 @@ class EmpyrSocialRepository(
                 "eventNotifications" to prefs.eventNotifications,
                 "calendarNotifications" to prefs.calendarNotifications,
                 "calendarReminderMinutes" to prefs.calendarReminderMinutes.coerceIn(5L, 1440L),
-                "lastDailyCheckInDate" to prefs.lastDailyCheckInDate?.take(10),
-                "lastDailyMood" to prefs.lastDailyMood?.take(40),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            prefs.lastDailyCheckInDate?.let { payload["lastDailyCheckInDate"] = it.take(10) }
+            prefs.lastDailyMood?.let { payload["lastDailyMood"] = it.take(40) }
             db.collection("users").document(uid).collection("preferences").document("main")
                 .set(payload, SetOptions.merge()).await()
             Result.success(Unit)
