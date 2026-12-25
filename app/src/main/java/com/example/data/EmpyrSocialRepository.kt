@@ -578,7 +578,8 @@ class EmpyrSocialRepository(
         myInitials: String,
         groupName: String,
         groupPhotoBase64: String?,
-        members: List<DirectoryMember>
+        members: List<DirectoryMember>,
+        myPhotoData: String? = null
     ): Result<String> {
         val cleanName = groupName.trim().take(60)
         if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Please enter a group chat name."))
@@ -590,7 +591,7 @@ class EmpyrSocialRepository(
         val names = mutableMapOf(myUid to myScreenName.take(100))
         val initials = mutableMapOf(myUid to myInitials.take(4))
         val unread = mutableMapOf(myUid to 0L)
-        val photos = mutableMapOf<String, String>(myUid to "")
+        val photos = mutableMapOf<String, String>(myUid to myPhotoData.orEmpty())
         distinctMembers.forEach { m ->
             names[m.ownerUid] = m.publicScreenName.take(100)
             initials[m.ownerUid] = m.avatarInitials.ifBlank { "EM" }.take(4)
