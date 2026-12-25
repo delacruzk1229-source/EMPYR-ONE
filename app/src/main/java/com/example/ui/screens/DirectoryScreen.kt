@@ -36,6 +36,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +73,9 @@ fun DirectoryScreen(
     starshipsState: UiState<List<Starship>>,
     currentUserId: String = "",
     isApprovedMember: Boolean = false,
-    onMessageMember: ((DirectoryMember) -> Unit)? = null
+    onMessageMember: ((DirectoryMember) -> Unit)? = null,
+    initialSelectedMemberUid: String? = null,
+    onBack: (() -> Unit)? = null
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
@@ -83,6 +86,13 @@ fun DirectoryScreen(
 
     val statusOptions = listOf("ALL", "ACTIVE", "HONORARY", "PENDING")
     val members = (directoryState as? UiState.Success)?.data.orEmpty()
+
+    LaunchedEffect(initialSelectedMemberUid, members) {
+        val uid = initialSelectedMemberUid
+        if (!uid.isNullOrBlank()) {
+            selectedMember = members.firstOrNull { it.ownerUid == uid }
+        }
+    }
 
     val filteredMembers by remember(members, searchQuery, selectedStatus) {
         derivedStateOf {
@@ -112,7 +122,8 @@ fun DirectoryScreen(
         }
         EmpyrTopBar(
             title = "Members",
-            subtitle = profileCountLabel
+            subtitle = profileCountLabel,
+            onBack = onBack
         )
 
         OutlinedTextField(

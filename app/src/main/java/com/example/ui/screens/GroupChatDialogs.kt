@@ -166,6 +166,41 @@ fun CreateGroupChatDialog(
                 )
 
                 Text(
+                    text = "Live Preview",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = EmpyrGoldBright
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MemberAvatarBadge(
+                        initials = groupInitials,
+                        size = 48.dp,
+                        highlightGold = true,
+                        photoData = photoBase64
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            groupName.ifBlank { "Your Group Name" },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSurface
+                        )
+                        Text(
+                            "${selectedUids.size + 1} members including you",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                }
+                if (selectedUids.isNotEmpty()) {
+                    Text(
+                        "Selected members: " + directoryMembers.filter { it.ownerUid in selectedUids }
+                            .joinToString(", ") { it.publicScreenName },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+
+                Text(
                     text = "Members (${selectedUids.size} selected)",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = EmpyrGoldBright

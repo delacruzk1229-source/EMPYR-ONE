@@ -8,6 +8,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +46,26 @@ class EmpyrSocialRepository(
             }
             throw error
         }
+
+    // --- SECURE ADMIN MEMBER REMOVAL (SERVER-SIDE) ---
+
+    suspend fun adminDeleteMember(targetUid: String): Result<Unit> {
+        val callerUid = requireUserId()
+        if (targetUid.isBlank() || targetUid == callerUid) {
+            return Result.failure(IllegalArgumentException("A different member account must be selected."))
+        }
+        return try {
+            FirebaseFunctions.getInstance("us-central1")
+                .getHttpsCallable("adminDeleteMember")
+                .call(mapOf("targetUid" to targetUid))
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     // --- MOOD CHECK (PRIVATE) ---
 
@@ -88,7 +109,7 @@ class EmpyrSocialRepository(
         val uid = requireUserId()
         val path = "users/$uid/preferences/main"
         return try {
-            val payload = mapOf(
+            val payload = mutableMapOf<String, Any?>(
                 "userId" to uid,
                 "themeMode" to if (prefs.themeMode == "LIGHT") "LIGHT" else "DARK",
                 "timeZoneId" to prefs.timeZoneId.ifBlank { "UTC" }.take(64),
@@ -102,6 +123,8 @@ class EmpyrSocialRepository(
                 "calendarReminderMinutes" to prefs.calendarReminderMinutes.coerceIn(5L, 1440L),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            prefs.lastDailyCheckInDate?.let { payload["lastDailyCheckInDate"] = it.take(10) }
+            prefs.lastDailyMood?.let { payload["lastDailyMood"] = it.take(40) }
             db.collection("users").document(uid).collection("preferences").document("main")
                 .set(payload, SetOptions.merge()).await()
             Result.success(Unit)
@@ -512,23 +535,46 @@ class EmpyrSocialRepository(
         myInitials: String,
         otherUid: String,
         otherScreenName: String,
-        otherInitials: String
+        otherInitials: String,
+        myPhotoData: String? = null,
+        otherPhotoData: String? = null
     ): Result<String> {
         if (otherUid.isBlank() || otherUid == myUid) {
             return Result.failure(IllegalArgumentException("Select another approved member to message."))
         }
         val uids = listOf(myUid, otherUid).sorted()
-        val convId = "conv_${uids[0].take(16)}_${uids[1].take(16)}"
-        val path = "conversations/$convId"
+        val baseId = "conv_${uids[0].take(16)}_${uids[1].take(16)}"
         return try {
-            val ref = db.collection("conversations").document(convId)
-            val snap = ref.get().await()
-            if (!snap.exists()) {
+            // Reuse an active conversation if one exists. A conversation hidden by this
+            // member is deliberately excluded so a new DM starts with an empty history.
+            val existing = db.collection("conversations")
+                .whereArrayContains("participantUids", myUid)
+                .get().await()
+                .toObjects(Conversation::class.java)
+                .firstOrNull { it.participantUids.toSet() == uids.toSet() && myUid !in it.deletedFor }
+
+            if (existing != null) {
+                db.collection("conversations").document(existing.id).update(
+                    mapOf(
+                        "participantPhotos" to mapOf(
+                            myUid to (myPhotoData ?: existing.participantPhotos[myUid].orEmpty()),
+                            otherUid to (otherPhotoData ?: existing.participantPhotos[otherUid].orEmpty())
+                        ),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+                Result.success(existing.id)
+            } else {
+                val baseRef = db.collection("conversations").document(baseId)
+                val baseSnap = baseRef.get().await()
+                val convId = if (!baseSnap.exists()) baseId else "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}"
+                val ref = db.collection("conversations").document(convId)
                 ref.set(
                     mapOf(
                         "participantUids" to uids,
                         "participantNames" to mapOf(myUid to myScreenName.take(100), otherUid to otherScreenName.take(100)),
                         "participantInitials" to mapOf(myUid to myInitials.take(4), otherUid to otherInitials.take(4)),
+                        "participantPhotos" to mapOf(myUid to (myPhotoData ?: ""), otherUid to (otherPhotoData ?: "")),
                         "lastMessage" to "",
                         "lastSenderUid" to "",
                         "unreadCounts" to mapOf(myUid to 0L, otherUid to 0L),
@@ -537,22 +583,12 @@ class EmpyrSocialRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
-            } else {
-                val existingDeleted = (snap.get("deletedFor") as? List<*>)?.filterIsInstance<String>().orEmpty()
-                if (myUid in existingDeleted) {
-                    ref.update(
-                        mapOf(
-                            "deletedFor" to (existingDeleted - myUid),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                }
+                Result.success(convId)
             }
-            Result.success(convId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
+            handleFirestoreError(e, OperationType.WRITE, "conversations/$baseId")
             Result.failure(e)
         }
     }
@@ -563,7 +599,8 @@ class EmpyrSocialRepository(
         myInitials: String,
         groupName: String,
         groupPhotoBase64: String?,
-        members: List<DirectoryMember>
+        members: List<DirectoryMember>,
+        myPhotoData: String? = null
     ): Result<String> {
         val cleanName = groupName.trim().take(60)
         if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Please enter a group chat name."))
@@ -575,9 +612,11 @@ class EmpyrSocialRepository(
         val names = mutableMapOf(myUid to myScreenName.take(100))
         val initials = mutableMapOf(myUid to myInitials.take(4))
         val unread = mutableMapOf(myUid to 0L)
+        val photos = mutableMapOf<String, String>(myUid to myPhotoData.orEmpty())
         distinctMembers.forEach { m ->
             names[m.ownerUid] = m.publicScreenName.take(100)
             initials[m.ownerUid] = m.avatarInitials.ifBlank { "EM" }.take(4)
+            photos[m.ownerUid] = m.photoData.orEmpty()
             unread[m.ownerUid] = 0L
         }
         val convId = "grp_${shortId()}"

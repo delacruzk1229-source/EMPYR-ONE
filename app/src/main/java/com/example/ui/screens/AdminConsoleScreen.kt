@@ -83,6 +83,7 @@ fun AdminConsoleScreen(
     initialTab: String = "OVERVIEW",
     onSeedSampleData: () -> Unit,
     onUpdateMember: (UserProfile, String, String, String, String, String, String) -> Unit,
+    onDeleteMember: (UserProfile) -> Unit = {},
     onSaveStarship: (String?, String, String, String, String, String, String, String, String, String, Long, Long) -> Unit,
     onPublishAnnouncement: (String, String, String, String, Boolean, String) -> Unit,
     onDeleteAnnouncement: (Announcement) -> Unit,
@@ -99,7 +100,7 @@ fun AdminConsoleScreen(
     BackHandler(onBack = onBack)
 
     if (!isAdmin) {
-        Column(modifier = Modifier.fillMaxSize().background(EmpyrObsidian)) {
+        Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             EmpyrTopBar(title = "Admin Console", onBack = onBack)
             EmpyrEmptyState(
                 icon = Icons.Default.Shield,
@@ -135,7 +136,7 @@ fun AdminConsoleScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(EmpyrObsidian)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         EmpyrTopBar(
             title = "Admin Command",
@@ -154,7 +155,7 @@ fun AdminConsoleScreen(
                     label = { Text(tab) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_tab_${tab.lowercase().replace(" ", "_")}"),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = EmpyrCard,
+                        containerColor = MaterialTheme.colorScheme.surface,
                         labelColor = EmpyrGraySecondary,
                         selectedContainerColor = EmpyrGoldContainer,
                         selectedLabelColor = EmpyrGoldBright
@@ -162,7 +163,7 @@ fun AdminConsoleScreen(
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = selectedTab == tab,
-                        borderColor = EmpyrDivider,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
                         selectedBorderColor = EmpyrGold
                     )
                 )
@@ -197,7 +198,7 @@ fun AdminConsoleScreen(
                             Text(
                                 "Ensures the single official EMPYR INTERNATIONAL Starship record exists in Cloud Firestore without adding sample records.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = EmpyrGraySecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -219,10 +220,10 @@ fun AdminConsoleScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     StatusPill(label = log.action, tone = StatusTone.GOLD)
-                                    Text(log.actorName, style = MaterialTheme.typography.labelSmall, color = EmpyrGraySecondary)
+                                    Text(log.actorName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                Text(log.summary, style = MaterialTheme.typography.bodyMedium, color = EmpyrIvory)
+                                Text(log.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -231,7 +232,7 @@ fun AdminConsoleScreen(
                 "MEMBERS" -> {
                     item { SectionHeader(title = "Registered Accounts (${users.size})") }
                     if (users.isEmpty()) {
-                        item { Text("No registered accounts loaded yet.", color = EmpyrGraySecondary) }
+                        item { Text("No registered accounts loaded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     } else {
                         items(users, key = { it.id }) { member ->
                             EmpyrSurfaceCard(featured = member.membershipStatus == "PENDING") {
@@ -241,8 +242,8 @@ fun AdminConsoleScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(member.publicScreenName, style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
-                                        Text(member.email ?: member.memberId, style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+                                        Text(member.publicScreenName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(member.email ?: member.memberId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Spacer(Modifier.height(6.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             StatusPill(label = member.membershipStatus, tone = statusToneFor(member.membershipStatus))
@@ -285,8 +286,8 @@ fun AdminConsoleScreen(
                                         StatusPill(label = ship.status, tone = statusToneFor(ship.status))
                                     }
                                     Spacer(Modifier.height(6.dp))
-                                    Text(ship.name, style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
-                                    Text("Cmdr. ${ship.commanderName} • ${ship.headquarters}", style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+                                    Text(ship.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Founder: ${ship.commanderName} • ${ship.headquarters}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(onClick = { editingStarship = ship }) {
                                     Icon(Icons.Default.Edit, contentDescription = "Edit Starship", tint = EmpyrGoldBright)
@@ -318,8 +319,8 @@ fun AdminConsoleScreen(
                                         StatusPill(label = ann.status, tone = statusToneFor(ann.status))
                                     }
                                     Spacer(Modifier.height(6.dp))
-                                    Text(ann.title, style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
-                                    Text(ann.publishedLabel, style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+                                    Text(ann.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(ann.publishedLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(onClick = { onDeleteAnnouncement(ann) }) {
                                     Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = EmpyrUrgent)
@@ -349,8 +350,8 @@ fun AdminConsoleScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     StatusPill(label = evt.status, tone = statusToneFor(evt.status))
                                     Spacer(Modifier.height(6.dp))
-                                    Text(evt.title, style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
-                                    Text("${evt.dateLabel} • ${evt.registeredCount}/${evt.capacity} ${if (evt.capacity == 1L) "seat" else "seats"}", style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+                                    Text(evt.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("${evt.dateLabel} • ${evt.registeredCount}/${evt.capacity} ${if (evt.capacity == 1L) "seat" else "seats"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             if (evt.status == "UPCOMING") {
@@ -372,7 +373,7 @@ fun AdminConsoleScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("${reg.memberName} (${reg.memberId})", style = MaterialTheme.typography.bodySmall, color = EmpyrIvory, modifier = Modifier.weight(1f))
+                                        Text("${reg.memberName} (${reg.memberId})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                                         if (reg.attendanceStatus == "CHECKED_IN") {
                                             StatusPill(label = "CHECKED IN", tone = StatusTone.SUCCESS)
                                         } else {
@@ -432,7 +433,8 @@ fun AdminConsoleScreen(
             onSave = { status, tier, shipId, shipName, pos, role ->
                 onUpdateMember(member, status, tier, shipId, shipName, pos, role)
                 editingMember = null
-            }
+            },
+            onDeleteMember = onDeleteMember
         )
     }
 
@@ -499,7 +501,7 @@ private fun AdminStatCard(label: String, value: String, modifier: Modifier = Mod
     EmpyrSurfaceCard(modifier = modifier, contentPadding = PaddingValues(12.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Text(value, style = MaterialTheme.typography.headlineLarge.copy(fontFamily = CinzelFontFamily), color = EmpyrGoldBright)
-            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = EmpyrGraySecondary)
+            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -127,7 +127,7 @@ fun BirthdayPopupOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        MemberAvatarBadge(initials = person.avatarInitials, size = 46.dp, highlightGold = true)
+                        MemberAvatarBadge(initials = person.avatarInitials, size = 46.dp, highlightGold = true, photoData = person.photoData)
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
@@ -264,7 +264,7 @@ fun BirthdayCenterScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                    MemberAvatarBadge(initials = b.avatarInitials, size = 44.dp, highlightGold = days == 0)
+                                    MemberAvatarBadge(initials = b.avatarInitials, size = 44.dp, highlightGold = days == 0, photoData = b.photoData)
                                     Spacer(Modifier.width(12.dp))
                                     Column {
                                         Text(b.empyrScreenName, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)

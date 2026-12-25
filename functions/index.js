@@ -1,6 +1,8 @@
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
+const { getAuth } = require("firebase-admin/auth");
 const { getMessaging } = require("firebase-admin/messaging");
 
 initializeApp();
@@ -112,5 +114,97 @@ exports.onNewAnnouncement = onDocumentCreated(
         })
       )
     );
+  }
+);
+
+
+// 4. Secure administrator-only member removal.
+// Deletes the Firebase Authentication account and the member's private/public
+// profile records. Conversation history is intentionally retained for the
+// remaining participants.
+exports.adminDeleteMember = onCall(
+  { region: "us-central1" },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Sign in as an administrator.");
+    }
+
+    const callerUid = request.auth.uid;
+    const callerAdminDoc = await db.collection("admins").doc(callerUid).get();
+
+    // Authorization is based only on the server-managed admins collection.
+    // Never grant administrator access based on a hardcoded email address.
+    if (!callerAdminDoc.exists) {
+      throw new HttpsError("permission-denied", "Administrator access is required.");
+    }
+
+    const targetUid = String(request.data?.targetUid || "").trim();
+    if (!targetUid || targetUid.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(targetUid)) {
+      throw new HttpsError("invalid-argument", "A valid member account is required.");
+    }
+    if (targetUid === callerUid) {
+      throw new HttpsError("failed-precondition", "You cannot delete your own administrator account.");
+    }
+
+    const userRef = db.collection("users").doc(targetUid);
+    const userSnap = await userRef.get();
+    if (!userSnap.exists) {
+      throw new HttpsError("not-found", "The member profile no longer exists.");
+    }
+
+    const targetData = userSnap.data();
+    const targetAdminDoc = await db.collection("admins").doc(targetUid).get();
+    if (targetAdminDoc.exists) {
+      throw new HttpsError("failed-precondition", "Administrator accounts cannot be removed through member management.");
+    }
+
+    // Remove the Authentication identity first. If this fails, do not erase
+    // the member's Firestore records.
+    try {
+      await getAuth().deleteUser(targetUid);
+    } catch (error) {
+      if (error.code !== "auth/user-not-found") {
+        console.error("Unable to revoke member authentication:", error);
+        throw new HttpsError("internal", "Could not revoke this member's sign-in access.");
+      }
+    }
+
+    const deleteQuery = async (query) => {
+      const snap = await query.get();
+      if (snap.empty) return;
+      const batch = db.batch();
+      snap.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+    };
+
+    try {
+      await Promise.all([
+        db.recursiveDelete(userRef),
+        db.collection("admins").doc(targetUid).delete(),
+        deleteQuery(db.collection("directory").where("ownerUid", "==", targetUid)),
+        deleteQuery(db.collection("verificationTokens").where("userId", "==", targetUid)),
+        deleteQuery(db.collection("eventRegistrations").where("userId", "==", targetUid)),
+        deleteQuery(db.collection("notifications").where("userId", "==", targetUid)),
+        deleteQuery(db.collection("birthdayGreetings").where("senderUid", "==", targetUid)),
+        deleteQuery(db.collection("birthdayGreetings").where("recipientUid", "==", targetUid)),
+      ]);
+      await db.collection("birthdays").doc(targetUid).delete();
+      const username = String(targetData.username || "").trim().toLowerCase();
+      if (username) {
+        const usernameRef = db.collection("usernames").doc(username);
+        const usernameSnap = await usernameRef.get();
+        if (usernameSnap.exists && usernameSnap.data().userId === targetUid) {
+          await usernameRef.delete();
+        }
+      }
+    } catch (error) {
+      console.error("Member account was revoked but record cleanup needs retry:", error);
+      throw new HttpsError(
+        "internal",
+        "Sign-in access was revoked, but some member records still need cleanup. Contact an administrator."
+      );
+    }
+
+    return { success: true, deletedUid: targetUid };
   }
 );

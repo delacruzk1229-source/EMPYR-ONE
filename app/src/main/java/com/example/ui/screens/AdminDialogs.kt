@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -38,13 +39,13 @@ import com.example.ui.theme.EmpyrWhite
 
 @Composable
 private fun adminFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = EmpyrGold,
-    unfocusedBorderColor = EmpyrDivider,
-    focusedTextColor = EmpyrWhite,
-    unfocusedTextColor = EmpyrWhite,
-    focusedLabelColor = EmpyrGoldBright,
-    unfocusedLabelColor = EmpyrGraySecondary,
-    cursorColor = EmpyrGoldBright
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    focusedLabelColor = MaterialTheme.colorScheme.primary,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    cursorColor = MaterialTheme.colorScheme.primary
 )
 
 @Composable
@@ -52,7 +53,8 @@ fun ManageMemberDialog(
     member: UserProfile,
     starships: List<Starship>,
     onDismiss: () -> Unit,
-    onSave: (status: String, tier: String, starshipId: String, starshipName: String, position: String, role: String) -> Unit
+    onSave: (status: String, tier: String, starshipId: String, starshipName: String, position: String, role: String) -> Unit,
+    onDeleteMember: (UserProfile) -> Unit = {}
 ) {
     val statuses = listOf("PENDING", "ACTIVE", "HONORARY", "SUSPENDED")
     val tiers = listOf("APPLICANT", "MEMBER", "OFFICER", "ADMIN", "COMMANDER", "CO-FOUNDER", "FOUNDER")
@@ -64,13 +66,15 @@ fun ManageMemberDialog(
     var role by remember { mutableStateOf(if (isFounderAdmin) "ADMIN" else member.role.ifBlank { "MEMBER" }) }
     var selectedShipId by remember { mutableStateOf(member.starshipId.ifBlank { starships.firstOrNull()?.id.orEmpty() }) }
     var position by remember { mutableStateOf(member.position) }
+    var showSuspendConfirmation by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     val selectedShipName = starships.firstOrNull { it.id == selectedShipId }?.name ?: member.starshipName
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Manage ${member.publicScreenName}", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Manage ${member.publicScreenName}", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -90,7 +94,7 @@ fun ManageMemberDialog(
                 if (isFounderAdmin) {
                     Text(
                         "Primary administrator account (always ADMIN).",
-                        color = EmpyrGraySecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     ChipSelectRow(roles, role) {
@@ -123,17 +127,88 @@ fun ManageMemberDialog(
                     colors = adminFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (!isFounderAdmin) {
+                    TextButton(onClick = { showDeleteConfirmation = true }) {
+                        Text("PERMANENTLY DELETE MEMBER", color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(status, tier, selectedShipId, selectedShipName, position, role) }) {
-                Text("SAVE", color = EmpyrGoldBright)
+            TextButton(
+                onClick = {
+                    if (status == "SUSPENDED" && member.membershipStatus != "SUSPENDED") {
+                        showSuspendConfirmation = true
+                    } else {
+                        onSave(status, tier, selectedShipId, selectedShipName, position, role)
+                    }
+                }
+            ) {
+                Text(
+                    if (status == "SUSPENDED" && member.membershipStatus != "SUSPENDED") "CONTINUE TO SUSPEND" else "SAVE",
+                    color = EmpyrGoldBright
+                )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) }
         }
     )
+
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Permanently Delete Member?", color = MaterialTheme.colorScheme.error) },
+            text = {
+                Text(
+                    "This permanently deletes ${member.publicScreenName}'s Firebase sign-in account and removes their member profile, directory entry, birthday listing, verification tokens, and device tokens. Their existing conversation history is retained for the other participants. This action cannot be undone.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        onDeleteMember(member)
+                        onDismiss()
+                    }
+                ) { Text("DELETE MEMBER PERMANENTLY", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) {
+                    Text("CANCEL", color = EmpyrGoldBright)
+                }
+            }
+        )
+    }
+
+    if (showSuspendConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showSuspendConfirmation = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Suspend Member Access?", color = MaterialTheme.colorScheme.onSurface) },
+            text = {
+                Text(
+                    "This will change ${member.publicScreenName}'s membership standing to SUSPENDED. The app will block approved-member features and protected data access. The Firebase sign-in account and existing records will remain.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSuspendConfirmation = false
+                        onSave("SUSPENDED", tier, selectedShipId, selectedShipName, position, role)
+                    }
+                ) { Text("SUSPEND MEMBER", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSuspendConfirmation = false }) {
+                    Text("KEEP MEMBER ACTIVE", color = EmpyrGoldBright)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -160,8 +235,8 @@ fun EditStarshipDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text(if (existing == null) "Charter Starship" else "Edit Starship", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(if (existing == null) "Charter Starship" else "Edit Starship", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -173,7 +248,7 @@ fun EditStarshipDialog(
                     OutlinedTextField(foundedYear, { foundedYear = it.filter(Char::isDigit) }, label = { Text("Year") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(region, { region = it }, label = { Text("Region") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(commander, { commander = it }, label = { Text("Commander") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(commander, { commander = it }, label = { Text("Founder") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(hq, { hq = it }, label = { Text("Headquarters") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(specialty, { specialty = it }, label = { Text("Specialty") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(motto, { motto = it }, label = { Text("Motto") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
@@ -214,8 +289,8 @@ fun PublishAnnouncementDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Publish Directive", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Publish Directive", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -234,7 +309,7 @@ fun PublishAnnouncementDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Pin to Dashboard", color = EmpyrWhite)
+                    Text("Pin to Dashboard", color = MaterialTheme.colorScheme.onSurface)
                     Switch(
                         checked = pinned,
                         onCheckedChange = { pinned = it },
@@ -271,8 +346,8 @@ fun CreateEventDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Schedule Event", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Schedule Event", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -319,8 +394,8 @@ fun CreateRecognitionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Confer Recognition", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Confer Recognition", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -362,8 +437,8 @@ fun CreateResourceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = EmpyrCard,
-        title = { Text("Publish Resource", color = EmpyrWhite) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Publish Resource", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),

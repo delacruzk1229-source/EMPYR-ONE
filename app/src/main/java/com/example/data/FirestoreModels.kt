@@ -242,6 +242,8 @@ data class UserPreferences(
     val eventNotifications: Boolean = true,
     val calendarNotifications: Boolean = true,
     val calendarReminderMinutes: Long = 30L,
+    val lastDailyCheckInDate: String? = null,
+    val lastDailyMood: String? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 

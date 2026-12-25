@@ -204,6 +204,13 @@ class EmpyrViewModel(
 
     init {
         viewModelScope.launch {
+            preferences.collect { savedPreferences ->
+                if (savedPreferences.timeZoneId.isNotBlank()) {
+                    _timeZoneId.value = savedPreferences.timeZoneId
+                }
+            }
+        }
+        viewModelScope.launch {
             repository.ensureUserProfileExists(initialDisplayName, userEmail)
                 .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
             if (isBootstrappedAdmin) {
@@ -223,7 +230,7 @@ class EmpyrViewModel(
                         _postLoginStep.value = if (profile.profileCompleted == false && !isBootstrappedAdmin) {
                             PostLoginStep.COMPLETE_REGISTRATION
                         } else {
-                            PostLoginStep.MOOD_CHECK
+                            if (isDailyCheckInDue()) PostLoginStep.MOOD_CHECK else PostLoginStep.READY
                         }
                     }
                 }
@@ -314,10 +321,44 @@ class EmpyrViewModel(
         }
     }
 
+    private fun currentLocalDate(): String {
+        val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        formatter.timeZone = TimeZone.getTimeZone(_timeZoneId.value)
+        return formatter.format(Date())
+    }
+
+    private fun isDailyCheckInDue(): Boolean =
+        preferences.value.lastDailyCheckInDate != currentLocalDate()
+
     fun saveMood(mood: String) {
         viewModelScope.launch {
-            socialRepository.saveMood(mood)
-            _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
+            val cleanMood = mood.take(40)
+            val moodResult = socialRepository.saveMood(cleanMood)
+            if (moodResult.isFailure) {
+                _statusMessage.tryEmit(friendlyFirestoreMessage(moodResult.exceptionOrNull()!!))
+                return@launch
+            }
+            val prefResult = socialRepository.savePreferences(
+                preferences.value.copy(lastDailyCheckInDate = currentLocalDate(), lastDailyMood = cleanMood)
+            )
+            if (prefResult.isSuccess) {
+                _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
+            } else {
+                _statusMessage.tryEmit(friendlyFirestoreMessage(prefResult.exceptionOrNull()!!))
+            }
+        }
+    }
+
+    fun skipDailyCheckIn() {
+        viewModelScope.launch {
+            val result = socialRepository.savePreferences(
+                preferences.value.copy(lastDailyCheckInDate = currentLocalDate())
+            )
+            if (result.isSuccess) {
+                _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
+            } else {
+                _statusMessage.tryEmit(friendlyFirestoreMessage(result.exceptionOrNull()!!))
+            }
         }
     }
 
@@ -413,7 +454,9 @@ class EmpyrViewModel(
                 myInitials = currentMemberInitials(),
                 otherUid = member.ownerUid,
                 otherScreenName = member.publicScreenName,
-                otherInitials = member.avatarInitials.ifBlank { "EM" }
+                otherInitials = member.avatarInitials.ifBlank { "EM" },
+                myPhotoData = (userProfile.value as? UiState.Success)?.data?.photoData,
+                otherPhotoData = member.photoData
             )
             _isBusy.value = false
             res.fold(
@@ -441,7 +484,8 @@ class EmpyrViewModel(
                 myInitials = currentMemberInitials(),
                 groupName = groupName,
                 groupPhotoBase64 = groupPhotoBase64,
-                members = members
+                members = members,
+                myPhotoData = (userProfile.value as? UiState.Success)?.data?.photoData
             )
             _isBusy.value = false
             res.fold(
@@ -531,6 +575,12 @@ class EmpyrViewModel(
                 position, currentMemberName(),
                 role = role
             )
+        }
+    }
+
+    fun adminDeleteMember(target: UserProfile) {
+        runAction("Member account and access removed for ${target.publicScreenName}.") {
+            socialRepository.adminDeleteMember(target.userId)
         }
     }
 

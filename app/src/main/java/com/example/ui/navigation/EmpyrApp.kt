@@ -132,12 +132,14 @@ object EmpyrRoutes {
     const val CALENDAR = "calendar"
     const val MESSAGES = "messages"
     const val CHAT = "chat/{convId}"
+    const val MEMBER_PROFILE = "member_profile/{memberUid}"
     const val NOTIFICATIONS = "notifications"
     const val VERIFY = "verify?token={token}"
     const val ADMIN = "admin?tab={tab}"
 
     fun starshipDetail(id: String) = "starship_detail/$id"
     fun chat(convId: String) = "chat/$convId"
+    fun memberProfile(uid: String) = "member_profile/$uid"
     fun verify(token: String = "") = "verify?token=$token"
     fun admin(tab: String = "OVERVIEW") = "admin?tab=$tab"
 }
@@ -422,7 +424,7 @@ private fun AuthenticatedEmpyrShell(
         PostLoginStep.MOOD_CHECK -> {
             MoodCheckScreen(
                 onSaveMood = { mood -> viewModel.saveMood(mood) },
-                onSkip = { viewModel.advancePostLoginStep(PostLoginStep.ANNOUNCEMENT_POPUP) }
+                onSkip = { viewModel.skipDailyCheckIn() }
             )
             return
         }
@@ -695,6 +697,9 @@ private fun AuthenticatedEmpyrShell(
                                             onOpenConversation = { conv ->
                                                 navController.navigate(EmpyrRoutes.chat(conv.id))
                                             },
+                                            onOpenMemberProfile = { uid ->
+                                                navController.navigate(EmpyrRoutes.memberProfile(uid))
+                                            },
                                             onDeleteForSelf = viewModel::hideConversationForSelf,
                                             onBack = { navigateToTab(0) },
                                             showBackButton = false
@@ -869,6 +874,9 @@ private fun AuthenticatedEmpyrShell(
                                     onOpenConversation = { conv ->
                                         navController.navigate(EmpyrRoutes.chat(conv.id))
                                     },
+                                    onOpenMemberProfile = { uid ->
+                                        navController.navigate(EmpyrRoutes.memberProfile(uid))
+                                    },
                                     onDeleteForSelf = viewModel::hideConversationForSelf,
                                     onBack = { navController.popBackStack() }
                                 )
@@ -900,12 +908,30 @@ private fun AuthenticatedEmpyrShell(
                                         onMarkRead = viewModel::markConversationRead,
                                         onSendMessage = viewModel::sendMessage,
                                         onUpdateGroupDetails = viewModel::updateGroupDetails,
+                                        onOpenMemberProfile = { uid ->
+                                            navController.navigate(EmpyrRoutes.memberProfile(uid))
+                                        },
                                         onBack = { navController.popBackStack() }
                                     )
                                 } else {
                                     EmpyrLoadingBox("Opening conversation...")
                                 }
                             }
+                        }
+
+                        composable(
+                            route = EmpyrRoutes.MEMBER_PROFILE,
+                            arguments = listOf(navArgument("memberUid") { type = NavType.StringType })
+                        ) { entry ->
+                            val memberUid = entry.arguments?.getString("memberUid").orEmpty()
+                            DirectoryScreen(
+                                directoryState = directoryState,
+                                starshipsState = starshipsState,
+                                currentUserId = currentUserId,
+                                isApprovedMember = isApprovedMember,
+                                initialSelectedMemberUid = memberUid,
+                                onBack = { navController.popBackStack() }
+                            )
                         }
 
                         composable(
@@ -928,6 +954,7 @@ private fun AuthenticatedEmpyrShell(
                                 initialTab = tab,
                                 onSeedSampleData = viewModel::seedSampleDataNow,
                                 onUpdateMember = viewModel::adminUpdateMember,
+                                onDeleteMember = viewModel::adminDeleteMember,
                                 onSaveStarship = viewModel::adminSaveStarship,
                                 onPublishAnnouncement = viewModel::adminPublishAnnouncement,
                                 onDeleteAnnouncement = viewModel::adminDeleteAnnouncement,

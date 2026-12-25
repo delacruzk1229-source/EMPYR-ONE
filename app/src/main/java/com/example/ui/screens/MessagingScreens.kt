@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +80,7 @@ fun MessagingInboxScreen(
     onStartChatWithMember: (DirectoryMember) -> Unit,
     onCreateGroupChat: (groupName: String, groupPhotoBase64: String?, members: List<DirectoryMember>) -> Unit = { _, _, _ -> },
     onOpenConversation: (Conversation) -> Unit,
+    onOpenMemberProfile: (String) -> Unit = {},
     onDeleteForSelf: (Conversation) -> Unit,
     onBack: () -> Unit,
     showBackButton: Boolean = true
@@ -92,6 +94,7 @@ fun MessagingInboxScreen(
     var search by remember { mutableStateOf("") }
     var showNewChat by remember { mutableStateOf(false) }
     var showCreateGroup by remember { mutableStateOf(false) }
+    var conversationPendingDeletion by remember { mutableStateOf<Conversation?>(null) }
 
     val conversations = (conversationsState as? UiState.Success)?.data.orEmpty()
     val filtered = remember(conversations, search) {
@@ -206,7 +209,10 @@ fun MessagingInboxScreen(
                                                 initials = initials,
                                                 size = 44.dp,
                                                 highlightGold = unread > 0 || conv.isGroup,
-                                                photoData = photoData
+                                                photoData = photoData,
+                                                modifier = if (!conv.isGroup && otherUid.isNotBlank()) {
+                                                    Modifier.clickable { onOpenMemberProfile(otherUid) }
+                                                } else Modifier
                                             )
                                             Spacer(Modifier.width(12.dp))
                                             Column {
@@ -231,7 +237,7 @@ fun MessagingInboxScreen(
                                             if (unread > 0) {
                                                 StatusPill(label = "$unread", tone = StatusTone.GOLD)
                                             }
-                                            IconButton(onClick = { onDeleteForSelf(conv) }) {
+                                            IconButton(onClick = { conversationPendingDeletion = conv }) {
                                                 Icon(
                                                     Icons.Default.DeleteOutline,
                                                     contentDescription = "Delete from inbox",
@@ -248,6 +254,27 @@ fun MessagingInboxScreen(
                 }
             }
         }
+    }
+
+
+    conversationPendingDeletion?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { conversationPendingDeletion = null },
+            containerColor = cs.surface,
+            title = { Text("Delete Conversation?", color = cs.onSurface) },
+            text = { Text("This will permanently remove this conversation from your inbox. You will no longer see its previous messages. Other participants may retain their own history.", color = cs.onSurfaceVariant) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteForSelf(pending)
+                    conversationPendingDeletion = null
+                }) { Text("Delete", color = cs.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { conversationPendingDeletion = null }) {
+                    Text("Cancel", color = cs.onSurfaceVariant)
+                }
+            }
+        )
     }
 
     if (showNewChat) {
@@ -287,7 +314,7 @@ fun MessagingInboxScreen(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {
                                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    MemberAvatarBadge(initials = member.avatarInitials, size = 34.dp)
+                                    MemberAvatarBadge(initials = member.avatarInitials, size = 34.dp, photoData = member.photoData)
                                     Spacer(Modifier.width(10.dp))
                                     Text(member.publicScreenName, color = cs.onSurface)
                                 }
@@ -323,6 +350,7 @@ fun ChatDetailScreen(
     onMarkRead: (Conversation) -> Unit,
     onSendMessage: (Conversation, String) -> Unit,
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
+    onOpenMemberProfile: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -379,7 +407,10 @@ fun ChatDetailScreen(
                         initials = headerInitials,
                         size = 36.dp,
                         highlightGold = conversation.isGroup,
-                        photoData = headerPhoto
+                        photoData = headerPhoto,
+                        modifier = if (!conversation.isGroup && otherUid.isNotBlank()) {
+                            Modifier.clickable { onOpenMemberProfile(otherUid) }
+                        } else Modifier
                     )
                     if (conversation.isGroup) {
                         IconButton(
@@ -423,10 +454,20 @@ fun ChatDetailScreen(
                     val timeStr = msg.createdAt?.toDate()?.let {
                         SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
                     }.orEmpty()
-                    Box(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                     ) {
+                        if (!mine) {
+                            MemberAvatarBadge(
+                                initials = conversation.participantInitials[msg.senderUid] ?: "EM",
+                                size = 30.dp,
+                                photoData = conversation.participantPhotos[msg.senderUid],
+                                modifier = Modifier.clickable { onOpenMemberProfile(msg.senderUid) }
+                            )
+                            Spacer(Modifier.width(7.dp))
+                        }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (mine) EmpyrGold else cs.surfaceVariant
