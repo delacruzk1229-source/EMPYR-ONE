@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
-import com.example.data.attemptAutoSignIn
 import com.example.data.onGoogleSignInClicked
 import com.example.ui.components.AsyncBannerImage
 import com.example.ui.components.EmpyrErrorBanner
@@ -136,14 +135,11 @@ fun AuthScreen(
     }
 
     LaunchedEffect(Unit) {
+        // Do not launch Credential Manager automatically here.
+        // After sign-out, an automatic credential request can race with the
+        // user's explicit account selection and cancel that request.
+        // Sign-in is started only by the user's button tap.
         visible = true
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = { /* Stay on sign-in screen */ },
-            scope = scope
-        )
     }
 
     Box(
