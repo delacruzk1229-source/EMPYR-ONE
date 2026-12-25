@@ -100,7 +100,7 @@ fun MessagingInboxScreen(
     val filtered = remember(conversations, search) {
         if (search.isBlank()) conversations
         else conversations.filter { conv ->
-            val title = if (conv.isGroup) {
+            val title = if (isGroupConversation) {
                 conv.groupName.orEmpty()
             } else {
                 conv.participantNames.entries.firstOrNull { it.key != currentUserId }?.value.orEmpty()
@@ -180,7 +180,8 @@ fun MessagingInboxScreen(
                         ) {
                             items(filtered, key = { it.id }) { conv ->
                                 val otherUid = conv.participantUids.firstOrNull { it != currentUserId }.orEmpty()
-                                val displayName = if (conv.isGroup) {
+                                val isGroupConversation = conv.isGroup || conv.id.startsWith("grp_") || !conv.groupName.isNullOrBlank()
+                                val displayName = if (isGroupConversation) {
                                     conv.groupName?.takeIf { it.isNotBlank() } ?: "Group Chat"
                                 } else {
                                     conv.participantNames[otherUid] ?: "Member"
@@ -208,9 +209,9 @@ fun MessagingInboxScreen(
                                             MemberAvatarBadge(
                                                 initials = initials,
                                                 size = 44.dp,
-                                                highlightGold = unread > 0 || conv.isGroup,
+                                                highlightGold = unread > 0 || isGroupConversation,
                                                 photoData = photoData,
-                                                modifier = if (!conv.isGroup && otherUid.isNotBlank()) {
+                                                modifier = if (!isGroupConversation && otherUid.isNotBlank()) {
                                                     Modifier.clickable { onOpenMemberProfile(otherUid) }
                                                 } else Modifier
                                             )
@@ -346,6 +347,7 @@ fun MessagingInboxScreen(
 fun ChatDetailScreen(
     conversation: Conversation,
     currentUserId: String,
+    directoryMembers: List<DirectoryMember> = emptyList(),
     observeMessages: (String) -> Flow<List<ChatMessage>>,
     onMarkRead: (Conversation) -> Unit,
     onSendMessage: (Conversation, String) -> Unit,
@@ -358,12 +360,14 @@ fun ChatDetailScreen(
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
     val otherUid = conversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
-    val headerTitle = if (conversation.isGroup) {
+    val isGroupConversation = conversation.isGroup || conversation.id.startsWith("grp_") || !conversation.groupName.isNullOrBlank()
+    val otherMemberPhoto = directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData
+    val headerTitle = if (isGroupConversation) {
         conversation.groupName?.takeIf { it.isNotBlank() } ?: "Group Chat"
     } else {
         conversation.participantNames[otherUid] ?: "Member"
     }
-    val headerSubtitle = if (conversation.isGroup) {
+    val headerSubtitle = if (isGroupConversation) {
         "${conversation.participantUids.size} members • Group chat"
     } else {
         "Private conversation"
@@ -406,9 +410,9 @@ fun ChatDetailScreen(
                     MemberAvatarBadge(
                         initials = headerInitials,
                         size = 36.dp,
-                        highlightGold = conversation.isGroup,
+                        highlightGold = isGroupConversation,
                         photoData = headerPhoto,
-                        modifier = if (!conversation.isGroup && otherUid.isNotBlank()) {
+                        modifier = if (!isGroupConversation && otherUid.isNotBlank()) {
                             Modifier.clickable { onOpenMemberProfile(otherUid) }
                         } else Modifier
                     )
@@ -463,7 +467,8 @@ fun ChatDetailScreen(
                             MemberAvatarBadge(
                                 initials = conversation.participantInitials[msg.senderUid] ?: "EM",
                                 size = 30.dp,
-                                photoData = conversation.participantPhotos[msg.senderUid],
+                                photoData = directoryMembers.firstOrNull { it.ownerUid == msg.senderUid }?.photoData
+                                    ?: conversation.participantPhotos[msg.senderUid],
                                 modifier = Modifier.clickable { onOpenMemberProfile(msg.senderUid) }
                             )
                             Spacer(Modifier.width(7.dp))
