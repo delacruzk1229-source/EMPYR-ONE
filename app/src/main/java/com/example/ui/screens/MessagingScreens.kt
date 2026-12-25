@@ -429,15 +429,16 @@ fun ChatDetailScreen(
                         } else Modifier
                     )
                     if (isGroupConversation) {
-                        IconButton(
+                        TextButton(
                             onClick = { showAddMembers = true },
                             modifier = Modifier.testTag("chat_add_members_btn")
                         ) {
                             Icon(
                                 Icons.Default.GroupAdd,
-                                contentDescription = "Add members to group",
+                                contentDescription = null,
                                 tint = if (dark) EmpyrGoldBright else cs.primary
                             )
+                            Text("Add Members")
                         }
                         IconButton(
                             onClick = { showEditGroup = true },
