@@ -154,7 +154,8 @@ exports.adminDeleteMember = onCall(
       throw new HttpsError("not-found", "The member profile no longer exists.");
     }
 
-    const targetEmail = String(userSnap.data().email || "").toLowerCase();
+    const targetData = userSnap.data();
+    const targetEmail = String(targetData.email || "").toLowerCase();
     if (targetEmail === "darylaxl28@gmail.com") {
       throw new HttpsError("failed-precondition", "The primary administrator account is protected.");
     }
@@ -189,6 +190,14 @@ exports.adminDeleteMember = onCall(
         deleteQuery(db.collection("birthdayGreetings").where("recipientUid", "==", targetUid)),
       ]);
       await db.collection("birthdays").doc(targetUid).delete();
+      const username = String(targetData.username || "").trim().toLowerCase();
+      if (username) {
+        const usernameRef = db.collection("usernames").doc(username);
+        const usernameSnap = await usernameRef.get();
+        if (usernameSnap.exists && usernameSnap.data().userId === targetUid) {
+          await usernameRef.delete();
+        }
+      }
     } catch (error) {
       console.error("Member account was revoked but record cleanup needs retry:", error);
       throw new HttpsError(
