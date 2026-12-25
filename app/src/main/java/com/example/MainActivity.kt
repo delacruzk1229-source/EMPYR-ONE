@@ -7,13 +7,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.example.ui.components.FlowingGoldLoadingScreen
 import com.example.ui.navigation.AppContent
+import kotlinx.coroutines.delay
 import com.example.ui.theme.EmpyrOneTheme
 
 class MainActivity : ComponentActivity() {
@@ -36,7 +41,13 @@ class MainActivity : ComponentActivity() {
             }
 
             EmpyrOneTheme(darkTheme = isDarkTheme) {
-                AppContent(
+                var showStartupLoading by remember { mutableStateOf(true) }
+                LaunchedEffect(Unit) {
+                    delay(5_000L)
+                    showStartupLoading = false
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AppContent(
                     isDarkTheme = isDarkTheme,
                     onThemeModeChanged = { mode ->
                         val dark = mode != "LIGHT"
@@ -45,7 +56,11 @@ class MainActivity : ComponentActivity() {
                     },
                     deepLinkVerifyToken = verifyToken,
                     onConsumeDeepLink = { deepLinkTokenState.value = null }
-                )
+                    )
+                    if (showStartupLoading) {
+                        FlowingGoldLoadingScreen()
+                    }
+                }
             }
         }
     }
