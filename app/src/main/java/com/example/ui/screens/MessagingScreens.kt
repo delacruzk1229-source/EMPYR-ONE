@@ -532,7 +532,7 @@ fun ChatDetailScreen(
                                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                             Text(
                                                 text = msg.body,
-                                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                                 color = if (mine) EmpyrObsidian else cs.onSurface
                                             )
                                         }
