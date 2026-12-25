@@ -302,4 +302,240 @@ fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Resul
     } catch (e: Exception) {
         Result.failure(e)
     }
+}suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Result<String> {
+    return try {
+        // Export the actual Compose card twice. This keeps the saved PNG tied to the
+        // same DigitalMembershipCard composable shown in ProfileScreen instead of
+        // maintaining a second, hand-drawn approximation.
+        val bitmaps = withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            val activity = generateSequence(context) { current ->
+                (current as? android.content.ContextWrapper)?.baseContext
+            }.filterIsInstance<android.app.Activity>().firstOrNull()
+                ?: throw IllegalStateException("Unable to render card from the current screen.")
+
+            val host = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+                ?: throw IllegalStateException("Unable to prepare card export.")
+            val density = activity.resources.displayMetrics.density
+            val cardWidthPx = (420f * density).toInt().coerceAtLeast(1)
+            val cardHeightPx = (cardWidthPx / 1.586f).toInt().coerceAtLeast(1)
+            val marginPx = (18f * density).toInt()
+            val viewWidth = cardWidthPx + marginPx * 2
+            val viewHeight = cardHeightPx + marginPx * 2
+
+            val composeView = androidx.compose.ui.platform.ComposeView(activity).apply {
+                alpha = 0f
+                clipChildren = false
+                clipToPadding = false
+                setViewCompositionStrategy(
+                    androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnDetachedFromWindow
+                )
+            }
+            val params = android.widget.FrameLayout.LayoutParams(viewWidth, viewHeight).apply {
+                leftMargin = -viewWidth
+                topMargin = 0
+            }
+
+            fun captureFace(flipped: Boolean): Bitmap {
+                composeView.setContent {
+                    com.example.ui.theme.EmpyrOneTheme(darkTheme = true) {
+                        DigitalMembershipCard(
+                            profile = profile,
+                            flipped = flipped,
+                            onFlip = {},
+                            modifier = androidx.compose.ui.Modifier
+                                .padding(marginPx / density.dpToPx())
+                                .fillMaxSize()
+                        )
+                    }
+                }
+                composeView.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(viewWidth, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(viewHeight, android.view.View.MeasureSpec.EXACTLY)
+                )
+                composeView.layout(0, 0, viewWidth, viewHeight)
+                // Allow Compose to attach, lay out, and finish the card-flip animation
+                // before taking the frame so the back is captured face-on.
+                kotlinx.coroutines.runBlocking { kotlinx.coroutines.delay(if (flipped) 700L else 120L) }
+                val bitmap = Bitmap.createBitmap(viewWidth, viewHeight, Bitmap.Config.ARGB_8888)
+                composeView.draw(AndroidCanvas(bitmap))
+                return Bitmap.createBitmap(bitmap, marginPx, marginPx, cardWidthPx, cardHeightPx)
+            }
+
+            host.addView(composeView, params)
+            try {
+                val front = captureFace(flipped = false)
+                val back = captureFace(flipped = true)
+                front to back
+            } finally {
+                host.removeView(composeView)
+                composeView.disposeComposition()
+            }
+        }
+
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val (front, back) = bitmaps
+            val gap = (24f * context.resources.displayMetrics.density).toInt()
+            val output = Bitmap.createBitmap(
+                maxOf(front.width, back.width),
+                front.height + gap + back.height,
+                Bitmap.Config.ARGB_8888
+            )
+            val canvas = AndroidCanvas(output)
+            canvas.drawColor(android.graphics.Color.parseColor("#080808"))
+            canvas.drawBitmap(front, 0f, 0f, null)
+            canvas.drawBitmap(back, 0f, (front.height + gap).toFloat(), null)
+
+            val filename = "EMPYR_CONNECT_Card_${profile.memberId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.png"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/EMPYR CONNECT")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Unable to save card image.")
+            try {
+                resolver.openOutputStream(uri)?.use { stream ->
+                    if (!output.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                        throw IllegalStateException("Unable to encode card image.")
+                    }
+                } ?: throw IllegalStateException("Unable to open Gallery destination.")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                    resolver.update(uri, ready, null, null)
+                }
+            } catch (error: Exception) {
+                resolver.delete(uri, null, null)
+                throw error
+            } finally {
+                front.recycle()
+                back.recycle()
+                output.recycle()
+            }
+            Result.success(filename)
+        }
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+}suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Result<String> {
+    return try {
+        // Export the actual Compose card twice. This keeps the saved PNG tied to the
+        // same DigitalMembershipCard composable shown in ProfileScreen instead of
+        // maintaining a second, hand-drawn approximation.
+        val bitmaps = withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            val activity = generateSequence(context) { current ->
+                (current as? android.content.ContextWrapper)?.baseContext
+            }.filterIsInstance<android.app.Activity>().firstOrNull()
+                ?: throw IllegalStateException("Unable to render card from the current screen.")
+
+            val host = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+                ?: throw IllegalStateException("Unable to prepare card export.")
+            val density = activity.resources.displayMetrics.density
+            val cardWidthPx = (420f * density).toInt().coerceAtLeast(1)
+            val cardHeightPx = (cardWidthPx / 1.586f).toInt().coerceAtLeast(1)
+            val marginPx = (18f * density).toInt()
+            val viewWidth = cardWidthPx + marginPx * 2
+            val viewHeight = cardHeightPx + marginPx * 2
+
+            val composeView = androidx.compose.ui.platform.ComposeView(activity).apply {
+                alpha = 0f
+                clipChildren = false
+                clipToPadding = false
+                setViewCompositionStrategy(
+                    androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnDetachedFromWindow
+                )
+            }
+            val params = android.widget.FrameLayout.LayoutParams(viewWidth, viewHeight).apply {
+                leftMargin = -viewWidth
+                topMargin = 0
+            }
+
+            fun captureFace(flipped: Boolean): Bitmap {
+                composeView.setContent {
+                    com.example.ui.theme.EmpyrOneTheme(darkTheme = true) {
+                        DigitalMembershipCard(
+                            profile = profile,
+                            flipped = flipped,
+                            onFlip = {},
+                            modifier = androidx.compose.ui.Modifier
+                                .padding(18.dp)
+                                .fillMaxSize()
+                        )
+                    }
+                }
+                composeView.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(viewWidth, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(viewHeight, android.view.View.MeasureSpec.EXACTLY)
+                )
+                composeView.layout(0, 0, viewWidth, viewHeight)
+                // Allow Compose to attach, lay out, and finish the card-flip animation
+                // before taking the frame so the back is captured face-on.
+                kotlinx.coroutines.runBlocking { kotlinx.coroutines.delay(if (flipped) 700L else 120L) }
+                val bitmap = Bitmap.createBitmap(viewWidth, viewHeight, Bitmap.Config.ARGB_8888)
+                composeView.draw(AndroidCanvas(bitmap))
+                return Bitmap.createBitmap(bitmap, marginPx, marginPx, cardWidthPx, cardHeightPx)
+            }
+
+            host.addView(composeView, params)
+            try {
+                val front = captureFace(flipped = false)
+                val back = captureFace(flipped = true)
+                front to back
+            } finally {
+                host.removeView(composeView)
+                composeView.disposeComposition()
+            }
+        }
+
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val (front, back) = bitmaps
+            val gap = (24f * context.resources.displayMetrics.density).toInt()
+            val output = Bitmap.createBitmap(
+                maxOf(front.width, back.width),
+                front.height + gap + back.height,
+                Bitmap.Config.ARGB_8888
+            )
+            val canvas = AndroidCanvas(output)
+            canvas.drawColor(android.graphics.Color.parseColor("#080808"))
+            canvas.drawBitmap(front, 0f, 0f, null)
+            canvas.drawBitmap(back, 0f, (front.height + gap).toFloat(), null)
+
+            val filename = "EMPYR_CONNECT_Card_${profile.memberId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.png"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/EMPYR CONNECT")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Unable to save card image.")
+            try {
+                resolver.openOutputStream(uri)?.use { stream ->
+                    if (!output.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                        throw IllegalStateException("Unable to encode card image.")
+                    }
+                } ?: throw IllegalStateException("Unable to open Gallery destination.")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                    resolver.update(uri, ready, null, null)
+                }
+            } catch (error: Exception) {
+                resolver.delete(uri, null, null)
+                throw error
+            } finally {
+                front.recycle()
+                back.recycle()
+                output.recycle()
+            }
+            Result.success(filename)
+        }
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
 }
