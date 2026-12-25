@@ -8,6 +8,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +46,26 @@ class EmpyrSocialRepository(
             }
             throw error
         }
+
+    // --- SECURE ADMIN MEMBER REMOVAL (SERVER-SIDE) ---
+
+    suspend fun adminDeleteMember(targetUid: String): Result<Unit> {
+        val callerUid = requireUserId()
+        if (targetUid.isBlank() || targetUid == callerUid) {
+            return Result.failure(IllegalArgumentException("A different member account must be selected."))
+        }
+        return try {
+            FirebaseFunctions.getInstance("us-central1")
+                .getHttpsCallable("adminDeleteMember")
+                .call(mapOf("targetUid" to targetUid))
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     // --- MOOD CHECK (PRIVATE) ---
 
