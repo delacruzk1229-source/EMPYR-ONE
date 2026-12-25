@@ -944,14 +944,10 @@ private fun AuthenticatedEmpyrShell(
                             arguments = listOf(navArgument("memberUid") { type = NavType.StringType })
                         ) { entry ->
                             val memberUid = entry.arguments?.getString("memberUid").orEmpty()
-                            DirectoryScreen(
-                                directoryState = directoryState,
-                                starshipsState = starshipsState,
-                                currentUserId = currentUserId,
-                                isApprovedMember = isApprovedMember,
-                                initialSelectedMemberUid = memberUid,
-                                onBack = { navController.popBackStack() }
-                            )
+                            LaunchedEffect(memberUid) {
+                                selectedMemberProfileUid = memberUid
+                                navController.popBackStack()
+                            }
                         }
 
                         composable(
