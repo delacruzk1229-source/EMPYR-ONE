@@ -13,6 +13,7 @@ import com.example.data.CommunityImage
 import com.example.data.CommunityPost
 import com.example.data.Conversation
 import com.example.data.DirectoryMember
+import com.example.data.DownloadPortalConfig
 import com.example.data.EmpyrEvent
 import com.example.data.EmpyrNotification
 import com.example.data.EmpyrRepository
@@ -154,6 +155,9 @@ class EmpyrViewModel(
 
     val notifications: StateFlow<UiState<List<EmpyrNotification>>> = socialRepository.observeNotifications(currentUserId)
         .asUiState("Failed to load notifications")
+
+    val downloadPortalConfig: StateFlow<DownloadPortalConfig> = socialRepository.observeDownloadPortalConfig()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DownloadPortalConfig())
 
     // Strictly gated behind isApprovedMember so Pending applicants NEVER query conversations
     val conversations: StateFlow<UiState<List<Conversation>>> = isApprovedMember
@@ -413,6 +417,9 @@ class EmpyrViewModel(
         }
     }
 
+    suspend fun fetchConversation(convId: String): Conversation? =
+        socialRepository.fetchConversation(convId)
+
     fun observeMessages(convId: String): Flow<List<ChatMessage>> =
         socialRepository.observeMessages(currentUserId, convId)
 
@@ -439,6 +446,12 @@ class EmpyrViewModel(
 
     suspend fun verifyToken(token: String): Result<VerificationTokenRecord?> =
         socialRepository.fetchVerificationToken(token)
+
+    fun adminSaveDownloadPortalConfig(config: DownloadPortalConfig) {
+        runAction("Official download portal updated.") {
+            socialRepository.saveDownloadPortalConfig(config)
+        }
+    }
 
     fun rsvpToEvent(event: EmpyrEvent) {
         runAction("RSVP confirmed for ${event.title}.") {

@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EMPYR CONNECT — Official Download Portal | EMPYR INTERNATIONAL</title>
+  <meta name="description" content="Official download portal for EMPYR CONNECT by EMPYR INTERNATIONAL. Together We Rise." />
+  <link rel="canonical" href="https://download.empyrinternational.com" />
+  <link rel="icon" type="image/png" href="./empyr-emblem.png" />
+  <meta property="og:title" content="EMPYR CONNECT — Official Download Portal" />
+  <meta property="og:description" content="Stay connected with the EMPYR INTERNATIONAL community. Access announcements, events, member updates, and more through EMPYR CONNECT." />
+  <meta property="og:url" content="https://download.empyrinternational.com" />
+  <meta property="og:image" content="https://download.empyrinternational.com/empyr-emblem.png" />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #080808;
+      --surface: rgba(18, 18, 18, 0.88);
+      --surface-elevated: rgba(24, 24, 24, 0.94);
+      --border: rgba(212, 175, 55, 0.28);
+      --border-strong: rgba(230, 200, 117, 0.58);
+      --gold-light: #f3de9b;
+      --gold: #d4af37;
+      --gold-deep: #9f7918;
+      --text: #f5f3ee;
+      --muted: #b4b0a7;
+      --silver: #d4d4d4;
+      --success: #79d89c;
+      --radius: 20px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #gold-ribbons {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .page-shell {
+      position: relative;
+      z-index: 1;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    /* Top Nav Strip */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 18px;
+      border-radius: 999px;
+      background: rgba(14, 14, 14, 0.72);
+      border: 1px solid rgba(212, 175, 55, 0.22);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      margin-bottom: 44px;
+    }
+
+    .brand-mini {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text);
+    }
+
+    .brand-mini img {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1.5px solid var(--gold);
+      object-fit: cover;
+    }
+
+    .brand-mini span {
+      font-family: 'Cinzel', Georgia, serif;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      font-size: 0.85rem;
+      color: var(--gold-light);
+    }
+
+    .official-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold-light);
+      border: 1px solid rgba(230, 200, 117, 0.42);
+      background: rgba(212, 175, 55, 0.1);
+      white-space: nowrap;
+    }
+
+    .official-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 8px rgba(121, 216, 156, 0.8);
+    }
+
+    /* Hero */
+    .hero {
+      text-align: center;
+      max-width: 760px;
+      margin: 0 auto 48px;
+      animation: fadeUp 0.8s ease-out both;
+    }
+
+    .emblem-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 152px;
+      height: 152px;
+      border-radius: 50%;
+      padding: 5px;
+      background: linear-gradient(135deg, #f3de9b 0%, #c69a2b 45%, #5c430d 75%, #e6c875 100%);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.85), 0 0 42px rgba(212, 175, 55, 0.24);
+      margin-bottom: 26px;
+    }
+
+    .emblem-wrap img {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #080808;
+    }
+
+    .org-name {
+      font-family: 'Cinzel', Georgia, serif;
+      font-size: clamp(0.85rem, 2vw, 1.05rem);
+      font-weight: 700;
+      letter-spacing: 0.28em;
+      color: var(--silver);
+      margin-bottom: 8px;
+    }
+
+    .app-title {
+      font-family: 'Cinzel', Georgia, serif;
+      font-size: clamp(2.15rem, 6vw, 3.6rem);
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      line-height: 1.12;
+      background: linear-gradient(180deg, #fff1c2 0%, #e6c875 45%, #b3871e 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 6px 26px rgba(212, 175, 55, 0.22);
+      margin-bottom: 12px;
+    }
+
+    .tagline {
+      font-family: 'Inter', sans-serif;
+      font-size: 0.92rem;
+      font-weight: 600;
+      font-style: normal;
+      letter-spacing: 0.24em;
+      color: var(--gold-light);
+      text-transform: uppercase;
+      margin-bottom: 22px;
+    }
+
+    .hero-copy {
+      color: var(--muted);
+      font-size: clamp(0.98rem, 2vw, 1.1rem);
+      max-width: 620px;
+      margin: 0 auto 22px;
+    }
+
+    .url-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--gold-light);
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+
+    /* Download Options Grid */
+    .options-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      margin-bottom: 34px;
+      animation: fadeUp 0.9s 0.1s ease-out both;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px 22px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 236, 179, 0.12);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-4px);
+      border-color: var(--border-strong);
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.72), 0 0 24px rgba(212, 175, 55, 0.14);
+    }
+
+    .card.featured {
+      background: linear-gradient(160deg, rgba(36, 29, 14, 0.94) 0%, rgba(16, 16, 16, 0.96) 65%);
+      border-color: var(--border-strong);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .platform-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(145deg, rgba(230, 200, 117, 0.2), rgba(159, 121, 24, 0.08));
+      border: 1px solid rgba(230, 200, 117, 0.38);
+      color: var(--gold-light);
+    }
+
+    .status-chip {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--silver);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .status-chip.live {
+      background: rgba(121, 216, 156, 0.12);
+      color: var(--success);
+      border-color: rgba(121, 216, 156, 0.38);
+    }
+
+    .status-chip.soon {
+      background: rgba(212, 175, 55, 0.1);
+      color: var(--gold-light);
+      border-color: rgba(212, 175, 55, 0.28);
+    }
+
+    .card h2 {
+      font-family: 'Cinzel', Georgia, serif;
+      font-size: 1.25rem;
+      color: var(--text);
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
+
+    .card p {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 18px;
+    }
+
+    .meta-line {
+      font-size: 0.8rem;
+      color: var(--gold-light);
+      margin-bottom: 18px;
+      min-height: 20px;
+    }
+
+    /* 3D-inspired metallic buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 50px;
+      padding: 13px 18px;
+      border-radius: 14px;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.94rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-decoration: none;
+      cursor: pointer;
+      border: none;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+    }
+
+    .btn-gold {
+      color: #0b0904;
+      background: linear-gradient(180deg, #fae8b2 0%, #e0ba54 48%, #b88a1e 100%);
+      box-shadow:
+        0 6px 0 #6e510b,
+        0 12px 26px rgba(212, 175, 55, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+
+    .btn-gold:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+
+    .btn-gold:active {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 #6e510b, 0 6px 14px rgba(212, 175, 55, 0.22);
+    }
+
+    .btn-outline {
+      color: var(--gold-light);
+      background: rgba(20, 20, 20, 0.9);
+      border: 1px solid rgba(230, 200, 117, 0.45);
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 236, 179, 0.12);
+    }
+
+    .btn-outline:hover {
+      border-color: var(--gold-light);
+      background: rgba(212, 175, 55, 0.12);
+    }
+
+    .btn-disabled {
+      color: #8f8b81;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    /* Install instructions toggle */
+    details.install-box {
+      margin-top: 14px;
+      border-top: 1px solid rgba(212, 175, 55, 0.18);
+      padding-top: 12px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    details.install-box summary {
+      cursor: pointer;
+      color: var(--gold-light);
+      font-weight: 600;
+      user-select: none;
+    }
+
+    details.install-box ol {
+      padding-left: 18px;
+      margin-top: 8px;
+      display: grid;
+      gap: 4px;
+    }
+
+    /* Lower Two-Column Info & QR */
+    .details-grid {
+      display: grid;
+      grid-template-columns: 1.3fr 0.9fr;
+      gap: 20px;
+      margin-bottom: 28px;
+      animation: fadeUp 0.9s 0.18s ease-out both;
+    }
+
+    .section-eyebrow {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 8px;
+    }
+
+    .info-table {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .stat-box {
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(212, 175, 55, 0.18);
+    }
+
+    .stat-box .k {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-box .v {
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--gold-light);
+    }
+
+    .notes-list {
+      white-space: pre-line;
+      color: var(--silver);
+      font-size: 0.92rem;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .qr-panel {
+      align-items: center;
+      text-align: center;
+    }
+
+    .qr-frame {
+      background: #ffffff;
+      padding: 14px;
+      border-radius: 18px;
+      border: 2px solid var(--gold);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+      display: inline-block;
+      margin: 14px auto;
+    }
+
+    .qr-frame img {
+      display: block;
+      width: 210px;
+      height: 210px;
+      border-radius: 8px;
+    }
+
+    .qr-actions {
+      display: grid;
+      gap: 10px;
+      width: 100%;
+      margin-top: 8px;
+    }
+
+    .admin-note {
+      background: rgba(18, 18, 18, 0.78);
+      border: 1px solid rgba(212, 175, 55, 0.2);
+      border-radius: 16px;
+      padding: 18px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-bottom: 36px;
+    }
+
+    .admin-note strong { color: var(--gold-light); }
+
+    footer {
+      text-align: center;
+      padding-top: 22px;
+      border-top: 1px solid rgba(212, 175, 55, 0.18);
+      color: #8f8b81;
+      font-size: 0.82rem;
+    }
+
+    footer .f-brand {
+      font-family: 'Cinzel', Georgia, serif;
+      letter-spacing: 0.16em;
+      color: var(--gold-light);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #1b1810;
+      color: var(--gold-light);
+      border: 1px solid var(--gold);
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 99;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 920px) {
+      .options-grid { grid-template-columns: 1fr; }
+      .details-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 560px) {
+      .topbar { border-radius: 18px; flex-wrap: wrap; justify-content: center; }
+      .info-table { grid-template-columns: 1fr; }
+      .page-shell { padding: 18px 14px 48px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gold-ribbons" aria-hidden="true"></canvas>
+
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand-mini" href="https://download.empyrinternational.com">
+        <img src="./empyr-emblem.png" alt="EMPYR INTERNATIONAL official emblem" />
+        <span>EMPYR INTERNATIONAL</span>
+      </a>
+      <div class="official-pill">
+        <span class="dot" aria-hidden="true"></span>
+        Official Download Portal
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="emblem-wrap">
+          <img src="./empyr-emblem.png" alt="EMPYR INTERNATIONAL emblem" />
+        </div>
+        <div class="org-name">EMPYR INTERNATIONAL</div>
+        <h1 class="app-title">EMPYR CONNECT</h1>
+        <p class="tagline">TOGETHER WE RISE.</p>
+        <p class="hero-copy">
+          Stay connected with the EMPYR INTERNATIONAL community. Access announcements, events, member updates, and more through EMPYR CONNECT.
+        </p>
+        <div class="url-badge">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span>https://download.empyrinternational.com</span>
+        </div>
+      </section>
+
+      <!-- Three Clearly Visible Download Options -->
+      <section class="options-grid" aria-label="Download options">
+        <!-- ANDROID -->
+        <article class="card featured">
+          <div>
+            <div class="card-top">
+              <div class="platform-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M17.523 15.3414c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993s-.4482.9997-.9993.9997m-11.046 0c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993s-.4482.9997-.9993.9997m11.4045-6.02l1.9973-3.4592a.416.416 0 00-.1521-.5676.416.416 0 00-.5676.1521l-2.0223 3.503C15.5902 8.2439 13.8533 7.8508 12 7.8508s-3.5902.3931-5.1367 1.0989L4.841 5.4467a.4161.4161 0 00-.5677-.1521.4157.4157 0 00-.1521.5676l1.9973 3.4592C2.6889 11.1867.3432 14.6589 0 18.761h24c-.3435-4.1021-2.6892-7.5743-6.1185-9.4396"/>
+                </svg>
+              </div>
+              <span id="android-status-chip" class="status-chip live">APK Available</span>
+            </div>
+            <h2>Download for Android</h2>
+            <p id="android-desc">Get the official signed EMPYR CONNECT Android app directly from our verified release host.</p>
+            <div class="meta-line" id="android-meta">Version 1.0 • Android 7.0+</div>
+          </div>
+          <div>
+            <a id="android-btn" class="btn btn-gold" href="https://github.com/delacruzk1229-source/EMPYR-ONE/releases/latest/download/EMPYR-CONNECT.apk" rel="noopener noreferrer">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span id="android-btn-label">Download Android APK</span>
+            </a>
+            <details class="install-box">
+              <summary>Android installation instructions</summary>
+              <ol>
+                <li>Tap <strong>Download Android APK</strong> above.</li>
+                <li>Open the downloaded <code>EMPYR-CONNECT.apk</code> file.</li>
+                <li>If prompted, enable <strong>Install unknown apps</strong> for your browser.</li>
+                <li>Tap <strong>Install</strong>, open EMPYR CONNECT, and sign in with Google.</li>
+              </ol>
+            </details>
+          </div>
+        </article>
+
+        <!-- iOS -->
+        <article class="card">
+          <div>
+            <div class="card-top">
+              <div class="platform-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.68-.82 1.14-1.97 1.01-3.12-.98.04-2.17.65-2.87 1.47-.63.73-1.18 1.9-1.03 3.02 1.1.08 2.21-.55 2.89-1.37"/>
+                </svg>
+              </div>
+              <span id="ios-status-chip" class="status-chip soon">Coming Soon</span>
+            </div>
+            <h2>Download for iOS</h2>
+            <p id="ios-desc">The official Apple App Store release for iPhone and iPad is currently in preparation. Check back soon for the App Store link.</p>
+            <div class="meta-line" id="ios-meta">Apple App Store • In Preparation</div>
+          </div>
+          <div>
+            <a id="ios-btn" class="btn btn-disabled" role="button" aria-disabled="true">
+              <span id="ios-btn-label">Coming Soon on App Store</span>
+            </a>
+          </div>
+        </article>
+
+        <!-- WEB -->
+        <article class="card">
+          <div>
+            <div class="card-top">
+              <div class="platform-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="2" y1="12" x2="22" y2="12"></line>
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                </svg>
+              </div>
+              <span id="web-status-chip" class="status-chip soon">Coming Soon</span>
+            </div>
+            <h2>Open Web Version</h2>
+            <p id="web-desc">The browser-based EMPYR CONNECT experience for desktop and mobile is planned for a future release.</p>
+            <div class="meta-line" id="web-meta">HTTPS Web App • In Preparation</div>
+          </div>
+          <div>
+            <a id="web-btn" class="btn btn-disabled" role="button" aria-disabled="true">
+              <span id="web-btn-label">Web Version Coming Soon</span>
+            </a>
+          </div>
+        </article>
+      </section>
+
+      <!-- Version Info + Official QR Code -->
+      <section class="details-grid">
+        <article class="card">
+          <div>
+            <div class="section-eyebrow">App Version &amp; Updates</div>
+            <h2 style="font-size:1.45rem;">Latest Release Details</h2>
+            <div class="info-table">
+              <div class="stat-box">
+                <div class="k">Latest Version</div>
+                <div class="v" id="release-version">1.0</div>
+              </div>
+              <div class="stat-box">
+                <div class="k">Release Date</div>
+                <div class="v" id="release-date">December 2026</div>
+              </div>
+              <div class="stat-box">
+                <div class="k">Android Requirement</div>
+                <div class="v" id="release-req">Android 7.0 (API 24) or higher</div>
+              </div>
+              <div class="stat-box">
+                <div class="k">Official Portal</div>
+                <div class="v">HTTPS Verified</div>
+              </div>
+            </div>
+            <div class="section-eyebrow" style="margin-top:8px;">What's New</div>
+            <div class="notes-list" id="release-notes">• Official EMPYR CONNECT launch with Google Sign-In
+• Digital Membership Card with live scannable QR verification
+• Community Photo Feed with multi-photo carousels, likes, and comments
+• Private messaging for approved members
+• Calendar with automatic time-zone detection &amp; Birthday Center
+• Dark Mode and Light Mode support</div>
+          </div>
+        </article>
+
+        <article class="card qr-panel">
+          <div>
+            <div class="section-eyebrow">Official App QR Code</div>
+            <h2>Scan to Download</h2>
+            <p style="margin-bottom:6px;">Always links to the official branded download portal—never an outdated APK file.</p>
+          </div>
+          <div class="qr-frame">
+            <img src="./empyr-download-qr.png" alt="QR code for https://download.empyrinternational.com" />
+          </div>
+          <div class="qr-actions">
+            <a class="btn btn-gold" href="./empyr-download-qr.png" download="EMPYR-CONNECT-Download-QR.png">
+              Download QR Code (PNG)
+            </a>
+            <button type="button" class="btn btn-outline" id="copy-link-btn">
+              Copy Official Portal Link
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <aside class="admin-note">
+        <div>
+          <strong>Portal Administration:</strong> Authorized administrators can update download URLs, latest version details, release notes, and platform availability securely inside <strong>EMPYR CONNECT → Admin Console → Portal</strong>. Unauthorized changes are blocked by Firestore security rules.
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      <div class="f-brand">EMPYR INTERNATIONAL</div>
+      <p>TOGETHER WE RISE. • Official Portal: https://download.empyrinternational.com</p>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      // Enforce HTTPS in production
+      if (
+        window.location.protocol === 'http:' &&
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1'
+      ) {
+        window.location.replace('https://' + window.location.host + window.location.pathname + window.location.search);
+      }
+
+      // Copy portal URL
+      var toast = document.getElementById('toast');
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(function () { toast.classList.remove('show'); }, 2600);
+      }
+
+      document.getElementById('copy-link-btn').addEventListener('click', function () {
+        var target = 'https://download.empyrinternational.com';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(target).then(function () {
+            showToast('Copied official download link!');
+          }).catch(function () {
+            showToast(target);
+          });
+        } else {
+          showToast(target);
+        }
+      });
+
+      // Safe URL validator (HTTPS only)
+      function safeHttpsUrl(val) {
+        if (typeof val !== 'string') return '';
+        var trimmed = val.trim();
+        return /^https:\/\/[^\s]+$/i.test(trimmed) ? trimmed : '';
+      }
+
+      function readField(fields, key) {
+        return fields && fields[key] && typeof fields[key].stringValue === 'string'
+          ? fields[key].stringValue
+          : '';
+      }
+
+      function applyPortalConfig(cfg) {
+        if (cfg.latestVersion) {
+          document.getElementById('release-version').textContent = cfg.latestVersion;
+          document.getElementById('android-meta').textContent = 'Version ' + cfg.latestVersion + ' • ' + (cfg.minRequirements || 'Android 7.0+');
+        }
+        if (cfg.releaseDate) {
+          document.getElementById('release-date').textContent = cfg.releaseDate;
+        }
+        if (cfg.minRequirements) {
+          document.getElementById('release-req').textContent = cfg.minRequirements;
+        }
+        if (cfg.releaseNotes) {
+          document.getElementById('release-notes').textContent = cfg.releaseNotes;
+        }
+
+        // Android
+        var aChip = document.getElementById('android-status-chip');
+        var aBtn = document.getElementById('android-btn');
+        var aLabel = document.getElementById('android-btn-label');
+        var aDesc = document.getElementById('android-desc');
+        var aUrl = safeHttpsUrl(cfg.androidUrl);
+        if (cfg.androidStatus === 'PLAY_STORE' && aUrl) {
+          aChip.textContent = 'Google Play';
+          aChip.className = 'status-chip live';
+          aBtn.href = aUrl;
+          aBtn.className = 'btn btn-gold';
+          aBtn.removeAttribute('aria-disabled');
+          aLabel.textContent = 'Get it on Google Play';
+          aDesc.textContent = 'Download the official EMPYR CONNECT app directly from Google Play Store.';
+        } else if (cfg.androidStatus === 'COMING_SOON') {
+          aChip.textContent = 'Coming Soon';
+          aChip.className = 'status-chip soon';
+          aBtn.removeAttribute('href');
+          aBtn.className = 'btn btn-disabled';
+          aBtn.setAttribute('aria-disabled', 'true');
+          aLabel.textContent = 'Android Coming Soon';
+        } else if (aUrl) {
+          aChip.textContent = 'APK Available';
+          aChip.className = 'status-chip live';
+          aBtn.href = aUrl;
+          aBtn.className = 'btn btn-gold';
+          aBtn.removeAttribute('aria-disabled');
+          aLabel.textContent = 'Download Android APK';
+        }
+
+        // iOS
+        var iChip = document.getElementById('ios-status-chip');
+        var iBtn = document.getElementById('ios-btn');
+        var iLabel = document.getElementById('ios-btn-label');
+        var iDesc = document.getElementById('ios-desc');
+        var iMeta = document.getElementById('ios-meta');
+        var iUrl = safeHttpsUrl(cfg.iosUrl);
+        if (cfg.iosStatus === 'PUBLISHED' && iUrl) {
+          iChip.textContent = 'App Store';
+          iChip.className = 'status-chip live';
+          iBtn.href = iUrl;
+          iBtn.target = '_blank';
+          iBtn.rel = 'noopener noreferrer';
+          iBtn.className = 'btn btn-gold';
+          iBtn.removeAttribute('aria-disabled');
+          iLabel.textContent = 'Download on App Store';
+          iDesc.textContent = 'Download the official EMPYR CONNECT app for iPhone and iPad.';
+          iMeta.textContent = 'Apple App Store • Live';
+        }
+
+        // Web
+        var wChip = document.getElementById('web-status-chip');
+        var wBtn = document.getElementById('web-btn');
+        var wLabel = document.getElementById('web-btn-label');
+        var wDesc = document.getElementById('web-desc');
+        var wMeta = document.getElementById('web-meta');
+        var wUrl = safeHttpsUrl(cfg.webUrl);
+        if (cfg.webStatus === 'PUBLISHED' && wUrl) {
+          wChip.textContent = 'Live Web App';
+          wChip.className = 'status-chip live';
+          wBtn.href = wUrl;
+          wBtn.target = '_blank';
+          wBtn.rel = 'noopener noreferrer';
+          wBtn.className = 'btn btn-gold';
+          wBtn.removeAttribute('aria-disabled');
+          wLabel.textContent = 'Open Web Version';
+          wDesc.textContent = 'Launch the official EMPYR CONNECT web application securely over HTTPS.';
+          wMeta.textContent = 'HTTPS Web App • Live';
+        }
+      }
+
+      // Live fetch from public-read Firestore config doc
+      var configUrl = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0921431379/databases/ai-studio-android-empyrone-08c01561-9dae-4159-aa14-039c64ac41da/documents/appConfig/downloadPortal';
+      fetch(configUrl)
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (doc) {
+          if (!doc || !doc.fields) return;
+          applyPortalConfig({
+            latestVersion: readField(doc.fields, 'latestVersion'),
+            releaseDate: readField(doc.fields, 'releaseDate'),
+            releaseNotes: readField(doc.fields, 'releaseNotes'),
+            minRequirements: readField(doc.fields, 'minRequirements'),
+            androidStatus: readField(doc.fields, 'androidStatus'),
+            androidUrl: readField(doc.fields, 'androidUrl'),
+            iosStatus: readField(doc.fields, 'iosStatus'),
+            iosUrl: readField(doc.fields, 'iosUrl'),
+            webStatus: readField(doc.fields, 'webStatus'),
+            webUrl: readField(doc.fields, 'webUrl')
+          });
+        })
+        .catch(function () { /* keep built-in defaults gracefully */ });
+
+      // Animated flowing metallic-gold ribbons background
+      var canvas = document.getElementById('gold-ribbons');
+      var ctx = canvas.getContext('2d');
+      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var w = 0, h = 0, phase = 0;
+
+      function resize() {
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawRibbon(baseY, amp, freq, thickness, alpha, offset) {
+        var grad = ctx.createLinearGradient(0, 0, w, h * 0.5);
+        grad.addColorStop(0, 'rgba(138, 102, 18, ' + (alpha * 0.25) + ')');
+        grad.addColorStop(0.32, 'rgba(243, 222, 155, ' + alpha + ')');
+        grad.addColorStop(0.58, 'rgba(212, 175, 55, ' + (alpha * 0.72) + ')');
+        grad.addColorStop(1, 'rgba(110, 81, 11, ' + (alpha * 0.15) + ')');
+        ctx.beginPath();
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = thickness;
+        ctx.lineCap = 'round';
+        var steps = 48;
+        for (var i = 0; i <= steps; i++) {
+          var t = i / steps;
+          var x = t * w;
+          var y = baseY + Math.sin(t * Math.PI * freq + phase + offset) * amp + Math.cos(t * Math.PI * 1.4 - phase * 0.6) * (amp * 0.35);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      function render() {
+        ctx.clearRect(0, 0, w, h);
+        var bg = ctx.createRadialGradient(w * 0.5, h * 0.16, 20, w * 0.5, h * 0.3, Math.max(w, h) * 0.8);
+        bg.addColorStop(0, 'rgba(62, 47, 14, 0.32)');
+        bg.addColorStop(0.55, 'rgba(12, 10, 6, 0.12)');
+        bg.addColorStop(1, 'rgba(8, 8, 8, 0)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        drawRibbon(h * 0.18, 42, 1.8, 2.6, 0.48, 0.0);
+        drawRibbon(h * 0.24, 58, 1.5, 1.4, 0.28, 1.1);
+        drawRibbon(h * 0.76, 52, 1.7, 2.2, 0.36, 2.4);
+        drawRibbon(h * 0.84, 38, 2.1, 1.2, 0.22, 3.6);
+
+        if (!reduceMotion) {
+          phase += 0.0045;
+          requestAnimationFrame(render);
+        }
+      }
+
+      resize();
+      window.addEventListener('resize', resize);
+      render();
+    })();
+  </script>
+</body>
+</html>

@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -67,9 +68,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
+import com.example.data.Conversation
 import com.example.data.EmpyrRepository
 import com.example.data.EmpyrSocialRepository
 import com.example.data.UiState
+import com.example.ui.components.EmpyrLoadingBox
 import com.example.ui.components.FlowingGoldLoadingScreen
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.screens.AdminConsoleScreen
@@ -245,6 +248,12 @@ private fun AuthenticatedEmpyrShell(
     val communityPostsState by viewModel.communityPosts.collectAsStateWithLifecycle()
     val conversationsState by viewModel.conversations.collectAsStateWithLifecycle()
     val notificationsState by viewModel.notifications.collectAsStateWithLifecycle()
+    val downloadPortalConfig by viewModel.downloadPortalConfig.collectAsStateWithLifecycle()
+    val unreadMessagesCount = remember(conversationsState, currentUserId) {
+        (conversationsState as? UiState.Success)?.data.orEmpty()
+            .sumOf { (it.unreadCounts[currentUserId] ?: 0L).coerceAtLeast(0L) }
+            .toInt()
+    }
     val allUsersState by viewModel.allUsersForAdmin.collectAsStateWithLifecycle()
     val allRegsState by viewModel.allRegistrationsForAdmin.collectAsStateWithLifecycle()
     val auditLogsState by viewModel.auditLogs.collectAsStateWithLifecycle()
@@ -502,6 +511,7 @@ private fun AuthenticatedEmpyrShell(
                                         eventsState = eventsState,
                                         recognitionsState = recognitionsState,
                                         notificationsState = notificationsState,
+                                        unreadMessagesCount = unreadMessagesCount,
                                         onOpenDirectory = { navigateToTab(1) },
                                         onOpenStarships = { navigateToTab(2) },
                                         onOpenCommunity = { navigateToTab(3) },
@@ -520,7 +530,14 @@ private fun AuthenticatedEmpyrShell(
                                     )
                                     1 -> DirectoryScreen(
                                         directoryState = directoryState,
-                                        starshipsState = starshipsState
+                                        starshipsState = starshipsState,
+                                        currentUserId = currentUserId,
+                                        isApprovedMember = isApprovedMember,
+                                        onMessageMember = { member ->
+                                            viewModel.openOrCreateConversation(member) { convId ->
+                                                navController.navigate(EmpyrRoutes.chat(convId))
+                                            }
+                                        }
                                     )
                                     2 -> StarshipsScreen(
                                         starshipsState = starshipsState,
@@ -703,10 +720,18 @@ private fun AuthenticatedEmpyrShell(
                                 LaunchedEffect(Unit) { navController.popBackStack() }
                             } else {
                                 val convId = entry.arguments?.getString("convId").orEmpty()
-                                val conv = (conversationsState as? UiState.Success)?.data?.firstOrNull { it.id == convId }
-                                if (conv != null) {
+                                val cachedConv = (conversationsState as? UiState.Success)?.data?.firstOrNull { it.id == convId }
+                                val fetchedConv by produceState<Conversation?>(initialValue = cachedConv, convId, cachedConv) {
+                                    if (cachedConv != null) {
+                                        value = cachedConv
+                                    } else {
+                                        value = viewModel.fetchConversation(convId)
+                                    }
+                                }
+                                val activeConv = cachedConv ?: fetchedConv
+                                if (activeConv != null) {
                                     ChatDetailScreen(
-                                        conversation = conv,
+                                        conversation = activeConv,
                                         currentUserId = currentUserId,
                                         observeMessages = viewModel::observeMessages,
                                         onMarkRead = viewModel::markConversationRead,
@@ -714,9 +739,7 @@ private fun AuthenticatedEmpyrShell(
                                         onBack = { navController.popBackStack() }
                                     )
                                 } else {
-                                    LaunchedEffect(convId) {
-                                        // wait briefly for snapshot listener
-                                    }
+                                    EmpyrLoadingBox("Opening conversation...")
                                 }
                             }
                         }
@@ -749,6 +772,9 @@ private fun AuthenticatedEmpyrShell(
                                 onCheckInRegistration = viewModel::checkInToEvent,
                                 onCreateRecognition = viewModel::adminCreateRecognition,
                                 onCreateResource = viewModel::adminCreateResource,
+                                downloadPortalConfig = downloadPortalConfig,
+                                onSaveDownloadPortal = viewModel::adminSaveDownloadPortalConfig,
+                                onMessage = { msg -> shellScope.launch { snackbarHostState.showSnackbar(msg) } },
                                 onBack = { navController.popBackStack() }
                             )
                         }

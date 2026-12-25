@@ -363,6 +363,26 @@ data class EmpyrNotification(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
+const val OFFICIAL_DOWNLOAD_URL = "https://download.empyrinternational.com"
+const val DEFAULT_ANDROID_APK_URL = "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/latest/download/EMPYR-CONNECT.apk"
+
+@Keep
+@IgnoreExtraProperties
+data class DownloadPortalConfig(
+    @DocumentId val id: String = "downloadPortal",
+    val latestVersion: String = "1.0",
+    val releaseDate: String = "December 2026",
+    val releaseNotes: String = "• Official EMPYR CONNECT launch with Google Sign-In\n• Digital Membership Card with live scannable QR verification\n• Community Photo Feed with multi-photo carousels, likes, and comments\n• Private messaging for approved members\n• Calendar with automatic time-zone detection & Birthday Center\n• Dark Mode and Light Mode support",
+    val minRequirements: String = "Android 7.0 (API 24) or higher",
+    val androidStatus: String = "APK",
+    val androidUrl: String = DEFAULT_ANDROID_APK_URL,
+    val iosStatus: String = "COMING_SOON",
+    val iosUrl: String = "",
+    val webStatus: String = "COMING_SOON",
+    val webUrl: String = "",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>

@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.Announcement
 import com.example.data.AuditLog
+import com.example.data.DownloadPortalConfig
 import com.example.data.EmpyrEvent
 import com.example.data.EventRegistration
 import com.example.data.Starship
@@ -90,6 +91,9 @@ fun AdminConsoleScreen(
     onCheckInRegistration: (EventRegistration) -> Unit,
     onCreateRecognition: (String, String, String, String, String, String, String) -> Unit,
     onCreateResource: (String, String, String, String, String, String, String, String) -> Unit,
+    downloadPortalConfig: DownloadPortalConfig = DownloadPortalConfig(),
+    onSaveDownloadPortal: (DownloadPortalConfig) -> Unit = {},
+    onMessage: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -108,7 +112,7 @@ fun AdminConsoleScreen(
         return
     }
 
-    val tabs = listOf("OVERVIEW", "MEMBERS", "STARSHIPS", "BROADCASTS", "EVENTS", "HONORS & DOCS")
+    val tabs = listOf("OVERVIEW", "MEMBERS", "STARSHIPS", "BROADCASTS", "EVENTS", "PORTAL", "HONORS & DOCS")
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
 
     var editingMember by remember { mutableStateOf<UserProfile?>(null) }
@@ -183,7 +187,7 @@ fun AdminConsoleScreen(
                             SectionHeader(title = "Organization Controls")
                             Spacer(Modifier.height(10.dp))
                             MetallicGoldButton(
-                                text = "Seed / Restore Sample Data",
+                                text = "Ensure Official Starship",
                                 onClick = onSeedSampleData,
                                 loading = isBusy,
                                 icon = Icons.Default.CloudUpload,
@@ -191,7 +195,7 @@ fun AdminConsoleScreen(
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "Provisions sample Starships, directory roster, announcements, events, recognitions, and official resources directly in Cloud Firestore.",
+                                "Ensures the single official EMPYR INTERNATIONAL Starship record exists in Cloud Firestore without adding sample records.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = EmpyrGraySecondary
                             )
@@ -377,6 +381,17 @@ fun AdminConsoleScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                "PORTAL" -> {
+                    item {
+                        DownloadPortalAdminSection(
+                            config = downloadPortalConfig,
+                            isBusy = isBusy,
+                            onSave = onSaveDownloadPortal,
+                            onMessage = onMessage
+                        )
                     }
                 }
 

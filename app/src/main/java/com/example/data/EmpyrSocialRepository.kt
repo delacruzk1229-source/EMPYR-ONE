@@ -640,6 +640,18 @@ class EmpyrSocialRepository(
         )
     }
 
+    suspend fun fetchConversation(convId: String): Conversation? {
+        return try {
+            val snap = db.collection("conversations").document(convId).get().await()
+            if (snap.exists()) snap.toObject(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun markNotificationRead(notifId: String): Result<Unit> {
         requireUserId()
         return try {
@@ -649,6 +661,59 @@ class EmpyrSocialRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "notifications/$notifId")
+            Result.failure(e)
+        }
+    }
+
+    // --- OFFICIAL DOWNLOAD PORTAL CONFIGURATION (ADMIN-ONLY WRITE) ---
+
+    fun observeDownloadPortalConfig(): Flow<DownloadPortalConfig> = flow {
+        emitAll(
+            db.collection("appConfig").document("downloadPortal")
+                .snapshots()
+                .map { snap ->
+                    if (snap.exists()) {
+                        snap.toObject(DownloadPortalConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            ?: DownloadPortalConfig()
+                    } else {
+                        DownloadPortalConfig()
+                    }
+                }
+                .catch { emit(DownloadPortalConfig()) }
+        )
+    }
+
+    suspend fun saveDownloadPortalConfig(config: DownloadPortalConfig): Result<Unit> {
+        requireUserId()
+        val path = "appConfig/downloadPortal"
+        fun validateUrl(raw: String, label: String): String {
+            val clean = raw.trim().take(500)
+            require(clean.isEmpty() || clean.startsWith("https://")) {
+                "$label must be empty or start with https://"
+            }
+            return clean
+        }
+        return try {
+            val payload = mapOf(
+                "latestVersion" to config.latestVersion.trim().ifBlank { "1.0" }.take(40),
+                "releaseDate" to config.releaseDate.trim().take(60),
+                "releaseNotes" to config.releaseNotes.trim().take(3000),
+                "minRequirements" to config.minRequirements.trim().take(300),
+                "androidStatus" to if (config.androidStatus in listOf("APK", "PLAY_STORE", "COMING_SOON")) config.androidStatus else "APK",
+                "androidUrl" to validateUrl(config.androidUrl, "Android URL"),
+                "iosStatus" to if (config.iosStatus in listOf("COMING_SOON", "PUBLISHED")) config.iosStatus else "COMING_SOON",
+                "iosUrl" to validateUrl(config.iosUrl, "iOS URL"),
+                "webStatus" to if (config.webStatus in listOf("COMING_SOON", "PUBLISHED")) config.webStatus else "COMING_SOON",
+                "webUrl" to validateUrl(config.webUrl, "Web URL"),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("appConfig").document("downloadPortal")
+                .set(payload, SetOptions.merge()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }

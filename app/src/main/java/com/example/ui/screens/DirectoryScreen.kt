@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.RocketLaunch
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.DirectoryMember
+import com.example.data.OFFICIAL_STARSHIP_NAME
 import com.example.data.Starship
 import com.example.data.UiState
 import com.example.ui.components.EmpyrEmptyState
@@ -55,47 +57,45 @@ import com.example.ui.components.EmpyrSurfaceCard
 import com.example.ui.components.EmpyrTopBar
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.components.MemberAvatarBadge
+import com.example.ui.components.MetallicGoldButton
 import com.example.ui.components.StatusPill
-import com.example.ui.components.StatusTone
 import com.example.ui.components.statusToneFor
-import com.example.ui.theme.EmpyrCard
-import com.example.ui.theme.EmpyrDivider
 import com.example.ui.theme.EmpyrGold
 import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrGoldContainer
-import com.example.ui.theme.EmpyrGraySecondary
-import com.example.ui.theme.EmpyrIvory
-import com.example.ui.theme.EmpyrObsidian
-import com.example.ui.theme.EmpyrWhite
+import com.example.ui.theme.LocalEmpyrDarkTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DirectoryScreen(
     directoryState: UiState<List<DirectoryMember>>,
-    starshipsState: UiState<List<Starship>>
+    starshipsState: UiState<List<Starship>>,
+    currentUserId: String = "",
+    isApprovedMember: Boolean = false,
+    onMessageMember: ((DirectoryMember) -> Unit)? = null
 ) {
+    val cs = MaterialTheme.colorScheme
+    val dark = LocalEmpyrDarkTheme.current
+
     var searchQuery by remember { mutableStateOf("") }
-    var selectedStarshipId by remember { mutableStateOf("ALL") }
     var selectedStatus by remember { mutableStateOf("ALL") }
     var selectedMember by remember { mutableStateOf<DirectoryMember?>(null) }
 
-    val statusOptions = listOf("ALL", "ACTIVE", "PENDING", "SUSPENDED")
-    val starships = (starshipsState as? UiState.Success)?.data.orEmpty()
+    val statusOptions = listOf("ALL", "ACTIVE", "HONORARY", "PENDING")
     val members = (directoryState as? UiState.Success)?.data.orEmpty()
 
-    val filteredMembers by remember(members, searchQuery, selectedStarshipId, selectedStatus) {
+    val filteredMembers by remember(members, searchQuery, selectedStatus) {
         derivedStateOf {
             members.filter { m ->
-                val matchesShip = selectedStarshipId == "ALL" || m.starshipId == selectedStarshipId
                 val matchesStatus = selectedStatus == "ALL" || m.status.equals(selectedStatus, ignoreCase = true)
                 val q = searchQuery.trim().lowercase()
                 val matchesQuery = q.isEmpty() ||
+                    m.publicScreenName.lowercase().contains(q) ||
                     m.fullName.lowercase().contains(q) ||
                     m.memberId.lowercase().contains(q) ||
                     m.position.lowercase().contains(q) ||
-                    m.starshipName.lowercase().contains(q) ||
                     m.division.lowercase().contains(q)
-                matchesShip && matchesStatus && matchesQuery
+                matchesStatus && matchesQuery
             }
         }
     }
@@ -103,40 +103,39 @@ fun DirectoryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(EmpyrObsidian)
+            .background(cs.background)
     ) {
         val profileCountLabel = when (members.size) {
-            0 -> "No official EMPYR profiles yet"
+            0 -> "No approved members yet"
             1 -> "1 official EMPYR profile"
             else -> "${members.size} official EMPYR profiles"
         }
         EmpyrTopBar(
-            title = "Member Directory",
+            title = "Members",
             subtitle = profileCountLabel
         )
 
-        // Search Bar
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search name, ID, position, or Starship", color = EmpyrGraySecondary) },
+            placeholder = { Text("Search EMPYR Screen Name, ID, or position", color = cs.onSurfaceVariant) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = EmpyrGold) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = EmpyrGraySecondary)
+                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = cs.onSurfaceVariant)
                     }
                 }
             },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = EmpyrCard,
-                unfocusedContainerColor = EmpyrCard,
+                focusedContainerColor = cs.surface,
+                unfocusedContainerColor = cs.surface,
                 focusedBorderColor = EmpyrGold,
-                unfocusedBorderColor = EmpyrDivider,
-                focusedTextColor = EmpyrWhite,
-                unfocusedTextColor = EmpyrWhite,
+                unfocusedBorderColor = cs.outlineVariant,
+                focusedTextColor = cs.onSurface,
+                unfocusedTextColor = cs.onSurface,
                 cursorColor = EmpyrGoldBright
             ),
             modifier = Modifier
@@ -145,58 +144,8 @@ fun DirectoryScreen(
                 .testTag("directory_search_input")
         )
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
-        // Starship Filter Chips
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item {
-                FilterChip(
-                    selected = selectedStarshipId == "ALL",
-                    onClick = { selectedStarshipId = "ALL" },
-                    label = { Text("ALL FLEET") },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = EmpyrCard,
-                        labelColor = EmpyrGraySecondary,
-                        selectedContainerColor = EmpyrGoldContainer,
-                        selectedLabelColor = EmpyrGoldBright
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = selectedStarshipId == "ALL",
-                        borderColor = EmpyrDivider,
-                        selectedBorderColor = EmpyrGold
-                    )
-                )
-            }
-            items(starships, key = { it.id }) { ship ->
-                FilterChip(
-                    selected = selectedStarshipId == ship.id,
-                    onClick = { selectedStarshipId = ship.id },
-                    label = { Text(ship.name.substringBefore(" ").uppercase()) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = EmpyrCard,
-                        labelColor = EmpyrGraySecondary,
-                        selectedContainerColor = EmpyrGoldContainer,
-                        selectedLabelColor = EmpyrGoldBright
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = selectedStarshipId == ship.id,
-                        borderColor = EmpyrDivider,
-                        selectedBorderColor = EmpyrGold
-                    )
-                )
-            }
-        }
-
-        Spacer(Modifier.height(4.dp))
-
-        // Membership Status Filter Chips
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -208,15 +157,15 @@ fun DirectoryScreen(
                     label = { Text(if (st == "ALL") "ALL STATUS" else st) },
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = EmpyrCard,
-                        labelColor = EmpyrGraySecondary,
-                        selectedContainerColor = EmpyrGoldContainer,
-                        selectedLabelColor = EmpyrGoldBright
+                        containerColor = cs.surface,
+                        labelColor = cs.onSurfaceVariant,
+                        selectedContainerColor = if (dark) EmpyrGoldContainer else cs.primaryContainer,
+                        selectedLabelColor = if (dark) EmpyrGoldBright else cs.primary
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = selectedStatus == st,
-                        borderColor = EmpyrDivider,
+                        borderColor = cs.outlineVariant,
                         selectedBorderColor = EmpyrGold
                     )
                 )
@@ -226,7 +175,7 @@ fun DirectoryScreen(
         Spacer(Modifier.height(6.dp))
 
         when (directoryState) {
-            is UiState.Loading -> EmpyrLoadingBox("Loading official directory...")
+            is UiState.Loading -> EmpyrLoadingBox("Loading member directory...")
             is UiState.Error -> EmpyrErrorBanner(directoryState.message, Modifier.padding(16.dp))
             is UiState.Success -> {
                 if (filteredMembers.isEmpty()) {
@@ -234,9 +183,9 @@ fun DirectoryScreen(
                         icon = Icons.Default.Groups,
                         title = "No Matching Members",
                         description = if (members.isEmpty()) {
-                            "The official member roster will appear here once published by leadership."
+                            "Approved members will appear here once approved by an administrator."
                         } else {
-                            "Try adjusting your search or filters."
+                            "Try adjusting your search or filter."
                         }
                     )
                 } else {
@@ -266,9 +215,9 @@ fun DirectoryScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = member.fullName,
+                                                text = member.publicScreenName,
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = EmpyrWhite,
+                                                color = cs.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f)
@@ -280,20 +229,39 @@ fun DirectoryScreen(
                                         Text(
                                             text = member.position,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = EmpyrGoldBright,
+                                            color = if (dark) EmpyrGoldBright else cs.primary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = EmpyrGraySecondary, modifier = Modifier.size(13.dp))
+                                            Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(13.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text(
-                                                text = "${member.starshipName} • ${member.memberId}",
+                                                text = "$OFFICIAL_STARSHIP_NAME • ${member.memberId}",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = EmpyrGraySecondary,
+                                                color = cs.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    // Direct Message shortcut strictly for approved members viewing other approved members
+                                    if (
+                                        isApprovedMember &&
+                                        onMessageMember != null &&
+                                        member.ownerUid.isNotBlank() &&
+                                        member.ownerUid != currentUserId &&
+                                        (member.status == "ACTIVE" || member.status == "HONORARY")
+                                    ) {
+                                        IconButton(
+                                            onClick = { onMessageMember(member) },
+                                            modifier = Modifier.testTag("message_member_${member.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Chat,
+                                                contentDescription = "Message ${member.publicScreenName}",
+                                                tint = if (dark) EmpyrGoldBright else cs.primary
                                             )
                                         }
                                     }
@@ -308,10 +276,16 @@ fun DirectoryScreen(
     }
 
     selectedMember?.let { member ->
+        val canMessage = isApprovedMember &&
+            onMessageMember != null &&
+            member.ownerUid.isNotBlank() &&
+            member.ownerUid != currentUserId &&
+            (member.status == "ACTIVE" || member.status == "HONORARY")
+
         ModalBottomSheet(
             onDismissRequest = { selectedMember = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = EmpyrCard
+            containerColor = cs.surface
         ) {
             Column(
                 modifier = Modifier
@@ -327,8 +301,8 @@ fun DirectoryScreen(
                     )
                     Spacer(Modifier.width(16.dp))
                     Column {
-                        Text(member.fullName, style = MaterialTheme.typography.headlineMedium, color = EmpyrWhite)
-                        Text(member.position, style = MaterialTheme.typography.titleSmall, color = EmpyrGoldBright)
+                        Text(member.publicScreenName, style = MaterialTheme.typography.headlineMedium, color = cs.onSurface)
+                        Text(member.position, style = MaterialTheme.typography.titleSmall, color = if (dark) EmpyrGoldBright else cs.primary)
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             StatusPill(label = member.tier, tone = statusToneFor(member.tier))
@@ -339,8 +313,8 @@ fun DirectoryScreen(
                 Spacer(Modifier.height(18.dp))
                 GoldHairlineDivider(strong = true)
                 Spacer(Modifier.height(16.dp))
-                DetailInfoRow("Official ID", member.memberId)
-                DetailInfoRow("Starship Affiliation", member.starshipName)
+                DetailInfoRow("Member ID", member.memberId)
+                DetailInfoRow("Starship", OFFICIAL_STARSHIP_NAME)
                 DetailInfoRow("Division", member.division)
                 DetailInfoRow("Member Since", member.joinedYear.toString())
                 Row(
@@ -348,21 +322,33 @@ fun DirectoryScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Honors & Awards", style = MaterialTheme.typography.bodyMedium, color = EmpyrGraySecondary)
+                    Text("Awards", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = if (dark) EmpyrGoldBright else cs.primary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("${member.awardsCount}", style = MaterialTheme.typography.titleSmall, color = EmpyrGoldBright)
+                        Text("${member.awardsCount}", style = MaterialTheme.typography.titleSmall, color = if (dark) EmpyrGoldBright else cs.primary)
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Text("EXECUTIVE PROFILE", style = MaterialTheme.typography.labelMedium, color = EmpyrGold)
+                Text("ABOUT", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGold else cs.primary)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    member.bio.ifBlank { "Verified member of EMPYR International." },
+                    member.bio.ifBlank { "Member of EMPYR INTERNATIONAL." },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = EmpyrIvory
+                    color = cs.onSurface
                 )
+                if (canMessage) {
+                    Spacer(Modifier.height(18.dp))
+                    MetallicGoldButton(
+                        text = "Send Private Message",
+                        icon = Icons.Default.Chat,
+                        onClick = {
+                            selectedMember = null
+                            onMessageMember?.invoke(member)
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("member_sheet_message_btn")
+                    )
+                }
             }
         }
     }
@@ -370,13 +356,14 @@ fun DirectoryScreen(
 
 @Composable
 fun DetailInfoRow(label: String, value: String) {
+    val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = EmpyrGraySecondary)
-        Text(value, style = MaterialTheme.typography.titleSmall, color = EmpyrIvory)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
     }
 }

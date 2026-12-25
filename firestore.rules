@@ -644,5 +644,27 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
       allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
+
+    // 19. Official Download Portal Configuration (Public read for download.empyrinternational.com, Admin-only write)
+    match /appConfig/{docId} {
+      allow get: if docId == 'downloadPortal';
+      allow list: if false;
+      allow create, update: if isAdmin() && docId == 'downloadPortal' &&
+                               incoming().latestVersion is string && incoming().latestVersion.size() >= 1 && incoming().latestVersion.size() <= 40 &&
+                               incoming().releaseDate is string && incoming().releaseDate.size() <= 60 &&
+                               incoming().releaseNotes is string && incoming().releaseNotes.size() <= 3000 &&
+                               incoming().minRequirements is string && incoming().minRequirements.size() <= 300 &&
+                               incoming().androidStatus in ['APK', 'PLAY_STORE', 'COMING_SOON'] &&
+                               incoming().iosStatus in ['COMING_SOON', 'PUBLISHED'] &&
+                               incoming().webStatus in ['COMING_SOON', 'PUBLISHED'] &&
+                               incoming().androidUrl is string && incoming().androidUrl.size() <= 500 &&
+                               (incoming().androidUrl == '' || incoming().androidUrl.matches('^https://.*')) &&
+                               incoming().iosUrl is string && incoming().iosUrl.size() <= 500 &&
+                               (incoming().iosUrl == '' || incoming().iosUrl.matches('^https://.*')) &&
+                               incoming().webUrl is string && incoming().webUrl.size() <= 500 &&
+                               (incoming().webUrl == '' || incoming().webUrl.matches('^https://.*')) &&
+                               isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && docId == 'downloadPortal';
+    }
   }
 }
