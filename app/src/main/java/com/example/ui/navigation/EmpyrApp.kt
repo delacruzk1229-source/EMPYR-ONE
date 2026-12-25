@@ -132,12 +132,14 @@ object EmpyrRoutes {
     const val CALENDAR = "calendar"
     const val MESSAGES = "messages"
     const val CHAT = "chat/{convId}"
+    const val MEMBER_PROFILE = "member_profile/{memberUid}"
     const val NOTIFICATIONS = "notifications"
     const val VERIFY = "verify?token={token}"
     const val ADMIN = "admin?tab={tab}"
 
     fun starshipDetail(id: String) = "starship_detail/$id"
     fun chat(convId: String) = "chat/$convId"
+    fun memberProfile(uid: String) = "member_profile/$uid"
     fun verify(token: String = "") = "verify?token=$token"
     fun admin(tab: String = "OVERVIEW") = "admin?tab=$tab"
 }
@@ -900,12 +902,30 @@ private fun AuthenticatedEmpyrShell(
                                         onMarkRead = viewModel::markConversationRead,
                                         onSendMessage = viewModel::sendMessage,
                                         onUpdateGroupDetails = viewModel::updateGroupDetails,
+                                        onOpenMemberProfile = { uid ->
+                                            navController.navigate(EmpyrRoutes.memberProfile(uid))
+                                        },
                                         onBack = { navController.popBackStack() }
                                     )
                                 } else {
                                     EmpyrLoadingBox("Opening conversation...")
                                 }
                             }
+                        }
+
+                        composable(
+                            route = EmpyrRoutes.MEMBER_PROFILE,
+                            arguments = listOf(navArgument("memberUid") { type = NavType.StringType })
+                        ) { entry ->
+                            val memberUid = entry.arguments?.getString("memberUid").orEmpty()
+                            DirectoryScreen(
+                                directoryState = directoryState,
+                                starshipsState = starshipsState,
+                                currentUserId = currentUserId,
+                                isApprovedMember = isApprovedMember,
+                                initialSelectedMemberUid = memberUid,
+                                onBack = { navController.popBackStack() }
+                            )
                         }
 
                         composable(
