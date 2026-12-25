@@ -380,3 +380,69 @@ fun DetailInfoRow(label: String, value: String) {
         Text(value, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
     }
 }
+
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MemberProfilePopup(
+    member: DirectoryMember,
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val dark = LocalEmpyrDarkTheme.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = cs.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MemberAvatarBadge(
+                    initials = member.avatarInitials,
+                    size = 64.dp,
+                    highlightGold = member.tier in setOf("FOUNDER", "CO-FOUNDER", "COMMANDER", "ADMIN"),
+                    photoData = member.photoData
+                )
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text(member.publicScreenName, style = MaterialTheme.typography.headlineMedium, color = cs.onSurface)
+                    Text(member.position, style = MaterialTheme.typography.titleSmall, color = if (dark) EmpyrGoldBright else cs.primary)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatusPill(label = member.tier, tone = statusToneFor(member.tier))
+                        StatusPill(label = member.status, tone = statusToneFor(member.status))
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            GoldHairlineDivider(strong = true)
+            Spacer(Modifier.height(16.dp))
+            DetailInfoRow("Member ID", member.memberId)
+            DetailInfoRow("Starship", OFFICIAL_STARSHIP_NAME)
+            DetailInfoRow("Division", member.division)
+            DetailInfoRow("Member Since", member.joinedYear.toString())
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Awards", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                Text("\${member.awardsCount}", style = MaterialTheme.typography.titleSmall, color = if (dark) EmpyrGoldBright else cs.primary)
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("ABOUT", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGold else cs.primary)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                member.bio.ifBlank { "Member of EMPYR INTERNATIONAL." },
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface
+            )
+        }
+    }
+}
