@@ -422,7 +422,7 @@ private fun AuthenticatedEmpyrShell(
         PostLoginStep.MOOD_CHECK -> {
             MoodCheckScreen(
                 onSaveMood = { mood -> viewModel.saveMood(mood) },
-                onSkip = { viewModel.advancePostLoginStep(PostLoginStep.ANNOUNCEMENT_POPUP) }
+                onSkip = { viewModel.skipDailyCheckIn() }
             )
             return
         }
