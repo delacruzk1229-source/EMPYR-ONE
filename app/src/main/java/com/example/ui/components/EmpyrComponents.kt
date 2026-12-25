@@ -191,19 +191,19 @@ fun MetallicShimmerText(
 
     if (boldEmboss) {
         val fontSizeVal = if (style.fontSize.value > 0f) style.fontSize.value else 22f
-        val strokePx = (fontSizeVal * 0.026f * density).coerceIn(0.8f, 3.2f)
+        val strokePx = (fontSizeVal * 0.045f * density).coerceIn(1.2f, 4.2f)
         Box(modifier = modifier) {
-            // Subtle dark carved depth shadow
+            // Deeper dark extrusion gives the lettering a clearly raised 3D edge.
             Text(
                 text = text,
                 style = style.copy(
-                    color = Color.Black.copy(alpha = 0.8f),
+                    color = Color(0xFF120B03),
                     drawStyle = Stroke(
-                        width = strokePx * 1.4f,
+                        width = strokePx * 2.0f,
                         join = androidx.compose.ui.graphics.StrokeJoin.Round
                     )
                 ),
-                modifier = Modifier.offset(y = 1.5.dp),
+                modifier = Modifier.offset(y = 2.4.dp),
                 textAlign = textAlign,
                 maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis
