@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -86,12 +87,15 @@ fun daysUntilBirthday(month: Long, day: Long, timeZoneId: String): Int {
 @Composable
 fun BirthdayPopupOverlay(
     celebrants: List<BirthdayRecord>,
+    allPublicBirthdays: List<BirthdayRecord>,
+    timeZoneId: String,
     onSendWish: (BirthdayRecord, String) -> Unit,
     onViewAllBirthdays: () -> Unit,
     onContinue: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     var wishTarget by remember { mutableStateOf<BirthdayRecord?>(null) }
+    var showAllBirthdays by remember { mutableStateOf(false) }
     var wishText by remember { mutableStateOf("Wishing you a wonderful birthday from EMPYR INTERNATIONAL!") }
 
     Column(
@@ -154,7 +158,87 @@ fun BirthdayPopupOverlay(
         Spacer(Modifier.height(20.dp))
         MetallicGoldButton(text = "Continue", onClick = onContinue, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        OutlinedGoldButton(text = "View All Birthdays", onClick = onViewAllBirthdays, modifier = Modifier.fillMaxWidth())
+        OutlinedGoldButton(
+            text = "View All Birthdays",
+            onClick = {
+                showAllBirthdays = true
+                onViewAllBirthdays()
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+
+    if (showAllBirthdays) {
+        val publicList = remember(allPublicBirthdays, timeZoneId) {
+            allPublicBirthdays
+                .filter { !it.hidden }
+                .sortedBy { daysUntilBirthday(it.month, it.day, timeZoneId) }
+        }
+        AlertDialog(
+            onDismissRequest = { showAllBirthdays = false },
+            title = {
+                Text(
+                    "All Public Birthdays",
+                    color = EmpyrGoldBright,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                if (publicList.isEmpty()) {
+                    Text("No public birthdays are available yet.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 520.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(publicList, key = { it.id.ifBlank { "${it.empyrScreenName}-${it.month}-${it.day}" } }) { person ->
+                            EmpyrSurfaceCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    MemberAvatarBadge(
+                                        initials = person.avatarInitials,
+                                        size = 42.dp,
+                                        photoData = person.photoData
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            person.empyrScreenName,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            birthdayLabel(person.month, person.day),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = when (val days = daysUntilBirthday(person.month, person.day, timeZoneId)) {
+                                            0 -> "Today"
+                                            1 -> "Tomorrow"
+                                            else -> "In $days days"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = EmpyrGoldBright
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAllBirthdays = false }) {
+                    Text("Close", color = EmpyrGoldBright)
+                }
+            }
+        )
     }
 
     wishTarget?.let { target ->

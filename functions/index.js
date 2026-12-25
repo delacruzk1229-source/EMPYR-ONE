@@ -147,12 +147,11 @@ exports.adminDeleteMember = onCall(
     }
 
     const userRef = db.collection("users").doc(targetUid);
+    // A member shown in the app must remain removable even if their
+    // Firestore profile was partially deleted or is missing. Authentication
+    // and related records are cleaned up independently below.
     const userSnap = await userRef.get();
-    if (!userSnap.exists) {
-      throw new HttpsError("not-found", "The member profile no longer exists.");
-    }
-
-    const targetData = userSnap.data();
+    const targetData = userSnap.exists ? (userSnap.data() || {}) : {};
     const targetAdminDoc = await db.collection("admins").doc(targetUid).get();
     if (targetAdminDoc.exists) {
       throw new HttpsError("failed-precondition", "Administrator accounts cannot be removed through member management.");

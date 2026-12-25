@@ -447,11 +447,10 @@ private fun AuthenticatedEmpyrShell(
             } else {
                 BirthdayPopupOverlay(
                     celebrants = todayCelebrants,
+                    allPublicBirthdays = (birthdaysState as? UiState.Success)?.data.orEmpty(),
+                    timeZoneId = timeZoneId,
                     onSendWish = { rec, msg -> viewModel.sendBirthdayWish(rec, msg) },
-                    onViewAllBirthdays = {
-                        viewModel.advancePostLoginStep(PostLoginStep.READY)
-                        navController.navigate(EmpyrRoutes.BIRTHDAYS)
-                    },
+                    onViewAllBirthdays = { /* The complete list is displayed in the popup. */ },
                     onContinue = { viewModel.advancePostLoginStep(PostLoginStep.COMMUNITY_INTRO) }
                 )
             }
@@ -904,6 +903,7 @@ private fun AuthenticatedEmpyrShell(
                                     ChatDetailScreen(
                                         conversation = activeConv,
                                         currentUserId = currentUserId,
+                                        directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
                                         observeMessages = viewModel::observeMessages,
                                         onMarkRead = viewModel::markConversationRead,
                                         onSendMessage = viewModel::sendMessage,

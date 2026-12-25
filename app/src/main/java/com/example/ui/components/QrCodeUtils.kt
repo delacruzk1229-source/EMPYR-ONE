@@ -133,7 +133,15 @@ fun compressImageUriToBase64(context: Context, uri: android.net.Uri, maxDim: Int
 fun decodeBase64ToBitmap(base64: String?): Bitmap? {
     if (base64.isNullOrBlank()) return null
     return try {
-        val raw = Base64.decode(base64, Base64.DEFAULT)
+        // Accept both raw Base64 and legacy data-URI values from profile/group photos.
+        val trimmed = base64.trim()
+        val payload = if (trimmed.startsWith("data:", ignoreCase = true) && trimmed.contains(",")) {
+            trimmed.substringAfter(",")
+        } else {
+            trimmed
+        }
+        val normalized = payload.filterNot { it.isWhitespace() }
+        val raw = Base64.decode(normalized, Base64.DEFAULT)
         BitmapFactory.decodeByteArray(raw, 0, raw.size)
     } catch (_: Exception) {
         null

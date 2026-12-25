@@ -629,6 +629,7 @@ class EmpyrSocialRepository(
                 "participantUids" to uids,
                 "participantNames" to names,
                 "participantInitials" to initials,
+                "participantPhotos" to photos,
                 "lastMessage" to "$myScreenName created the group \"$cleanName\"",
                 "lastSenderUid" to myUid,
                 "unreadCounts" to unread,

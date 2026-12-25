@@ -470,9 +470,13 @@ class EmpyrRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             db.collection("users").document(uid).update(updates).await()
-            val dirRef = db.collection("directory").document(uid)
-            if (dirRef.get().await().exists()) {
-                dirRef.update(updates).await()
+            // Directory documents use generated IDs (dir_<uid>), not the raw auth UID.
+            // Resolve by ownerUid so profile photo changes propagate to the member directory.
+            val directoryDocs = db.collection("directory")
+                .whereEqualTo("ownerUid", uid)
+                .get().await()
+            directoryDocs.documents.forEach { directoryDoc ->
+                directoryDoc.reference.update(updates).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
