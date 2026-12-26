@@ -337,9 +337,27 @@ fun MessagingInboxScreen(
                     OutlinedTextField(
                         value = memberQuery,
                         onValueChange = { memberQuery = it },
-                        placeholder = { Text("EMPYR Screen Name") },
+                        placeholder = {
+                            Text(
+                                "Search by Empyr Name",
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                fontSize = 11.sp
+                            )
+                        },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        shape = RoundedCornerShape(9.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = cs.surface,
+                            unfocusedContainerColor = cs.surface,
+                            focusedBorderColor = EmpyrGold,
+                            unfocusedBorderColor = cs.outlineVariant,
+                            focusedTextColor = cs.onSurface,
+                            unfocusedTextColor = cs.onSurface,
+                            cursorColor = EmpyrGoldBright
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
                     )
                     if (candidates.isEmpty()) {
                         Text(
