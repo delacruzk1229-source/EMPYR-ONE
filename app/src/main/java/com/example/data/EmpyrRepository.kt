@@ -234,11 +234,11 @@ class EmpyrRepository(
         val path = "auditLogs"
         emitAll(
             db.collection("auditLogs")
+                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .limit(50)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(AuditLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                        .take(50)
                 }
                 .logFirestoreErrors(OperationType.LIST, path, uid)
         )
