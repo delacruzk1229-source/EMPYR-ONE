@@ -363,11 +363,17 @@ fun ChatDetailScreen(
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
     onRemoveGroupMember: (convId: String, memberUid: String) -> Unit = { _, _ -> },
     onOpenMemberProfile: (String) -> Unit = {},
+    canManageGroupMembers: Boolean = false,
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
+    var isLeaving by remember { mutableStateOf(false) }
+    val handleBack = {
+        isLeaving = true
+        onBack()
+    }
+    BackHandler(onBack = handleBack)
 
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
@@ -420,7 +426,7 @@ fun ChatDetailScreen(
         EmpyrTopBar(
             title = headerTitle,
             subtitle = headerSubtitle,
-            onBack = onBack,
+            onBack = handleBack,
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MemberAvatarBadge(
@@ -433,26 +439,6 @@ fun ChatDetailScreen(
                         } else Modifier
                     )
                     if (isGroupConversation) {
-                        IconButton(
-                            onClick = { showAddMembers = true },
-                            modifier = Modifier.testTag("chat_add_members_btn")
-                        ) {
-                            Icon(
-                                Icons.Default.GroupAdd,
-                                contentDescription = "Add people to group",
-                                tint = if (dark) EmpyrGoldBright else cs.primary
-                            )
-                        }
-                        IconButton(
-                            onClick = { showManageMembers = true },
-                            modifier = Modifier.testTag("chat_manage_members_btn")
-                        ) {
-                            Icon(
-                                Icons.Default.DeleteOutline,
-                                contentDescription = "Remove group members",
-                                tint = if (dark) EmpyrGoldBright else cs.primary
-                            )
-                        }
                         IconButton(
                             onClick = { showEditGroup = true },
                             modifier = Modifier.testTag("chat_edit_group_btn")
@@ -468,7 +454,7 @@ fun ChatDetailScreen(
             }
         )
 
-        if (isGroupConversation) {
+        if (isGroupConversation && canManageGroupMembers) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -784,7 +770,7 @@ fun ChatDetailScreen(
             )
         }
 
-        Row(
+        if (!isLeaving) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(cs.surface)

@@ -49,6 +49,18 @@ service cloud.firestore {
       );
     }
 
+    function isGroupManager() {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN' ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.position in ['FOUNDER', 'CO-FOUNDER', 'COMMANDER'] ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.tier in ['FOUNDER', 'CO-FOUNDER', 'COMMANDER']
+        )
+      );
+    }
+
     // --- VALIDATION BLUEPRINTS ---
 
     function isValidAdminRecord(data) {
@@ -642,6 +654,7 @@ service cloud.firestore {
                          ) ||
                          (
                            request.auth.uid in existing().participantUids &&
+                           isGroupManager() &&
                            existing().isGroup == true &&
                            incoming().isGroup == true &&
                            incoming().participantUids is list &&
@@ -664,6 +677,7 @@ service cloud.firestore {
                          (
                            request.auth.uid in existing().participantUids &&
                            request.auth.uid in incoming().participantUids &&
+                           isGroupManager() &&
                            existing().isGroup == true &&
                            incoming().isGroup == true &&
                            incoming().participantUids is list &&
