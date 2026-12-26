@@ -11,10 +11,13 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
@@ -571,22 +574,30 @@ class EmpyrSocialRepository(
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .filter { uid !in it.deletedFor }
+                        .filter { uid !in it.deletedFor && it.lastMessage.isNotBlank() && it.lastSenderUid.isNotBlank() }
                         .sortedWith(compareByDescending<Conversation> { uid in it.pinnedFor }.thenByDescending { it.lastMessageAt?.seconds ?: it.updatedAt?.seconds ?: 0L })
                 }
                 .logErrors(OperationType.LIST, path, uid)
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = flow {
         val path = "conversations/$convId/messages"
         emitAll(
-            db.collection("conversations").document(convId).collection("messages")
-                .whereArrayContains("participantUids", uid)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.createdAt?.seconds ?: Long.MAX_VALUE }
+            db.collection("conversations").document(convId).snapshots()
+                .flatMapLatest { conversationSnapshot ->
+                    if (!conversationSnapshot.exists()) {
+                        flowOf(emptyList<ChatMessage>())
+                    } else {
+                        db.collection("conversations").document(convId).collection("messages")
+                            .whereArrayContains("participantUids", uid)
+                            .snapshots()
+                            .map { snap ->
+                                snap.toObjects(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                    .sortedBy { it.createdAt?.seconds ?: Long.MAX_VALUE }
+                            }
+                    }
                 }
                 .logErrors(OperationType.LIST, path, uid)
         )
@@ -608,8 +619,8 @@ class EmpyrSocialRepository(
         val uids = listOf(myUid, otherUid).sorted()
         val baseId = "conv_${uids[0].take(16)}_${uids[1].take(16)}"
         return try {
-            // Reuse an active conversation if one exists. A conversation hidden by this
-            // member is deliberately excluded so a new DM starts with an empty history.
+            // Only reuse conversations that already contain a real message.
+            // Merely opening a DM must not create a Firestore record visible to the recipient.
             val existing = db.collection("conversations")
                 .whereArrayContains("participantUids", myUid)
                 .get().await()
@@ -620,46 +631,63 @@ class EmpyrSocialRepository(
                         !conversation.groupName.isNullOrBlank()
                     !isGroupConversation &&
                         conversation.participantUids.toSet() == uids.toSet() &&
-                        myUid !in conversation.deletedFor
+                        myUid !in conversation.deletedFor &&
+                        conversation.lastMessage.isNotBlank() &&
+                        conversation.lastSenderUid.isNotBlank()
                 }
 
             if (existing != null) {
-                db.collection("conversations").document(existing.id).update(
-                    mapOf(
-                        "participantPhotos" to mapOf(
-                            myUid to (myPhotoData ?: existing.participantPhotos[myUid].orEmpty()),
-                            otherUid to (otherPhotoData ?: existing.participantPhotos[otherUid].orEmpty())
-                        ),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
                 Result.success(existing.id)
             } else {
+                // Reuse an old empty draft document only for this exact pair. It is
+                // hidden from inboxes until the first message is sent.
                 val baseRef = db.collection("conversations").document(baseId)
                 val baseSnap = baseRef.get().await()
-                val convId = if (!baseSnap.exists()) baseId else "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}"
-                val ref = db.collection("conversations").document(convId)
-                ref.set(
-                    mapOf(
-                        "participantUids" to uids,
-                        "participantNames" to mapOf(myUid to myScreenName.take(100), otherUid to otherScreenName.take(100)),
-                        "participantInitials" to mapOf(myUid to myInitials.take(4), otherUid to otherInitials.take(4)),
-                        "participantPhotos" to mapOf(myUid to (myPhotoData ?: ""), otherUid to (otherPhotoData ?: "")),
-                        "lastMessage" to "",
-                        "lastSenderUid" to "",
-                        "unreadCounts" to mapOf(myUid to 0L, otherUid to 0L),
-                        "deletedFor" to emptyList<String>(),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                val existingUids = (baseSnap.get("participantUids") as? List<*>)?.filterIsInstance<String>()?.toSet()
+                val baseDeletedFor = (baseSnap.get("deletedFor") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                val reusableEmptyDraft = baseSnap.exists() &&
+                    existingUids == uids.toSet() &&
+                    baseSnap.getString("lastMessage").isNullOrBlank() &&
+                    myUid !in baseDeletedFor
+                val convId = if (!baseSnap.exists() || reusableEmptyDraft) {
+                    baseId
+                } else {
+                    "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}"
+                }
                 Result.success(convId)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "conversations/$baseId")
+            handleFirestoreError(e, OperationType.GET, "conversations/$baseId")
             Result.failure(e)
+        }
+    }
+
+    private suspend fun ensureConversationDocument(conv: Conversation) {
+        val ref = db.collection("conversations").document(conv.id)
+        val snapshot = ref.get().await()
+        if (!snapshot.exists()) {
+            ref.set(
+                mapOf(
+                    "isGroup" to conv.isGroup,
+                    "groupName" to conv.groupName,
+                    "groupPhotoData" to conv.groupPhotoData,
+                    "createdByUid" to conv.createdByUid,
+                    "participantUids" to conv.participantUids,
+                    "participantNames" to conv.participantNames,
+                    "participantInitials" to conv.participantInitials,
+                    "participantPhotos" to conv.participantPhotos,
+                    "lastMessage" to "",
+                    "lastSenderUid" to "",
+                    "unreadCounts" to conv.participantUids.associateWith { 0L },
+                    "deletedFor" to emptyList<String>(),
+                    "archivedFor" to emptyList<String>(),
+                    "pinnedFor" to emptyList<String>(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
         }
     }
 
@@ -853,6 +881,7 @@ class EmpyrSocialRepository(
         val msgId = "msg_${shortId()}"
         val path = "conversations/${conv.id}/messages/$msgId"
         return try {
+            ensureConversationDocument(conv)
             db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(
                 mapOf(
                     "conversationId" to conv.id,
@@ -891,6 +920,50 @@ class EmpyrSocialRepository(
         }
     }
 
+    suspend fun editOwnMessage(convId: String, message: ChatMessage, newBody: String): Result<Unit> {
+        val uid = requireUserId()
+        val clean = newBody.trim().take(2000)
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
+        if (message.senderUid != uid || message.imageBase64 != null) return Result.failure(IllegalArgumentException("Only your own text messages can be edited."))
+        return try {
+            db.collection("conversations").document(convId).collection("messages").document(message.id)
+                .update(mapOf("body" to clean, "editedAt" to FieldValue.serverTimestamp())).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "conversations/$convId/messages/${message.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteOwnMessage(convId: String, message: ChatMessage): Result<Unit> {
+        val uid = requireUserId()
+        if (message.senderUid != uid) return Result.failure(IllegalArgumentException("You can only delete your own messages."))
+        return try {
+            db.collection("conversations").document(convId).collection("messages").document(message.id).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "conversations/$convId/messages/${message.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendImageMessages(
+        conv: Conversation,
+        senderScreenName: String,
+        imagesBase64: List<String>
+    ): Result<Unit> {
+        if (imagesBase64.isEmpty()) return Result.success(Unit)
+        for (image in imagesBase64) {
+            val result = sendImageMessage(conv, senderScreenName, image)
+            if (result.isFailure) return result
+        }
+        return Result.success(Unit)
+    }
+
     suspend fun sendImageMessage(conv: Conversation, senderScreenName: String, imageBase64: String): Result<Unit> {
         val uid = requireUserId()
         val cleanImage = imageBase64.trim()
@@ -900,6 +973,7 @@ class EmpyrSocialRepository(
         val msgId = "msg_${shortId()}"
         val path = "conversations/${conv.id}/messages/$msgId"
         return try {
+            ensureConversationDocument(conv)
             db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(
                 mapOf(
                     "conversationId" to conv.id,
@@ -911,20 +985,26 @@ class EmpyrSocialRepository(
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            val newUnread = conv.unreadCounts.toMutableMap()
-            conv.participantUids.forEach { participantId ->
-                newUnread[participantId] = if (participantId == uid) 0L else (newUnread[participantId] ?: 0L) + 1L
-            }
-            db.collection("conversations").document(conv.id).update(
-                mapOf(
-                    "lastMessage" to if (conv.isGroup) "${senderScreenName.take(24)}: Photo" else "Photo",
-                    "lastSenderUid" to uid,
-                    "lastMessageAt" to FieldValue.serverTimestamp(),
-                    "unreadCounts" to newUnread,
-                    "deletedFor" to emptyList<String>(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val conversationRef = db.collection("conversations").document(conv.id)
+            db.runTransaction { transaction ->
+                val current = transaction.get(conversationRef)
+                val currentUnread = (current.get("unreadCounts") as? Map<String, Long>).orEmpty().toMutableMap()
+                conv.participantUids.forEach { participantId ->
+                    currentUnread[participantId] = if (participantId == uid) 0L else (currentUnread[participantId] ?: 0L) + 1L
+                }
+                transaction.update(
+                    conversationRef,
+                    mapOf(
+                        "lastMessage" to if (conv.isGroup) "${senderScreenName.take(24)}: Photo" else "Photo",
+                        "lastSenderUid" to uid,
+                        "lastMessageAt" to FieldValue.serverTimestamp(),
+                        "unreadCounts" to currentUnread,
+                        "deletedFor" to emptyList<String>(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+                Unit
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

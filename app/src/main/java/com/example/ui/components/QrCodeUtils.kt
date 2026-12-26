@@ -177,7 +177,7 @@ suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile
             val host = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
                 ?: throw IllegalStateException("Unable to prepare card export.")
             val density = activity.resources.displayMetrics.density
-            val cardWidth = (420f * density).toInt().coerceAtLeast(1)
+            val cardWidth = (360f * density).toInt().coerceAtLeast(1)
             val cardHeight = (cardWidth / 1.586f).toInt().coerceAtLeast(1)
             val margin = (18f * density).toInt()
             val viewWidth = cardWidth + margin * 2
@@ -185,9 +185,6 @@ suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile
 
             val composeView = ComposeView(activity).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-                // Force software-compatible drawing for Gallery export; hardware bitmaps
-                // cannot be drawn into the software Canvas used by this PNG renderer.
-                setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
                 clipChildren = false
                 clipToPadding = false
             }
@@ -214,7 +211,7 @@ suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile
                 composeView.layout(0, 0, viewWidth, viewHeight)
                 // The card uses a real animated 3D flip; wait for the back to face forward.
                 delay(if (flipped) 750L else 120L)
-                val frame = Bitmap.createBitmap(viewWidth, viewHeight, Bitmap.Config.ARGB_8888)
+                val frame = Bitmap.createBitmap(viewWidth, viewHeight, Bitmap.Config.RGB_565)
                 try {
                     composeView.draw(AndroidCanvas(frame))
                     return Bitmap.createBitmap(frame, margin, margin, cardWidth, cardHeight)
@@ -242,7 +239,7 @@ suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile
             val output = Bitmap.createBitmap(
                 maxOf(front.width, back.width),
                 front.height + gap + back.height,
-                Bitmap.Config.ARGB_8888
+                Bitmap.Config.RGB_565
             )
             try {
                 val canvas = AndroidCanvas(output)

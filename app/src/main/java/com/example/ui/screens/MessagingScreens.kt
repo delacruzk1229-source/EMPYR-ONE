@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -50,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -120,7 +122,6 @@ fun MessagingInboxScreen(
     var search by remember { mutableStateOf("") }
     var showNewChat by remember { mutableStateOf(false) }
     var showCreateGroup by remember { mutableStateOf(false) }
-    var conversationPendingDeletion by remember { mutableStateOf<Conversation?>(null) }
     var selectedConversationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
@@ -292,14 +293,12 @@ fun MessagingInboxScreen(
                                             }
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (currentUserId in conv.pinnedFor) Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = EmpyrGold, modifier = Modifier.size(16.dp))
                                             if (selectionMode) Checkbox(checked = selected, onCheckedChange = { checked -> selectedConversationIds = if (checked) selectedConversationIds + conv.id else selectedConversationIds - conv.id })
                                             if (unread > 0) {
                                                 StatusPill(label = "$unread", tone = StatusTone.GOLD)
                                             }
                                             if (!selectionMode) {
                                                 IconButton(onClick = { onPin(conv, currentUserId !in conv.pinnedFor) }) { Icon(Icons.Default.PushPin, contentDescription = "Pin or unpin", tint = if (currentUserId in conv.pinnedFor) EmpyrGold else cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
-                                                IconButton(onClick = { conversationPendingDeletion = conv }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete from inbox", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
                                             }
                                         }
                                     }
@@ -321,25 +320,7 @@ fun MessagingInboxScreen(
             dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text("Cancel") } })
     }
 
-    conversationPendingDeletion?.let { pending ->
-        AlertDialog(
-            onDismissRequest = { conversationPendingDeletion = null },
-            containerColor = cs.surface,
-            title = { Text("Delete Conversation?", color = cs.onSurface) },
-            text = { Text("This will permanently remove this conversation from your inbox. You will no longer see its previous messages. Other participants may retain their own history.", color = cs.onSurfaceVariant) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDeleteForSelf(pending)
-                    conversationPendingDeletion = null
-                }) { Text("Delete", color = cs.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { conversationPendingDeletion = null }) {
-                    Text("Cancel", color = cs.onSurfaceVariant)
-                }
-            }
-        )
-    }
+
 
     if (showNewChat) {
         var memberQuery by remember { mutableStateOf("") }
@@ -358,9 +339,27 @@ fun MessagingInboxScreen(
                     OutlinedTextField(
                         value = memberQuery,
                         onValueChange = { memberQuery = it },
-                        placeholder = { Text("EMPYR Screen Name") },
+                        placeholder = {
+                            Text(
+                                "Search by Empyr Name",
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                fontSize = 11.sp
+                            )
+                        },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        shape = RoundedCornerShape(9.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = cs.surface,
+                            unfocusedContainerColor = cs.surface,
+                            focusedBorderColor = EmpyrGold,
+                            unfocusedBorderColor = cs.outlineVariant,
+                            focusedTextColor = cs.onSurface,
+                            unfocusedTextColor = cs.onSurface,
+                            cursorColor = EmpyrGoldBright
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
                     )
                     if (candidates.isEmpty()) {
                         Text(
@@ -414,8 +413,9 @@ fun ChatDetailScreen(
     directoryMembers: List<DirectoryMember> = emptyList(),
     observeMessages: (String) -> Flow<List<ChatMessage>>,
     onMarkRead: (Conversation) -> Unit,
-    onSendMessage: (Conversation, String) -> Unit,
-    onSendImage: (Conversation, String) -> Unit = { _, _ -> },
+    onSendContent: (Conversation, String, List<String>) -> Unit,
+    onEditMessage: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
+    onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
     onRemoveGroupMember: (convId: String, memberUid: String) -> Unit = { _, _ -> },
@@ -461,18 +461,26 @@ fun ChatDetailScreen(
     }
     val messages by observeMessages(conversation.id).collectAsStateWithLifecycle(initialValue = emptyList())
     var draft by remember { mutableStateOf("") }
-    var pendingImageBase64 by remember { mutableStateOf<String?>(null) }
+    var pendingImagesBase64 by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editMessageText by remember { mutableStateOf("") }
+    var deletingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var loadingImage by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) {
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
             loadingImage = true
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    compressImageUriToBase64(context, uri, maxDim = 900, maxBytes = 240_000)
+                val compressedImages = mutableListOf<String>()
+                for (uri in uris) {
+                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        compressImageUriToBase64(context, uri, maxDim = 900, maxBytes = 240_000)
+                    }
+                    result.onSuccess { (base64, _) -> compressedImages.add(base64) }
                 }
+                pendingImagesBase64 = (pendingImagesBase64 + compressedImages).take(10)
                 loadingImage = false
-                result.fold(onSuccess = { (base64, _) -> pendingImageBase64 = base64 }, onFailure = { pendingImageBase64 = null })
             }
         }
     }
@@ -622,6 +630,7 @@ fun ChatDetailScreen(
                                     Spacer(Modifier.width(7.dp))
                                 }
                                 Surface(
+                                    modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { if (mine) selectedMessage = msg }),
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (mine) EmpyrGold else cs.surfaceVariant
                                 ) {
@@ -640,6 +649,11 @@ fun ChatDetailScreen(
                                             text = msg.body,
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                             color = if (mine) EmpyrObsidian else cs.onSurface
+                                        )
+                                        if (msg.editedAt != null) Text(
+                                            text = "Edited",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (mine) EmpyrObsidian.copy(alpha = 0.7f) else cs.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -662,6 +676,70 @@ fun ChatDetailScreen(
                     }
                 }
             }
+        }
+
+        selectedMessage?.let { message ->
+            AlertDialog(
+                onDismissRequest = { selectedMessage = null },
+                containerColor = cs.surface,
+                title = { Text("Message options", color = cs.onSurface) },
+                text = { Text("Choose an action for this message.", color = cs.onSurfaceVariant) },
+                confirmButton = {
+                    Row {
+                        if (message.imageBase64.isNullOrBlank()) TextButton(onClick = {
+                            editingMessage = message
+                            editMessageText = message.body
+                            selectedMessage = null
+                        }) { Text("Edit") }
+                        TextButton(onClick = { deletingMessage = message; selectedMessage = null }) {
+                            Text("Delete", color = cs.error)
+                        }
+                    }
+                },
+                dismissButton = { TextButton(onClick = { selectedMessage = null }) { Text("Cancel") } }
+            )
+        }
+        editingMessage?.let { message ->
+            AlertDialog(
+                onDismissRequest = { editingMessage = null },
+                containerColor = cs.surface,
+                title = { Text("Edit message", color = cs.onSurface) },
+                text = {
+                    OutlinedTextField(
+                        value = editMessageText,
+                        onValueChange = { editMessageText = it.take(2000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 5,
+                        placeholder = { Text("Message") }
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = editMessageText.trim().isNotEmpty() && editMessageText.trim() != message.body,
+                        onClick = {
+                            onEditMessage(conversation, message, editMessageText)
+                            editingMessage = null
+                        }
+                    ) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { editingMessage = null }) { Text("Cancel") } }
+            )
+        }
+        deletingMessage?.let { message ->
+            AlertDialog(
+                onDismissRequest = { deletingMessage = null },
+                containerColor = cs.surface,
+                title = { Text("Delete this message?", color = cs.onSurface) },
+                text = { Text("This permanently removes your message from the conversation for everyone.", color = cs.onSurfaceVariant) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onDeleteMessage(conversation, message)
+                        deletingMessage = null
+                    }) { Text("Delete", color = cs.error) }
+                },
+                dismissButton = { TextButton(onClick = { deletingMessage = null }) { Text("Cancel") } }
+            )
         }
 
         if (showAddMembers && isGroupConversation) {
@@ -852,8 +930,10 @@ fun ChatDetailScreen(
             )
         }
 
-        if (!isLeaving && pendingImageBase64 != null) {
-            TextButton(onClick = { pendingImageBase64 = null }, modifier = Modifier.fillMaxWidth()) { Text("Remove selected image") }
+        if (!isLeaving && pendingImagesBase64.isNotEmpty()) {
+            TextButton(onClick = { pendingImagesBase64 = emptyList() }, modifier = Modifier.fillMaxWidth()) {
+                Text("Remove ${pendingImagesBase64.size} attached image${if (pendingImagesBase64.size == 1) "" else "s"}")
+            }
         }
         if (!isLeaving) Row(
             modifier = Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -866,10 +946,13 @@ fun ChatDetailScreen(
             OutlinedTextField(value = draft, onValueChange = { draft = it }, placeholder = { Text(if (loadingImage) "Preparing image..." else "Type a message...") }, modifier = Modifier.weight(1f).testTag("chat_message_input"), shape = RoundedCornerShape(12.dp), maxLines = 4)
             IconButton(onClick = {
                 val text = draft.trim()
-                if (text.isNotEmpty()) { onSendMessage(conversation, text); draft = "" }
-                pendingImageBase64?.let { onSendImage(conversation, it); pendingImageBase64 = null }
-            }, enabled = draft.isNotBlank() || pendingImageBase64 != null, modifier = Modifier.testTag("chat_send_btn")) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message", tint = if (draft.isNotBlank() || pendingImageBase64 != null) (if (dark) EmpyrGoldBright else cs.primary) else cs.onSurfaceVariant)
+                if (text.isNotEmpty() || pendingImagesBase64.isNotEmpty()) {
+                    onSendContent(conversation, text, pendingImagesBase64)
+                    draft = ""
+                    pendingImagesBase64 = emptyList()
+                }
+            }, enabled = draft.isNotBlank() || pendingImagesBase64.isNotEmpty(), modifier = Modifier.testTag("chat_send_btn")) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message", tint = if (draft.isNotBlank() || pendingImagesBase64.isNotEmpty()) (if (dark) EmpyrGoldBright else cs.primary) else cs.onSurfaceVariant)
             }
         }
     }
