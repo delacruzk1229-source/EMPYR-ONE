@@ -69,11 +69,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -649,7 +652,7 @@ fun ChatDetailScreen(
                                     Spacer(Modifier.width(7.dp))
                                 }
                                 Column(
-                                    modifier = Modifier.widthIn(max = 280.dp),
+                                    modifier = Modifier.widthIn(max = 280.dp).fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                     horizontalAlignment = if (mine) Alignment.End else Alignment.Start
                                 ) {
@@ -669,7 +672,7 @@ fun ChatDetailScreen(
                                                             bitmap = bitmap,
                                                             contentDescription = "Open attached image",
                                                             modifier = Modifier
-                                                                .width(108.dp)
+                                                                .then(if (rowImages.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f))
                                                                 .aspectRatio(1f)
                                                                 .combinedClickable(
                                                                     onClick = {
@@ -682,7 +685,7 @@ fun ChatDetailScreen(
                                                         )
                                                     }
                                                 }
-                                                if (rowImages.size == 1) Spacer(Modifier.width(108.dp))
+
                                             }
                                         }
                                     }
@@ -762,23 +765,32 @@ fun ChatDetailScreen(
             }
             Dialog(onDismissRequest = { viewingImageGroup = emptyList() }) {
                 var horizontalDrag by remember { mutableStateOf(0f) }
+                var zoomScale by remember(encodedImage) { mutableStateOf(1f) }
+                var panX by remember(encodedImage) { mutableStateOf(0f) }
+                var panY by remember(encodedImage) { mutableStateOf(0f) }
+                val zoomState = rememberTransformableState { zoomChange, panChange, _ ->
+                    zoomScale = (zoomScale * zoomChange).coerceIn(1f, 5f)
+                    panX += panChange.x
+                    panY += panChange.y
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 680.dp)
+                        .heightIn(max = 760.dp)
                         .background(Color.Black)
-                        .pointerInput(viewingImageIndex, viewingImageGroup) {
+                        .pointerInput(viewingImageIndex, viewingImageGroup, zoomScale) {
                             detectHorizontalDragGestures(
                                 onDragStart = { horizontalDrag = 0f },
                                 onHorizontalDrag = { change, amount ->
-                                    horizontalDrag += amount
-                                    change.consume()
+                                    if (zoomScale <= 1f) {
+                                        horizontalDrag += amount
+                                        change.consume()
+                                    }
                                 },
                                 onDragEnd = {
-                                    if (horizontalDrag < -45f && viewingImageIndex < viewingImageGroup.lastIndex) {
-                                        viewingImageIndex += 1
-                                    } else if (horizontalDrag > 45f && viewingImageIndex > 0) {
-                                        viewingImageIndex -= 1
+                                    if (zoomScale <= 1f) {
+                                        if (horizontalDrag < -45f && viewingImageIndex < viewingImageGroup.lastIndex) viewingImageIndex += 1
+                                        else if (horizontalDrag > 45f && viewingImageIndex > 0) viewingImageIndex -= 1
                                     }
                                 }
                             )
@@ -789,12 +801,20 @@ fun ChatDetailScreen(
                         Image(
                             bitmap = fullImage,
                             contentDescription = "Full attached image",
-                            modifier = Modifier.fillMaxWidth().clickable { viewingImageGroup = emptyList() },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = zoomScale
+                                    scaleY = zoomScale
+                                    translationX = panX
+                                    translationY = panY
+                                }
+                                .transformable(zoomState),
                             contentScale = ContentScale.Fit
                         )
                     }
                     Text(
-                        text = "${viewingImageIndex + 1} / ${viewingImageGroup.size}",
+                        text = "${viewingImageIndex + 1} / ${viewingImageGroup.size}  •  Pinch to zoom",
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge
