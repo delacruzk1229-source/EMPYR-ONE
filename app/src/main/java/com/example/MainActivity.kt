@@ -16,11 +16,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.example.ui.components.FlowingGoldLoadingScreen
 import com.example.ui.navigation.AppContent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.example.ui.theme.EmpyrOneTheme
+import com.example.updates.AppUpdateDialog
+import com.example.updates.AppUpdateManager
+import com.example.updates.AppUpdateStage
+import com.example.updates.AppUpdateUiState
 
 class MainActivity : ComponentActivity() {
     private var deepLinkTokenState = mutableStateOf<String?>(null)
@@ -36,6 +42,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             var isDarkTheme by remember { mutableStateOf(initialDark) }
             val verifyToken by deepLinkTokenState
+            var updateState by remember { mutableStateOf<AppUpdateUiState?>(null) }
+            val updateManager = remember { AppUpdateManager(this@MainActivity) }
+            val updateScope = rememberCoroutineScope()
+
+            LaunchedEffect(Unit) {
+                runCatching { updateManager.checkForUpdate() }
+                    .onSuccess { info ->
+                        if (info != null) {
+                            updateState = AppUpdateUiState(info, AppUpdateStage.AVAILABLE)
+                        }
+                    }
+            }
 
             LaunchedEffect(isDarkTheme) {
                 applySystemBars(isDarkTheme)
@@ -63,6 +81,74 @@ class MainActivity : ComponentActivity() {
                     )
                     if (showStartupLoading) {
                         FlowingGoldLoadingScreen()
+                    }
+                    updateState?.let { state ->
+                        AppUpdateDialog(
+                            state = state,
+                            onDismiss = { updateState = null },
+                            onPrimaryAction = {
+                                when (state.stage) {
+                                    AppUpdateStage.AVAILABLE, AppUpdateStage.FAILED -> {
+                                        updateScope.launch {
+                                            updateState = state.copy(
+                                                stage = AppUpdateStage.DOWNLOADING,
+                                                progress = 0,
+                                                message = null
+                                            )
+                                            runCatching {
+                                                updateManager.downloadUpdate(state.info) { progress ->
+                                                    updateState = state.copy(
+                                                        stage = AppUpdateStage.DOWNLOADING,
+                                                        progress = progress
+                                                    )
+                                                }
+                                            }.onSuccess {
+                                                updateState = state.copy(
+                                                    stage = AppUpdateStage.READY_TO_INSTALL,
+                                                    progress = 100
+                                                )
+                                                if (updateManager.canInstallPackages()) {
+                                                    runCatching { updateManager.installDownloadedUpdate() }
+                                                        .onSuccess { installed -> if (installed) updateState = null }
+                                                        .onFailure { error ->
+                                                            updateState = state.copy(
+                                                                stage = AppUpdateStage.FAILED,
+                                                                message = error.message
+                                                            )
+                                                        }
+                                                } else {
+                                                    updateState = state.copy(
+                                                        stage = AppUpdateStage.PERMISSION_REQUIRED
+                                                    )
+                                                    updateManager.openInstallPermissionSettings()
+                                                }
+                                            }.onFailure { error ->
+                                                updateState = state.copy(
+                                                    stage = AppUpdateStage.FAILED,
+                                                    message = error.message
+                                                )
+                                            }
+                                        }
+                                    }
+                                    AppUpdateStage.READY_TO_INSTALL,
+                                    AppUpdateStage.PERMISSION_REQUIRED -> {
+                                        runCatching { updateManager.installDownloadedUpdate() }
+                                            .onSuccess { installed ->
+                                                updateState = if (installed) null else state.copy(
+                                                    stage = AppUpdateStage.PERMISSION_REQUIRED
+                                                )
+                                            }
+                                            .onFailure { error ->
+                                                updateState = state.copy(
+                                                    stage = AppUpdateStage.FAILED,
+                                                    message = error.message
+                                                )
+                                            }
+                                    }
+                                    AppUpdateStage.DOWNLOADING -> Unit
+                                }
+                            }
+                        )
                     }
                 }
             }
