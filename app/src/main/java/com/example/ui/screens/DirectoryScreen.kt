@@ -130,7 +130,7 @@ fun DirectoryScreen(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search EMPYR Screen Name, ID, or position", color = cs.onSurfaceVariant) },
+            placeholder = { Text("Search name, ID, or position", color = cs.onSurfaceVariant, maxLines = 1, fontSize = 12.sp) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = EmpyrGold) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -140,7 +140,8 @@ fun DirectoryScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            textStyle = MaterialTheme.typography.bodySmall,
+            shape = RoundedCornerShape(9.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = cs.surface,
                 unfocusedContainerColor = cs.surface,
@@ -152,6 +153,7 @@ fun DirectoryScreen(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .height(48.dp)
                 .padding(horizontal = 16.dp)
                 .testTag("directory_search_input")
         )
