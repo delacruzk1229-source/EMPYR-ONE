@@ -294,6 +294,10 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
           () => ({ senderScreenName: newName })
         ),
         updateQueryDocuments(
+          db.collection("announcements").where("authorUid", "==", userId),
+          () => ({ authorName: newName, updatedAt })
+        ),
+        updateQueryDocuments(
           db.collection("communityPosts").where("authorUid", "==", userId),
           () => ({ authorScreenName: newName, updatedAt })
         ),
@@ -306,6 +310,21 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
           () => ({ senderScreenName: newName })
         ),
       ]);
+
+      // Support older deterministic directory records that predate ownerUid.
+      const legacyDirectoryId = `dir_${userId.slice(0, 24).replace(/[^a-zA-Z0-9_-]/g, "")}`;
+      const legacyDirectoryRef = db.collection("directory").doc(legacyDirectoryId);
+      const legacyDirectorySnap = await legacyDirectoryRef.get();
+      if (
+        legacyDirectorySnap.exists &&
+        (!legacyDirectorySnap.get("ownerUid") || legacyDirectorySnap.get("ownerUid") === userId)
+      ) {
+        await legacyDirectoryRef.update({
+          fullName: newName,
+          empyrScreenName: newName,
+          updatedAt,
+        });
+      }
 
       // The birthday document is keyed by the Firebase Auth UID.
       const birthdayRef = db.collection("birthdays").doc(userId);
