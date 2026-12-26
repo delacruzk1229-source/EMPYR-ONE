@@ -230,20 +230,6 @@ class EmpyrRepository(
         )
     }
 
-    fun observeAuditLogs(uid: String): Flow<List<AuditLog>> = flow {
-        val path = "auditLogs"
-        emitAll(
-            db.collection("auditLogs")
-                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-                .limit(50)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(AuditLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                }
-                .logFirestoreErrors(OperationType.LIST, path, uid)
-        )
-    }
-
     // --- PROFILE & ONBOARDING ---
 
     suspend fun ensureUserProfileExists(displayName: String?, email: String?): Result<Unit> {
@@ -302,12 +288,6 @@ class EmpyrRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
-                appendAuditLog(
-                    actorUid = uid,
-                    actorName = cleanName,
-                    action = "MEMBER_REGISTERED",
-                    summary = if (adminBootstrap) "Administrator initialized EMPYR CONNECT." else "$cleanName submitted a membership application."
-                )
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -447,7 +427,6 @@ class EmpyrRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             db.collection("users").document(uid).update(updates).await()
-            appendAuditLog(uid, cleanScreen, "PROFILE_UPDATED", "Updated member profile.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -533,7 +512,6 @@ class EmpyrRepository(
                     )
                 ).await()
             }
-            appendAuditLog(uid, memberName, "EVENT_RSVP", "Registered for ${event.title}.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -553,7 +531,6 @@ class EmpyrRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            appendAuditLog(uid, registration.memberName, "EVENT_CHECKIN", "Checked in to ${registration.eventTitle}.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -627,7 +604,6 @@ class EmpyrRepository(
                 count++
             }
             batch.commit().await()
-            appendAuditLog(uid, adminName, "SYSTEM_SEED", "Provisioned $count official EMPYR International sample records.")
             Result.success(count)
         } catch (e: CancellationException) {
             throw e
@@ -754,7 +730,6 @@ class EmpyrRepository(
                 }
             }
             val roleNote = if (safeRole == "ADMIN") " [ADMIN]" else ""
-            appendAuditLog(uid, adminName, "MEMBER_UPDATED", "Set $screenNameSafe to $status ($tier)$roleNote in $shipNameSafe.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -803,7 +778,6 @@ class EmpyrRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
-                appendAuditLog(uid, adminName, "STARSHIP_CREATED", "Chartered Starship $name ($code).")
             } else {
                 db.collection("starships").document(id).update(
                     mapOf(
@@ -821,7 +795,6 @@ class EmpyrRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
-                appendAuditLog(uid, adminName, "STARSHIP_UPDATED", "Updated Starship $name ($code).")
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -865,7 +838,6 @@ class EmpyrRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            appendAuditLog(uid, authorName, "ANNOUNCEMENT_PUBLISHED", "Published directive: ${title.trim().take(80)}")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -880,7 +852,6 @@ class EmpyrRepository(
         val path = "announcements/$id"
         return try {
             db.collection("announcements").document(id).delete().await()
-            appendAuditLog(uid, adminName, "ANNOUNCEMENT_DELETED", "Removed announcement: ${title.take(80)}")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -926,7 +897,6 @@ class EmpyrRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            appendAuditLog(uid, adminName, "EVENT_CREATED", "Scheduled event: ${title.trim().take(80)}")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -946,7 +916,6 @@ class EmpyrRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            appendAuditLog(uid, adminName, "EVENT_STATUS", "Updated ${event.title} to $status.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -986,7 +955,6 @@ class EmpyrRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            appendAuditLog(uid, adminName, "RECOGNITION_ISSUED", "Conferred $awardTitle upon $recipientName.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1027,7 +995,6 @@ class EmpyrRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            appendAuditLog(uid, adminName, "RESOURCE_PUBLISHED", "Published resource: ${title.trim().take(80)}")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1037,7 +1004,7 @@ class EmpyrRepository(
         }
     }
 
-    private suspend fun appendAuditLog(actorUid: String, actorName: String, action: String, summary: String) {
+    private suspend fun {
         try {
             val id = "log_${shortId()}"
             db.collection("auditLogs").document(id).set(
