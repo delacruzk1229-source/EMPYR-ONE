@@ -280,7 +280,6 @@ private fun AuthenticatedEmpyrShell(
     }
     val allUsersState by viewModel.allUsersForAdmin.collectAsStateWithLifecycle()
     val allRegsState by viewModel.allRegistrationsForAdmin.collectAsStateWithLifecycle()
-    val auditLogsState by viewModel.auditLogs.collectAsStateWithLifecycle()
 
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
@@ -994,7 +993,6 @@ private fun AuthenticatedEmpyrShell(
                                 announcementsState = announcementsState,
                                 eventsState = eventsState,
                                 registrationsState = allRegsState,
-                                auditLogsState = auditLogsState,
                                 initialTab = tab,
                                 onSeedSampleData = viewModel::seedSampleDataNow,
                                 onUpdateMember = viewModel::adminUpdateMember,

@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.Announcement
-import com.example.data.AuditLog
 import com.example.data.BOOTSTRAPPED_ADMIN_EMAIL
 import com.example.data.BirthdayRecord
 import com.example.data.ChatMessage
@@ -181,12 +180,6 @@ class EmpyrViewModel(
             if (admin) repository.observeAllRegistrations(currentUserId) else flowOf(emptyList())
         }
         .asUiState("Failed to load attendance roster")
-
-    val auditLogs: StateFlow<UiState<List<AuditLog>>> = isAdmin
-        .flatMapLatest { admin ->
-            if (admin) repository.observeAuditLogs(currentUserId) else flowOf(emptyList())
-        }
-        .asUiState("Failed to load activity log")
 
     private fun <T> Flow<T>.asUiState(fallback: String): StateFlow<UiState<T>> =
         this.map<T, UiState<T>> { UiState.Success(it) }

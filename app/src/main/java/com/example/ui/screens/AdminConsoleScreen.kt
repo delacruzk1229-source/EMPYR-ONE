@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.Announcement
-import com.example.data.AuditLog
 import com.example.data.DownloadPortalConfig
 import com.example.data.EmpyrEvent
 import com.example.data.EventRegistration
@@ -79,7 +78,6 @@ fun AdminConsoleScreen(
     announcementsState: UiState<List<Announcement>>,
     eventsState: UiState<List<EmpyrEvent>>,
     registrationsState: UiState<List<EventRegistration>>,
-    auditLogsState: UiState<List<AuditLog>>,
     initialTab: String = "OVERVIEW",
     onSeedSampleData: () -> Unit,
     onUpdateMember: (UserProfile, String, String, String, String, String, String) -> Unit,
@@ -129,7 +127,6 @@ fun AdminConsoleScreen(
     val announcements = (announcementsState as? UiState.Success)?.data.orEmpty()
     val events = (eventsState as? UiState.Success)?.data.orEmpty()
     val registrations = (registrationsState as? UiState.Success)?.data.orEmpty()
-    val logs = (auditLogsState as? UiState.Success)?.data.orEmpty()
 
     val pendingCount = users.count { it.membershipStatus == "PENDING" }
 
@@ -202,33 +199,6 @@ fun AdminConsoleScreen(
                             )
                         }
                     }
-                    item { SectionHeader(title = "Activity & Audit Monitor") }
-                    if (logs.isEmpty()) {
-                        item {
-                            EmpyrEmptyState(
-                                icon = Icons.Default.History,
-                                title = "No Activity Yet",
-                                description = "Administrative and member actions will appear in real time."
-                            )
-                        }
-                    } else {
-                        items(logs, key = { it.id }) { log ->
-                            EmpyrSurfaceCard {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    StatusPill(label = log.action, tone = StatusTone.GOLD)
-                                    Text(log.actorName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(log.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-                    }
-                }
-
                 "MEMBERS" -> {
                     item { SectionHeader(title = "Registered Accounts (${users.size})") }
                     if (users.isEmpty()) {
