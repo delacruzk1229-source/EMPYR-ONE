@@ -685,7 +685,7 @@ class EmpyrViewModel(
     fun adminDeleteMember(target: UserProfile) {
         // Older profile records may have a blank userId; the document ID is the auth UID.
         val targetUid = target.userId.ifBlank { target.id }
-        runAction("Member profile and related records removed for ${target.publicScreenName}.") {
+        runAction("Member access revoked and related records cleaned for ${target.publicScreenName}.") {
             socialRepository.adminDeleteMember(targetUid)
         }
     }
