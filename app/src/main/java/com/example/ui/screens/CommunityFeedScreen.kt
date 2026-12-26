@@ -57,10 +57,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -124,7 +127,8 @@ fun CommunityFeedScreen(
     var editingPost by remember { mutableStateOf<CommunityPost?>(null) }
     var editCaption by remember { mutableStateOf("") }
     var commentPost by remember { mutableStateOf<CommunityPost?>(null) }
-    var fullScreenBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var fullScreenBitmaps by remember { mutableStateOf<List<android.graphics.Bitmap>>(emptyList()) }
+    var fullScreenImageIndex by remember { mutableStateOf(0) }
 
     val imageCache = remember { mutableStateMapOf<String, CommunityImage?>() }
 
@@ -298,7 +302,7 @@ fun CommunityFeedScreen(
                                 editCaption = post.caption
                             },
                             onDelete = { onDeletePost(post.id) },
-                            onOpenImage = { fullScreenBitmap = it }
+                            onOpenImage = { images, index -> fullScreenBitmaps = images; fullScreenImageIndex = index }
                         )
                     }
                 }
@@ -319,35 +323,38 @@ fun CommunityFeedScreen(
                         color = EmpyrGoldBright
                     )
                     if (draftImages.isNotEmpty()) {
-                        val previewPagerState = rememberPagerState(pageCount = { draftImages.size })
-                        HorizontalPager(
-                            state = previewPagerState,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { page ->
-                            val preview = remember(draftImages, page) {
-                                decodeBase64ToBitmap(draftImages.getOrNull(page)?.first)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            draftImages.chunked(2).forEach { imageRow ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    imageRow.forEach { (encoded, _) ->
+                                        val preview = remember(encoded) { decodeBase64ToBitmap(encoded) }
+                                        if (preview != null) {
+                                            Image(
+                                                bitmap = preview.asImageBitmap(),
+                                                contentDescription = "Selected community photo preview",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .aspectRatio(1f)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(Color.Black)
+                                            )
+                                        }
+                                    }
+                                    if (imageRow.size == 1) Spacer(Modifier.weight(1f))
+                                }
                             }
-                            val ratio = draftImages.getOrNull(page)?.second?.coerceIn(0.6f, 2.2f) ?: 1.3f
-                            if (preview != null) {
-                                Image(
-                                    bitmap = preview.asImageBitmap(),
-                                    contentDescription = "Selected photo ${page + 1} preview",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(ratio)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color.Black)
+                            if (draftImages.size > 1) {
+                                Text(
+                                    text = "${draftImages.size} photos • grouped together in your post",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.align(Alignment.End)
                                 )
                             }
-                        }
-                        if (draftImages.size > 1) {
-                            Text(
-                                text = "Swipe to preview • ${previewPagerState.currentPage + 1} / ${draftImages.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.align(Alignment.End)
-                            )
                         }
                     }
                     OutlinedTextField(
@@ -453,22 +460,73 @@ fun CommunityFeedScreen(
         }
     }
 
-    fullScreenBitmap?.let { bmp ->
-        Dialog(onDismissRequest = { fullScreenBitmap = null }) {
+    if (fullScreenBitmaps.isNotEmpty()) {
+        val bmp = fullScreenBitmaps.getOrNull(fullScreenImageIndex)
+        Dialog(onDismissRequest = { fullScreenBitmaps = emptyList() }) {
+            var horizontalDrag by remember(fullScreenImageIndex) { mutableStateOf(0f) }
+            var zoomScale by remember(fullScreenImageIndex) { mutableStateOf(1f) }
+            var panX by remember(fullScreenImageIndex) { mutableStateOf(0f) }
+            var panY by remember(fullScreenImageIndex) { mutableStateOf(0f) }
+            val zoomState = rememberTransformableState { zoomChange, panChange, _ ->
+                zoomScale = (zoomScale * zoomChange).coerceIn(1f, 5f)
+                panX += panChange.x
+                panY += panChange.y
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.Black, RoundedCornerShape(14.dp))
-                    .clickable { fullScreenBitmap = null }
-                    .padding(8.dp),
+                    .heightIn(max = 760.dp)
+                    .background(Color.Black, RoundedCornerShape(12.dp))
+                    .pointerInput(fullScreenImageIndex, zoomScale) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { horizontalDrag = 0f },
+                            onHorizontalDrag = { change, amount ->
+                                if (zoomScale <= 1f) {
+                                    horizontalDrag += amount
+                                    change.consume()
+                                }
+                            },
+                            onDragEnd = {
+                                if (zoomScale <= 1f) {
+                                    if (horizontalDrag < -45f && fullScreenImageIndex < fullScreenBitmaps.lastIndex) fullScreenImageIndex += 1
+                                    else if (horizontalDrag > 45f && fullScreenImageIndex > 0) fullScreenImageIndex -= 1
+                                }
+                            }
+                        )
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "Full screen community photo",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Full screen community photo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = zoomScale
+                                scaleY = zoomScale
+                                translationX = panX
+                                translationY = panY
+                            }
+                            .transformable(zoomState)
+                    )
+                }
+                if (fullScreenBitmaps.size > 1) {
+                    Text(
+                        text = "${fullScreenImageIndex + 1} / ${fullScreenBitmaps.size}  •  Pinch to zoom",
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                } else {
+                    Text(
+                        text = "Pinch to zoom",
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
     }
@@ -485,7 +543,7 @@ private fun CommunityPostCard(
     onComment: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onOpenImage: (android.graphics.Bitmap) -> Unit
+    onOpenImage: (List<android.graphics.Bitmap>, Int) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val ts = remember(post.createdAt) {
@@ -522,46 +580,56 @@ private fun CommunityPostCard(
             }
 
             if (post.imageIds.isNotEmpty()) {
-                val pagerState = rememberPagerState(pageCount = { post.imageIds.size })
-                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
-                    val imgId = post.imageIds[page]
-                    LaunchedEffect(imgId) {
-                        if (!imageCache.containsKey(imgId)) {
-                            imageCache[imgId] = onLoadImage(imgId)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    post.imageIds.chunked(2).forEach { imageRow ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            imageRow.forEach { imgId ->
+                                LaunchedEffect(imgId) {
+                                    if (!imageCache.containsKey(imgId)) imageCache[imgId] = onLoadImage(imgId)
+                                }
+                                val imgDoc = imageCache[imgId]
+                                val bmp = remember(imgDoc?.imageBase64) { decodeBase64ToBitmap(imgDoc?.imageBase64) }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.Black),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (bmp != null) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = post.caption.ifBlank { "Community photo" },
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().clickable {
+                                                val loaded = post.imageIds.mapNotNull { id ->
+                                                    imageCache[id]?.imageBase64?.let(::decodeBase64ToBitmap)
+                                                }
+                                                val tappedIndex = post.imageIds.takeWhile { it != imgId }
+                                                    .count { id -> imageCache[id]?.imageBase64?.let(::decodeBase64ToBitmap) != null }
+                                                onOpenImage(if (loaded.isEmpty()) listOf(bmp) else loaded, tappedIndex.coerceIn(0, (loaded.size - 1).coerceAtLeast(0)))
+                                            }
+                                        )
+                                    } else {
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = EmpyrGoldBright)
+                                    }
+                                }
+                            }
+                            if (imageRow.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
-                    val imgDoc = imageCache[imgId]
-                    val bmp = remember(imgDoc?.imageBase64) { decodeBase64ToBitmap(imgDoc?.imageBase64) }
-                    val aspect = (imgDoc?.aspectRatio ?: post.aspectRatio).toFloat().coerceIn(0.6f, 2.2f)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(aspect)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.Black),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (bmp != null) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = post.caption.ifBlank { "Community photo" },
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clickable { onOpenImage(bmp) }
-                            )
-                        } else {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = EmpyrGoldBright)
-                        }
+                    if (post.imageIds.size > 1) {
+                        Text(
+                            text = "${post.imageIds.size} photos",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.End)
+                        )
                     }
-                }
-                if (post.imageIds.size > 1) {
-                    Text(
-                        text = "${pagerState.currentPage + 1} / ${post.imageIds.size} photos",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.End)
-                    )
                 }
             }
 
