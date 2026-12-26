@@ -75,6 +75,9 @@ class MainActivity : ComponentActivity() {
                                         lastUpdateCheckAt = 0L
                                         delay(500L)
                                     }
+                                    // Start the cooldown when the check actually begins in
+                                    // the foreground, not while the app is backgrounded.
+                                    lastUpdateCheckAt = SystemClock.elapsedRealtime()
 
                                     if (updateState == null) {
                                         val result = runCatching { updateManager.checkForUpdate() }
