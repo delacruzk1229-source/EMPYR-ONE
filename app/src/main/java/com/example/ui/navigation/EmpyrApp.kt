@@ -938,6 +938,7 @@ private fun AuthenticatedEmpyrShell(
                                         onSendMessage = viewModel::sendMessage,
                                         onUpdateGroupDetails = viewModel::updateGroupDetails,
                                         onAddGroupMembers = viewModel::addGroupMembers,
+                                        onRemoveGroupMember = viewModel::removeGroupMember,
                                         onOpenMemberProfile = { uid ->
                                             selectedMemberProfileUid = uid
                                         },

@@ -514,6 +514,22 @@ class EmpyrViewModel(
         }
     }
 
+    fun removeGroupMember(convId: String, memberUid: String) {
+        if (!isApprovedMember.value) {
+            _statusMessage.tryEmit("Only approved members can manage group chats.")
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = socialRepository.removeGroupMember(convId, memberUid)
+            _isBusy.value = false
+            result.fold(
+                onSuccess = { _statusMessage.tryEmit("Member removed from the group chat.") },
+                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+            )
+        }
+    }
+
     fun updateGroupDetails(convId: String, groupName: String, groupPhotoBase64: String?) {
         runAction("Group chat updated.") {
             socialRepository.updateGroupDetails(convId, groupName, groupPhotoBase64)

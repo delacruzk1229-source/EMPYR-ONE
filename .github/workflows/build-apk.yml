@@ -1,11 +1,16 @@
 name: Build EMPYR CONNECT APK
 
+concurrency:
+  group: empyr-connect-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
       - main
       - feature/app-improvements
       - fix/message-avatars-group-name-birthdays
+      - kmp-native-cross-platform
   workflow_dispatch:
 
 permissions:

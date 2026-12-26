@@ -361,6 +361,7 @@ fun ChatDetailScreen(
     onSendMessage: (Conversation, String) -> Unit,
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
+    onRemoveGroupMember: (convId: String, memberUid: String) -> Unit = { _, _ -> },
     onOpenMemberProfile: (String) -> Unit = {},
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
@@ -399,6 +400,8 @@ fun ChatDetailScreen(
     var draft by remember { mutableStateOf("") }
     var showEditGroup by remember { mutableStateOf(false) }
     var showAddMembers by remember { mutableStateOf(false) }
+    var showManageMembers by remember { mutableStateOf(false) }
+    var memberPendingRemoval by remember { mutableStateOf<DirectoryMember?>(null) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(conversation.id, messages.size) {
@@ -441,6 +444,16 @@ fun ChatDetailScreen(
                             )
                         }
                         IconButton(
+                            onClick = { showManageMembers = true },
+                            modifier = Modifier.testTag("chat_manage_members_btn")
+                        ) {
+                            Icon(
+                                Icons.Default.DeleteOutline,
+                                contentDescription = "Remove group members",
+                                tint = if (dark) EmpyrGoldBright else cs.primary
+                            )
+                        }
+                        IconButton(
                             onClick = { showEditGroup = true },
                             modifier = Modifier.testTag("chat_edit_group_btn")
                         ) {
@@ -454,6 +467,34 @@ fun ChatDetailScreen(
                 }
             }
         )
+
+        if (isGroupConversation) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.surface)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = { showAddMembers = true },
+                    modifier = Modifier.weight(1f).testTag("chat_add_members_action")
+                ) {
+                    Icon(Icons.Default.GroupAdd, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add members")
+                }
+                TextButton(
+                    onClick = { showManageMembers = true },
+                    modifier = Modifier.weight(1f).testTag("chat_remove_members_action")
+                ) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Remove members")
+                }
+            }
+        }
 
         PullToRefreshBox(
             isRefreshing = isRefreshing,
@@ -645,6 +686,89 @@ fun ChatDetailScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showAddMembers = false }) { Text("Cancel") }
+                }
+            )
+        }
+
+        if (showManageMembers && isGroupConversation) {
+            val currentMembers = conversation.participantUids
+                .filter { it != currentUserId }
+                .map { uid ->
+                    directoryMembers.firstOrNull { it.ownerUid == uid }
+                        ?: DirectoryMember(
+                            ownerUid = uid,
+                            fullName = conversation.participantNames[uid] ?: "Member",
+                            empyrScreenName = conversation.participantNames[uid],
+                            avatarInitials = conversation.participantInitials[uid] ?: "EM",
+                            photoData = conversation.participantPhotos[uid]
+                        )
+                }
+            AlertDialog(
+                onDismissRequest = { showManageMembers = false },
+                containerColor = cs.surface,
+                title = { Text("Group Members", color = cs.onSurface) },
+                text = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Remove a member from this group. Their account and other conversations will remain unchanged.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                        if (currentMembers.isEmpty()) {
+                            Text("No other members in this group.", color = cs.onSurfaceVariant)
+                        } else {
+                            currentMembers.forEach { member ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    MemberAvatarBadge(
+                                        initials = member.avatarInitials,
+                                        size = 34.dp,
+                                        photoData = member.photoData
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        member.publicScreenName,
+                                        color = cs.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = { memberPendingRemoval = member }) {
+                                        Text("Remove")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showManageMembers = false }) { Text("Done") }
+                }
+            )
+        }
+
+        memberPendingRemoval?.let { member ->
+            AlertDialog(
+                onDismissRequest = { memberPendingRemoval = null },
+                containerColor = cs.surface,
+                title = { Text("Remove group member?", color = cs.onSurface) },
+                text = {
+                    Text(
+                        "Remove ${member.publicScreenName} from this group? Their account will not be deleted.",
+                        color = cs.onSurfaceVariant
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        memberPendingRemoval = null
+                        onRemoveGroupMember(conversation.id, member.ownerUid)
+                    }) { Text("Remove") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { memberPendingRemoval = null }) { Text("Cancel") }
                 }
             )
         }

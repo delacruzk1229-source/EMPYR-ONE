@@ -1,0 +1,152 @@
+name: Native Multiplatform Foundation
+
+concurrency:
+  group: empyr-connect-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - kmp-native-cross-platform
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-and-jvm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+      - name: Compile shared Android and JVM targets
+        run: gradle :shared:compileAndroidMain :shared:compileKotlinJvm --no-daemon
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+      - name: Compile shared iOS target
+        run: gradle :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64 --no-daemon
+
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prepare desktop Firebase client configuration
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Missing existing GOOGLE_SERVICES_JSON repository secret."
+            exit 1
+          fi
+          mkdir -p shared/src/jvmMain/resources
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          config = json.loads(os.environ["GOOGLE_SERVICES_JSON"])
+          client = config["client"][0]
+          app_id = client["client_info"]["mobilesdk_app_id"]
+          api_key = client["api_key"][0]["current_key"]
+          project_id = config["project_info"]["project_id"]
+          storage_bucket = config["project_info"].get("storage_bucket", "")
+          values = {
+              "applicationId": app_id,
+              "apiKey": api_key,
+              "projectId": project_id,
+              "storageBucket": storage_bucket,
+          }
+          Path("shared/src/jvmMain/resources/firebase-desktop.properties").write_text(
+              "".join(f"{key}={value}\n" for key, value in values.items()),
+              encoding="utf-8",
+          )
+          PY
+      - name: Build Windows installer
+        run: gradle :shared:packageMsi --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EMPYR-CONNECT-Windows-MSI
+          path: shared/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
+          retention-days: 14
+
+  macos-desktop:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prepare desktop Firebase client configuration
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Missing existing GOOGLE_SERVICES_JSON repository secret."
+            exit 1
+          fi
+          mkdir -p shared/src/jvmMain/resources
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          config = json.loads(os.environ["GOOGLE_SERVICES_JSON"])
+          client = config["client"][0]
+          app_id = client["client_info"]["mobilesdk_app_id"]
+          api_key = client["api_key"][0]["current_key"]
+          project_id = config["project_info"]["project_id"]
+          storage_bucket = config["project_info"].get("storage_bucket", "")
+          values = {
+              "applicationId": app_id,
+              "apiKey": api_key,
+              "projectId": project_id,
+              "storageBucket": storage_bucket,
+          }
+          Path("shared/src/jvmMain/resources/firebase-desktop.properties").write_text(
+              "".join(f"{key}={value}\\n" for key, value in values.items()),
+              encoding="utf-8",
+          )
+          PY
+      - name: Build macOS installer
+        run: gradle :shared:packageDmg --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EMPYR-CONNECT-macOS-DMG
+          path: shared/build/compose/binaries/main/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 14

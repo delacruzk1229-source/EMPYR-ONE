@@ -264,7 +264,7 @@ fun ProfileScreen(
                                             savingCard = true
                                             scope.launch {
                                                 val result = withContext(Dispatchers.IO) {
-                                                    saveTwoSidedMembershipCardPng(context, profile)
+                                                    saveTwoSidedMembershipCardPng(context, profile, isDarkTheme)
                                                 }
                                                 savingCard = false
                                                 result.fold(

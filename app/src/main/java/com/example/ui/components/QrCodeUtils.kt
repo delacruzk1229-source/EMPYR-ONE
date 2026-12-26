@@ -36,6 +36,11 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.ComposeView
 
 fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap? {
     if (content.isBlank()) return null
@@ -148,158 +153,128 @@ fun decodeBase64ToBitmap(base64: String?): Bitmap? {
     }
 }
 
+
 /**
- * Renders BOTH the front (with original golden EMPYR emblem, no profile picture) and back
- * (preserving VERIFIED CREDENTIAL icon + exact text, plus real scannable QR code)
- * of the EMPYR CONNECT Digital Membership Card into a single high-resolution PNG and saves it via MediaStore.
+ * Saves both sides by rendering the same Compose component used on the Profile screen.
+ * This prevents the Gallery export from drifting away from the on-screen card design.
  */
-fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile): Result<String> {
+suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile, darkTheme: Boolean): Result<String> {
     return try {
-        val w = 1080
-        val cardH = 680
-        val gap = 48
-        val pad = 48
-        val totalH = pad * 2 + cardH * 2 + gap
-        val bmp = Bitmap.createBitmap(w, totalH, Bitmap.Config.ARGB_8888)
-        val c = AndroidCanvas(bmp)
-        c.drawColor(android.graphics.Color.parseColor("#080808"))
-
-        val gold = android.graphics.Color.parseColor("#E6C875")
-        val goldDark = android.graphics.Color.parseColor("#C69A2B")
-        val silver = android.graphics.Color.parseColor("#C5C5C5")
-        val white = android.graphics.Color.WHITE
-        val cardBg = android.graphics.Color.parseColor("#141414")
-
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cardBg }
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 4f
-            color = goldDark
-        }
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = gold
-            textSize = 40f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-        }
-        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = silver
-            textSize = 24f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        }
-        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = white
-            textSize = 36f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-
-        // FRONT CARD (golden EMPYR emblem, no QR code, no profile picture)
-        val frontRect = RectF(pad.toFloat(), pad.toFloat(), (w - pad).toFloat(), (pad + cardH).toFloat())
-        c.drawRoundRect(frontRect, 34f, 34f, fillPaint)
-        c.drawRoundRect(frontRect, 34f, 34f, borderPaint)
-        c.drawText("EMPYR INTERNATIONAL", frontRect.left + 44f, frontRect.top + 86f, titlePaint)
-        c.drawText("OFFICIAL DIGITAL MEMBERSHIP CARD", frontRect.left + 44f, frontRect.top + 124f, labelPaint)
-
-        val screenName = profile.publicScreenName
-        c.drawText("EMPYR SCREEN NAME", frontRect.left + 44f, frontRect.top + 260f, labelPaint)
-        c.drawText(screenName.take(26), frontRect.left + 44f, frontRect.top + 308f, valuePaint)
-
-        c.drawText("MEMBER ID", frontRect.left + 44f, frontRect.top + 390f, labelPaint)
-        c.drawText(profile.memberId, frontRect.left + 44f, frontRect.top + 436f, Paint(valuePaint).apply { color = gold })
-
-        c.drawText("AFFILIATION", frontRect.left + 44f, frontRect.top + 516f, labelPaint)
-        c.drawText("EMPYR INTERNATIONAL", frontRect.left + 44f, frontRect.top + 560f, Paint(valuePaint).apply { textSize = 30f })
-
-        c.drawText("STATUS: ${profile.membershipStatus}", frontRect.left + 44f, frontRect.bottom - 42f, Paint(labelPaint).apply { color = gold })
-
-        val emblemBmp = BitmapFactory.decodeResource(context.resources, R.drawable.ic_empyr_original)
-        if (emblemBmp != null) {
-            val radius = 136f
-            val ex = frontRect.right - 190f
-            val ey = frontRect.top + 360f
-            val dst = RectF(ex - radius, ey - radius, ex + radius, ey + radius)
-            val matrix = Matrix().apply {
-                val scale = maxOf(dst.width() / emblemBmp.width, dst.height() / emblemBmp.height)
-                setScale(scale, scale)
-                val dx = dst.left + (dst.width() - emblemBmp.width * scale) / 2f
-                val dy = dst.top + (dst.height() - emblemBmp.height * scale) / 2f
-                postTranslate(dx, dy)
+        val (front, back) = withContext(Dispatchers.Main.immediate) {
+            var currentContext: android.content.Context? = context
+            while (currentContext != null && currentContext !is android.app.Activity) {
+                currentContext = (currentContext as? android.content.ContextWrapper)?.baseContext
             }
-            val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = BitmapShader(emblemBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-                    setLocalMatrix(matrix)
+            val activity = currentContext as? android.app.Activity
+                ?: throw IllegalStateException("Unable to render card from the current screen.")
+
+            val host = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+                ?: throw IllegalStateException("Unable to prepare card export.")
+            val density = activity.resources.displayMetrics.density
+            val cardWidth = (420f * density).toInt().coerceAtLeast(1)
+            val cardHeight = (cardWidth / 1.586f).toInt().coerceAtLeast(1)
+            val margin = (18f * density).toInt()
+            val viewWidth = cardWidth + margin * 2
+            val viewHeight = cardHeight + margin * 2
+
+            val composeView = ComposeView(activity).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                clipChildren = false
+                clipToPadding = false
+            }
+            host.addView(composeView, android.view.ViewGroup.LayoutParams(viewWidth, viewHeight))
+            composeView.translationX = -viewWidth.toFloat()
+
+            suspend fun captureFace(flipped: Boolean): Bitmap {
+                composeView.setContent {
+                    com.example.ui.theme.EmpyrOneTheme(darkTheme = darkTheme) {
+                        DigitalMembershipCard(
+                            profile = profile,
+                            flipped = flipped,
+                            onFlip = {},
+                            modifier = Modifier.padding(18.dp).fillMaxSize()
+                        )
+                    }
+                }
+                // Compose must finish its first composition before the view is measured.
+                delay(120L)
+                composeView.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(viewWidth, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(viewHeight, android.view.View.MeasureSpec.EXACTLY)
+                )
+                composeView.layout(0, 0, viewWidth, viewHeight)
+                // The card uses a real animated 3D flip; wait for the back to face forward.
+                delay(if (flipped) 750L else 120L)
+                val frame = Bitmap.createBitmap(viewWidth, viewHeight, Bitmap.Config.ARGB_8888)
+                try {
+                    composeView.draw(AndroidCanvas(frame))
+                    return Bitmap.createBitmap(frame, margin, margin, cardWidth, cardHeight)
+                } finally {
+                    frame.recycle()
                 }
             }
-            c.drawCircle(ex, ey, radius + 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.parseColor("#0B0B0B") })
-            c.drawCircle(ex, ey, radius, shaderPaint)
-            c.drawCircle(ex, ey, radius + 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 6f
-                color = gold
-            })
-        }
 
-        // BACK CARD (preserving VERIFIED CREDENTIAL icon + exact text, plus real scannable QR code)
-        val backTop = (pad + cardH + gap).toFloat()
-        val backRect = RectF(pad.toFloat(), backTop, (w - pad).toFloat(), backTop + cardH)
-        c.drawRoundRect(backRect, 34f, 34f, fillPaint)
-        c.drawRoundRect(backRect, 34f, 34f, borderPaint)
-
-        // Draw verified badge circle & checkmark icon + exact text "VERIFIED CREDENTIAL"
-        val cx = backRect.left + 72f
-        val cy = backRect.top + 82f
-        c.drawCircle(cx, cy, 26f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gold })
-        val checkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#080808")
-            strokeWidth = 6f
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-        }
-        c.drawLine(cx - 11f, cy + 1f, cx - 3f, cy + 9f, checkPaint)
-        c.drawLine(cx - 3f, cy + 9f, cx + 13f, cy - 9f, checkPaint)
-        c.drawText("VERIFIED CREDENTIAL", backRect.left + 114f, backRect.top + 94f, Paint(titlePaint).apply { textSize = 36f; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) })
-        c.drawText("EST. ${profile.joinedYear}", backRect.right - 190f, backRect.top + 92f, labelPaint)
-
-        c.drawText("STANDING", backRect.left + 44f, backRect.top + 220f, labelPaint)
-        c.drawText(profile.membershipStatus, backRect.left + 44f, backRect.top + 266f, valuePaint)
-
-        c.drawText("POSITION", backRect.left + 44f, backRect.top + 356f, labelPaint)
-        c.drawText(profile.position.ifBlank { "Member" }, backRect.left + 44f, backRect.top + 402f, Paint(valuePaint).apply { color = gold })
-
-        c.drawText("STARSHIP", backRect.left + 44f, backRect.top + 492f, labelPaint)
-        c.drawText("EMPYR INTERNATIONAL", backRect.left + 44f, backRect.top + 538f, Paint(valuePaint).apply { textSize = 30f })
-
-        val qrPayload = "empyrconnect://verify/${profile.verificationToken?.takeIf { it.isNotBlank() } ?: profile.memberId}"
-        val qrBmp = generateQrBitmap(qrPayload, 290)
-        if (qrBmp != null) {
-            val qrBg = RectF(backRect.right - 338f, backRect.top + 210f, backRect.right - 44f, backRect.top + 504f)
-            c.drawRoundRect(qrBg, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
-            c.drawRoundRect(qrBg, 18f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 4f
-                color = gold
-            })
-            c.drawBitmap(qrBmp, null, RectF(qrBg.left + 12f, qrBg.top + 12f, qrBg.right - 12f, qrBg.bottom - 12f), null)
-            c.drawText("SCAN TO VERIFY", qrBg.left + 46f, qrBg.bottom + 36f, Paint(labelPaint).apply { textSize = 20f; color = gold })
-        }
-
-        c.drawText("Powered by EMPYR INTERNATIONAL.", backRect.left + 44f, backRect.bottom - 44f, labelPaint)
-
-        val filename = "EMPYR_CONNECT_Card_${profile.memberId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.png"
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, filename)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/EMPYR CONNECT")
+            try {
+                val frontBitmap = captureFace(flipped = false)
+                val backBitmap = captureFace(flipped = true)
+                frontBitmap to backBitmap
+            } catch (error: Exception) {
+                host.removeView(composeView)
+                composeView.disposeComposition()
+                throw error
+            } finally {
+                if (composeView.parent != null) host.removeView(composeView)
+                composeView.disposeComposition()
             }
         }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: return Result.failure(IllegalStateException("Unable to save card image."))
-        resolver.openOutputStream(uri)?.use { out ->
-            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+
+        withContext(Dispatchers.IO) {
+            val gap = (24f * context.resources.displayMetrics.density).toInt()
+            val output = Bitmap.createBitmap(
+                maxOf(front.width, back.width),
+                front.height + gap + back.height,
+                Bitmap.Config.ARGB_8888
+            )
+            try {
+                val canvas = AndroidCanvas(output)
+                canvas.drawColor(android.graphics.Color.parseColor("#080808"))
+                canvas.drawBitmap(front, 0f, 0f, null)
+                canvas.drawBitmap(back, 0f, (front.height + gap).toFloat(), null)
+
+                val filename = "EMPYR_CONNECT_Card_${profile.memberId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.png"
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/EMPYR CONNECT")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Unable to save card image.")
+                try {
+                    resolver.openOutputStream(uri)?.use { stream ->
+                        if (!output.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                            throw IllegalStateException("Unable to encode card image.")
+                        }
+                    } ?: throw IllegalStateException("Unable to open Gallery destination.")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val ready = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                        resolver.update(uri, ready, null, null)
+                    }
+                } catch (error: Exception) {
+                    resolver.delete(uri, null, null)
+                    throw error
+                }
+                Result.success(filename)
+            } finally {
+                front.recycle()
+                back.recycle()
+                output.recycle()
+            }
         }
-        Result.success(filename)
-    } catch (e: Exception) {
-        Result.failure(e)
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 }
