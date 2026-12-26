@@ -590,13 +590,15 @@ fun ChatDetailScreen(
                         val msg = messages[index]
                         val mine = msg.senderUid == currentUserId
                         val sentDate = msg.createdAt?.toDate()
-                        val previousDate = messages.getOrNull(index - 1)?.createdAt?.toDate()
+                        val nextDate = messages.getOrNull(index + 1)?.createdAt?.toDate()
                         val dateKey = sentDate?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) }
-                        val previousDateKey = previousDate?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) }
-                        val showDateSeparator = sentDate != null && dateKey != previousDateKey
-                        val timeStr = sentDate?.let {
-                            SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
-                        }.orEmpty()
+                        val nextDateKey = nextDate?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) }
+                        val showDateSeparator = sentDate != null && (index == 0 || dateKey != messages.getOrNull(index - 1)?.createdAt?.toDate()?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) })
+                        val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+                        val timeStr = sentDate?.let { timeFormat.format(it) }.orEmpty()
+                        val nextTimeStr = nextDate?.let { timeFormat.format(it) }.orEmpty()
+                        // Show one timestamp at the end of each consecutive same-minute message group.
+                        val showTime = timeStr.isNotBlank() && (nextTimeStr != timeStr || nextDateKey != dateKey)
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -658,7 +660,7 @@ fun ChatDetailScreen(
                                     }
                                 }
                             }
-                            if (timeStr.isNotBlank()) {
+                            if (showTime) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
