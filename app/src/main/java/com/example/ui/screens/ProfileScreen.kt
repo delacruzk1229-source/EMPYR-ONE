@@ -268,14 +268,19 @@ fun ProfileScreen(
                                         if (!savingCard) {
                                             savingCard = true
                                             scope.launch {
-                                                val result = withContext(Dispatchers.IO) {
-                                                    saveTwoSidedMembershipCardPng(context, profile, isDarkTheme)
+                                                try {
+                                                    val result = withContext(Dispatchers.IO) {
+                                                        saveTwoSidedMembershipCardPng(context, profile, isDarkTheme)
+                                                    }
+                                                    result.fold(
+                                                        onSuccess = { name -> onMessage("Saved front & back card to Pictures/EMPYR CONNECT/$name") },
+                                                        onFailure = { err -> onMessage(err.message ?: "Could not save card image.") }
+                                                    )
+                                                } catch (error: Exception) {
+                                                    onMessage(error.message ?: "Could not save card image. Please try again.")
+                                                } finally {
+                                                    savingCard = false
                                                 }
-                                                savingCard = false
-                                                result.fold(
-                                                    onSuccess = { name -> onMessage("Saved front & back card to Pictures/EMPYR CONNECT/$name") },
-                                                    onFailure = { err -> onMessage(err.message ?: "Could not save card image.") }
-                                                )
                                             }
                                         }
                                     },
