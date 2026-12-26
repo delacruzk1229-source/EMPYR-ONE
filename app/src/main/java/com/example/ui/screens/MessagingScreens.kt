@@ -414,6 +414,8 @@ fun ChatDetailScreen(
     observeMessages: (String) -> Flow<List<ChatMessage>>,
     onMarkRead: (Conversation) -> Unit,
     onSendContent: (Conversation, String, List<String>) -> Unit,
+    onEditMessage: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
+    onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
     onRemoveGroupMember: (convId: String, memberUid: String) -> Unit = { _, _ -> },
@@ -460,6 +462,10 @@ fun ChatDetailScreen(
     val messages by observeMessages(conversation.id).collectAsStateWithLifecycle(initialValue = emptyList())
     var draft by remember { mutableStateOf("") }
     var pendingImagesBase64 by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editMessageText by remember { mutableStateOf("") }
+    var deletingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var loadingImage by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)) { uris: List<Uri> ->
@@ -624,6 +630,7 @@ fun ChatDetailScreen(
                                     Spacer(Modifier.width(7.dp))
                                 }
                                 Surface(
+                                    modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { if (mine) selectedMessage = msg }),
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (mine) EmpyrGold else cs.surfaceVariant
                                 ) {
@@ -642,6 +649,11 @@ fun ChatDetailScreen(
                                             text = msg.body,
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                             color = if (mine) EmpyrObsidian else cs.onSurface
+                                        )
+                                        if (msg.editedAt != null) Text(
+                                            text = "Edited",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (mine) EmpyrObsidian.copy(alpha = 0.7f) else cs.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -664,6 +676,70 @@ fun ChatDetailScreen(
                     }
                 }
             }
+        }
+
+        selectedMessage?.let { message ->
+            AlertDialog(
+                onDismissRequest = { selectedMessage = null },
+                containerColor = cs.surface,
+                title = { Text("Message options", color = cs.onSurface) },
+                text = { Text("Choose an action for this message.", color = cs.onSurfaceVariant) },
+                confirmButton = {
+                    Row {
+                        if (message.imageBase64.isNullOrBlank()) TextButton(onClick = {
+                            editingMessage = message
+                            editMessageText = message.body
+                            selectedMessage = null
+                        }) { Text("Edit") }
+                        TextButton(onClick = { deletingMessage = message; selectedMessage = null }) {
+                            Text("Delete", color = cs.error)
+                        }
+                    }
+                },
+                dismissButton = { TextButton(onClick = { selectedMessage = null }) { Text("Cancel") } }
+            )
+        }
+        editingMessage?.let { message ->
+            AlertDialog(
+                onDismissRequest = { editingMessage = null },
+                containerColor = cs.surface,
+                title = { Text("Edit message", color = cs.onSurface) },
+                text = {
+                    OutlinedTextField(
+                        value = editMessageText,
+                        onValueChange = { editMessageText = it.take(2000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 5,
+                        placeholder = { Text("Message") }
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = editMessageText.trim().isNotEmpty() && editMessageText.trim() != message.body,
+                        onClick = {
+                            onEditMessage(conversation, message, editMessageText)
+                            editingMessage = null
+                        }
+                    ) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { editingMessage = null }) { Text("Cancel") } }
+            )
+        }
+        deletingMessage?.let { message ->
+            AlertDialog(
+                onDismissRequest = { deletingMessage = null },
+                containerColor = cs.surface,
+                title = { Text("Delete this message?", color = cs.onSurface) },
+                text = { Text("This permanently removes your message from the conversation for everyone.", color = cs.onSurfaceVariant) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onDeleteMessage(conversation, message)
+                        deletingMessage = null
+                    }) { Text("Delete", color = cs.error) }
+                },
+                dismissButton = { TextButton(onClick = { deletingMessage = null }) { Text("Cancel") } }
+            )
         }
 
         if (showAddMembers && isGroupConversation) {
