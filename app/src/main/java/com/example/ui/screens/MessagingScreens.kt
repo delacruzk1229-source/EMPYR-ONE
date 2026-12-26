@@ -393,8 +393,7 @@ fun ChatDetailScreen(
     directoryMembers: List<DirectoryMember> = emptyList(),
     observeMessages: (String) -> Flow<List<ChatMessage>>,
     onMarkRead: (Conversation) -> Unit,
-    onSendMessage: (Conversation, String) -> Unit,
-    onSendImage: (Conversation, String) -> Unit = { _, _ -> },
+    onSendContent: (Conversation, String, List<String>) -> Unit,
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
     onRemoveGroupMember: (convId: String, memberUid: String) -> Unit = { _, _ -> },
@@ -440,18 +439,22 @@ fun ChatDetailScreen(
     }
     val messages by observeMessages(conversation.id).collectAsStateWithLifecycle(initialValue = emptyList())
     var draft by remember { mutableStateOf("") }
-    var pendingImageBase64 by remember { mutableStateOf<String?>(null) }
+    var pendingImagesBase64 by remember { mutableStateOf<List<String>>(emptyList()) }
     var loadingImage by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) {
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
             loadingImage = true
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    compressImageUriToBase64(context, uri, maxDim = 900, maxBytes = 240_000)
+                val compressedImages = mutableListOf<String>()
+                for (uri in uris) {
+                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        compressImageUriToBase64(context, uri, maxDim = 900, maxBytes = 240_000)
+                    }
+                    result.onSuccess { (base64, _) -> compressedImages.add(base64) }
                 }
+                pendingImagesBase64 = pendingImagesBase64 + compressedImages
                 loadingImage = false
-                result.fold(onSuccess = { (base64, _) -> pendingImageBase64 = base64 }, onFailure = { pendingImageBase64 = null })
             }
         }
     }
@@ -831,8 +834,10 @@ fun ChatDetailScreen(
             )
         }
 
-        if (!isLeaving && pendingImageBase64 != null) {
-            TextButton(onClick = { pendingImageBase64 = null }, modifier = Modifier.fillMaxWidth()) { Text("Remove selected image") }
+        if (!isLeaving && pendingImagesBase64.isNotEmpty()) {
+            TextButton(onClick = { pendingImagesBase64 = emptyList() }, modifier = Modifier.fillMaxWidth()) {
+                Text("Remove ${pendingImagesBase64.size} attached image${if (pendingImagesBase64.size == 1) "" else "s"}")
+            }
         }
         if (!isLeaving) Row(
             modifier = Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -845,10 +850,13 @@ fun ChatDetailScreen(
             OutlinedTextField(value = draft, onValueChange = { draft = it }, placeholder = { Text(if (loadingImage) "Preparing image..." else "Type a message...") }, modifier = Modifier.weight(1f).testTag("chat_message_input"), shape = RoundedCornerShape(12.dp), maxLines = 4)
             IconButton(onClick = {
                 val text = draft.trim()
-                if (text.isNotEmpty()) { onSendMessage(conversation, text); draft = "" }
-                pendingImageBase64?.let { onSendImage(conversation, it); pendingImageBase64 = null }
-            }, enabled = draft.isNotBlank() || pendingImageBase64 != null, modifier = Modifier.testTag("chat_send_btn")) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message", tint = if (draft.isNotBlank() || pendingImageBase64 != null) (if (dark) EmpyrGoldBright else cs.primary) else cs.onSurfaceVariant)
+                if (text.isNotEmpty() || pendingImagesBase64.isNotEmpty()) {
+                    onSendContent(conversation, text, pendingImagesBase64)
+                    draft = ""
+                    pendingImagesBase64 = emptyList()
+                }
+            }, enabled = draft.isNotBlank() || pendingImagesBase64.isNotEmpty(), modifier = Modifier.testTag("chat_send_btn")) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message", tint = if (draft.isNotBlank() || pendingImagesBase64.isNotEmpty()) (if (dark) EmpyrGoldBright else cs.primary) else cs.onSurfaceVariant)
             }
         }
     }
