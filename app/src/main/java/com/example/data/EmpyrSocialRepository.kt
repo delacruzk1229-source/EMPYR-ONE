@@ -419,7 +419,7 @@ class EmpyrSocialRepository(
         return try {
             require(images.isNotEmpty()) { "Please select at least one photo." }
             val imageIds = mutableListOf<String>()
-            images.take(5).forEach { (base64, ratio) ->
+            images.take(10).forEach { (base64, ratio) ->
                 val imgId = "img_${shortId()}"
                 db.collection("communityImages").document(imgId).set(
                     mapOf(
