@@ -74,7 +74,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -504,10 +503,10 @@ fun ChatDetailScreen(
         }
     }
 
-    LaunchedEffect(conversation.id, messages.size) {
+    LaunchedEffect(conversation.id, visibleMessages.size) {
         onMarkRead(conversation)
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+            listState.animateScrollToItem(visibleMessages.lastIndex)
         }
     }
 
