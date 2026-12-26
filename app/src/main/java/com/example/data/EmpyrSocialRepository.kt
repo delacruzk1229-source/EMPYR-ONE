@@ -643,7 +643,12 @@ class EmpyrSocialRepository(
                 val baseRef = db.collection("conversations").document(baseId)
                 val baseSnap = baseRef.get().await()
                 val existingUids = (baseSnap.get("participantUids") as? List<*>)?.filterIsInstance<String>()?.toSet()
-                val convId = if (!baseSnap.exists() || existingUids == uids.toSet()) {
+                val baseDeletedFor = (baseSnap.get("deletedFor") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                val reusableEmptyDraft = baseSnap.exists() &&
+                    existingUids == uids.toSet() &&
+                    baseSnap.getString("lastMessage").isNullOrBlank() &&
+                    myUid !in baseDeletedFor
+                val convId = if (!baseSnap.exists() || reusableEmptyDraft) {
                     baseId
                 } else {
                     "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}"
