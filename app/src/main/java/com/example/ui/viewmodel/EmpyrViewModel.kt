@@ -562,6 +562,13 @@ class EmpyrViewModel(
         }
     }
 
+    fun sendImageMessage(conv: Conversation, imageBase64: String) {
+        viewModelScope.launch {
+            socialRepository.sendImageMessage(conv, currentMemberName(), imageBase64)
+                .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+        }
+    }
+
     fun hideConversationForSelf(conv: Conversation) {
         runAction("Conversation removed from your inbox.") {
             socialRepository.hideConversationForSelf(conv)
