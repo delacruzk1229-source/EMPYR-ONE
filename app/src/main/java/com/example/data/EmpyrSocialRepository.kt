@@ -9,7 +9,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Query
-import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,20 +50,76 @@ class EmpyrSocialRepository(
             throw error
         }
 
-    // --- SECURE ADMIN MEMBER PROFILE REMOVAL ---
-    // A trusted callable performs cross-user cleanup with Admin SDK privileges.
-    // Firebase Authentication identities and private message history are retained.
+    // --- FREE-PLAN ADMIN MEMBER ACCESS REVOCATION ---
+    // No Cloud Functions or privileged backend is required. Admin-only Firestore
+    // rules authorize the cleanup. Private conversations are intentionally untouched.
+    // The Firebase Auth identity is retained; the profile is marked SUSPENDED so the
+    // account no longer qualifies as an approved member.
     suspend fun adminDeleteMember(targetUid: String): Result<Unit> {
         val callerUid = requireUserId()
         if (targetUid.isBlank() || targetUid == callerUid ||
             !targetUid.matches(Regex("^[a-zA-Z0-9_-]{1,128}$"))) {
             return Result.failure(IllegalArgumentException("A valid different member account must be selected."))
         }
+
         return try {
-            FirebaseFunctions.getInstance("us-central1")
-                .getHttpsCallable("adminDeleteMember")
-                .call(mapOf("targetUid" to targetUid))
-                .await()
+            val targetRef = db.collection("users").document(targetUid)
+            val targetSnapshot = targetRef.get().await()
+            if (!targetSnapshot.exists()) {
+                return Result.failure(IllegalArgumentException("The selected member profile could not be found."))
+            }
+
+            val targetRole = targetSnapshot.getString("role").orEmpty()
+            val targetEmail = targetSnapshot.getString("email").orEmpty()
+            val adminRecord = db.collection("admins").document(targetUid).get().await()
+            if (targetRole.equals("ADMIN", ignoreCase = true) || adminRecord.exists()) {
+                return Result.failure(IllegalArgumentException("Administrator accounts cannot be removed through member management."))
+            }
+            if (targetEmail.equals("darylaxl28@gmail.com", ignoreCase = true)) {
+                return Result.failure(IllegalArgumentException("The primary administrator account is protected."))
+            }
+
+            // Revoke member access first. isApprovedMember() checks this profile status.
+            targetRef.update(
+                mapOf(
+                    "membershipStatus" to "SUSPENDED",
+                    "verificationToken" to null,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            suspend fun deleteQuery(query: Query) {
+                val snapshot = query.get().await()
+                snapshot.documents.chunked(450).forEach { chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { batch.delete(it.reference) }
+                    batch.commit().await()
+                }
+            }
+
+            // Remove public and member-linked records covered by existing admin rules.
+            deleteQuery(db.collection("directory").whereEqualTo("ownerUid", targetUid))
+            deleteQuery(db.collection("verificationTokens").whereEqualTo("userId", targetUid))
+            deleteQuery(db.collection("eventRegistrations").whereEqualTo("userId", targetUid))
+            deleteQuery(db.collection("notifications").whereEqualTo("userId", targetUid))
+            deleteQuery(db.collection("birthdayGreetings").whereEqualTo("senderUid", targetUid))
+            deleteQuery(db.collection("birthdayGreetings").whereEqualTo("recipientUid", targetUid))
+
+            // Usernames cannot be listed by clients; use the username on the profile.
+            targetSnapshot.getString("username")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { username ->
+                    db.collection("usernames").document(username).delete().await()
+                }
+
+            db.collection("birthdays").document(targetUid).delete().await()
+
+            // Clean the member's private subcollections using the existing admin rules.
+            deleteQuery(targetRef.collection("moods"))
+            deleteQuery(targetRef.collection("preferences"))
+            deleteQuery(targetRef.collection("fcmTokens"))
+
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
