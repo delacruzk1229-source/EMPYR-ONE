@@ -232,11 +232,14 @@ exports.adminDeleteMember = onCall(
 // The users/{uid} profile remains the source of truth. Admin SDK writes are used
 // because several historical/public snapshots are intentionally not client-editable.
 async function updateQueryDocuments(query, makeUpdates) {
-  const snapshot = await query.get();
-  for (let i = 0; i < snapshot.docs.length; i += 450) {
+  let page = query.limit(450);
+  while (true) {
+    const snapshot = await page.get();
+    if (snapshot.empty) break;
+
     const batch = db.batch();
     let writes = 0;
-    snapshot.docs.slice(i, i + 450).forEach((doc) => {
+    snapshot.docs.forEach((doc) => {
       const updates = makeUpdates(doc);
       if (updates && Object.keys(updates).length > 0) {
         batch.update(doc.ref, updates);
@@ -244,6 +247,9 @@ async function updateQueryDocuments(query, makeUpdates) {
       }
     });
     if (writes > 0) await batch.commit();
+
+    if (snapshot.size < 450) break;
+    page = query.startAfter(snapshot.docs[snapshot.docs.length - 1]).limit(450);
   }
 }
 
