@@ -47,6 +47,8 @@ class MainActivity : ComponentActivity() {
             val updateScope = rememberCoroutineScope()
 
             LaunchedEffect(Unit) {
+                // Wait until the existing startup loading screen has finished before showing an update prompt.
+                delay(5_000L)
                 runCatching { updateManager.checkForUpdate() }
                     .onSuccess { info ->
                         if (info != null) {
