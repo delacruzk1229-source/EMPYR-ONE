@@ -123,13 +123,15 @@ fun MessagingInboxScreen(
     var conversationPendingDeletion by remember { mutableStateOf<Conversation?>(null) }
     var selectedConversationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
+    var showArchived by remember { mutableStateOf(false) }
 
     val conversations = (conversationsState as? UiState.Success)?.data.orEmpty()
     val selectionMode = selectedConversationIds.isNotEmpty()
-    val selectedConversations = conversations.filter { it.id in selectedConversationIds }
-    val filtered = remember(conversations, search) {
-        if (search.isBlank()) conversations
-        else conversations.filter { conv ->
+    val visibleConversations = conversations.filter { (currentUserId in it.archivedFor) == showArchived }
+    val selectedConversations = visibleConversations.filter { it.id in selectedConversationIds }
+    val filtered = remember(visibleConversations, search) {
+        if (search.isBlank()) visibleConversations
+        else visibleConversations.filter { conv ->
             val title = if (conv.isGroup || conv.id.startsWith("grp_") || !conv.groupName.isNullOrBlank()) {
                 conv.groupName.orEmpty()
             } else {
@@ -146,7 +148,7 @@ fun MessagingInboxScreen(
     ) {
         EmpyrTopBar(
             title = if (selectionMode) "${selectedConversationIds.size} selected" else "Messages",
-            subtitle = if (selectionMode) "Choose an action for selected conversations" else "Private chats & group chats for approved members",
+            subtitle = if (selectionMode) "Choose an action for selected conversations" else if (showArchived) "Archived conversations" else "Private chats & group chats for approved members",
             onBack = if (selectionMode) ({ selectedConversationIds = emptySet() }) else if (showBackButton) onBack else null,
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,10 +180,17 @@ fun MessagingInboxScreen(
             }
         )
 
+        if (!selectionMode) {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { showArchived = false; selectedConversationIds = emptySet() }) { Text(if (!showArchived) "• Inbox" else "Inbox") }
+                TextButton(onClick = { showArchived = true; selectedConversationIds = emptySet() }) { Text(if (showArchived) "• Archived" else "Archived") }
+            }
+        }
+
         if (selectionMode) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { selectedConversations.forEach(onMarkRead); selectedConversationIds = emptySet() }) { Icon(Icons.Default.DoneAll, contentDescription = null); Text("Read") }
-                TextButton(onClick = { selectedConversations.forEach { onArchive(it, true) }; selectedConversationIds = emptySet() }) { Icon(Icons.Default.Archive, contentDescription = null); Text("Archive") }
+                TextButton(onClick = { selectedConversations.forEach { onArchive(it, showArchived.not()) }; selectedConversationIds = emptySet() }) { Icon(Icons.Default.Archive, contentDescription = null); Text(if (showArchived) "Restore" else "Archive") }
                 TextButton(onClick = { selectedConversations.forEach { onPin(it, currentUserId !in it.pinnedFor) }; selectedConversationIds = emptySet() }) { Icon(Icons.Default.PushPin, contentDescription = null); Text("Pin") }
                 TextButton(onClick = { confirmBulkDelete = true }) { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = cs.error); Text("Delete", color = cs.error) }
             }
