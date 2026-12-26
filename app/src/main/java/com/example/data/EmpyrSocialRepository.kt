@@ -571,7 +571,7 @@ class EmpyrSocialRepository(
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .filter { uid !in it.deletedFor && uid !in it.archivedFor }
+                        .filter { uid !in it.deletedFor }
                         .sortedWith(compareByDescending<Conversation> { uid in it.pinnedFor }.thenByDescending { it.lastMessageAt?.seconds ?: it.updatedAt?.seconds ?: 0L })
                 }
                 .logErrors(OperationType.LIST, path, uid)
