@@ -1,7 +1,7 @@
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getAuth } = require("firebase-admin/auth");
 const { getMessaging } = require("firebase-admin/messaging");
 
@@ -207,22 +207,14 @@ exports.adminDeleteMember = onCall(
           participantPhotos: remainingPhotos,
           unreadCounts: remainingUnread,
           deletedFor: deletedFor.filter((uid) => uid !== targetUid),
-          updatedAt: require("firebase-admin/firestore").FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
         });
       }
 
+      await db.collection("birthdays").doc(targetUid).delete();
+      await deleteQuery(db.collection("usernames").where("userId", "==", targetUid));
       if (userSnap.exists) {
         await db.recursiveDelete(userRef);
-      }
-      await db.collection("birthdays").doc(targetUid).delete();
-
-      const username = String(targetData.username || "").trim().toLowerCase();
-      if (username) {
-        const usernameRef = db.collection("usernames").doc(username);
-        const usernameSnap = await usernameRef.get();
-        if (usernameSnap.exists && usernameSnap.data().userId === targetUid) {
-          await usernameRef.delete();
-        }
       }
     } catch (error) {
       console.error("Member profile cleanup failed:", error);
