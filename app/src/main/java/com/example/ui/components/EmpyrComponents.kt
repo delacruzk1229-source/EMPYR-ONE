@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.UserProfile
 import com.example.ui.theme.CinzelFontFamily
@@ -132,11 +133,19 @@ fun AsyncBannerImage(
     @DrawableRes resId: Int,
     contentDescription: String,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    allowHardware: Boolean = true
 ) {
+    val context = LocalContext.current
     val previewPainter = if (LocalInspectionMode.current) painterResource(resId) else null
+    val imageModel = if (allowHardware) resId else {
+        ImageRequest.Builder(context)
+            .data(resId)
+            .allowHardware(false)
+            .build()
+    }
     AsyncImage(
-        model = resId,
+        model = imageModel,
         contentDescription = contentDescription,
         placeholder = previewPainter,
         error = previewPainter,
@@ -254,7 +263,8 @@ fun MetallicEmblem3D(
     size: Dp,
     modifier: Modifier = Modifier,
     showLightSweep: Boolean = true,
-    ringWidth: Dp = 3.dp
+    ringWidth: Dp = 3.dp,
+    allowHardwareImages: Boolean = true
 ) {
     val reducedMotion = rememberReducedMotion()
     val sweepProgress = if (showLightSweep && !reducedMotion) {
@@ -291,7 +301,8 @@ fun MetallicEmblem3D(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape),
-            contentScale = ContentScale.Fit
+            contentScale = ContentScale.Fit,
+            allowHardware = allowHardwareImages
         )
 
         // Subtle moving metallic specular reflection
@@ -1168,7 +1179,8 @@ fun DigitalMembershipCard(
                     MetallicEmblem3D(
                         size = 92.dp,
                         showLightSweep = true,
-                        ringWidth = 2.dp
+                        ringWidth = 2.dp,
+                        allowHardwareImages = false
                     )
                 }
             }
