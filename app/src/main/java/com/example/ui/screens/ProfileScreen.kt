@@ -521,7 +521,7 @@ fun ProfileScreen(
                     scope.launch {
                         val encoded = withContext(Dispatchers.IO) {
                             ByteArrayOutputStream().use { output ->
-                                finalBitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)
+                                finalBitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
                                 Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
                             }
                         }
@@ -546,8 +546,8 @@ private fun cropSquarePhoto(context: android.content.Context, uri: Uri, zoom: Fl
     val top = ((maxY / 2f) + (offsetY.coerceIn(-1f, 1f) * maxY / 2f)).toInt().coerceIn(0, maxY)
     val cropped = Bitmap.createBitmap(source, left, top, side, side)
     val output = Bitmap.createScaledBitmap(cropped, 512, 512, true)
-    if (cropped !== source) cropped.recycle()
-    source.recycle()
+    if (output !== cropped && cropped !== source) cropped.recycle()
+    if (output !== source) source.recycle()
     return output
 }
 
