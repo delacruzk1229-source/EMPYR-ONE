@@ -605,6 +605,14 @@ class EmpyrViewModel(
         }
     }
 
+    fun editOwnChatMessage(conv: Conversation, message: ChatMessage, newBody: String) {
+        runAction("Message edited.") { socialRepository.editOwnMessage(conv.id, message, newBody) }
+    }
+
+    fun deleteOwnChatMessage(conv: Conversation, message: ChatMessage) {
+        runAction("Message deleted.") { socialRepository.deleteOwnMessage(conv.id, message) }
+    }
+
     fun hideConversationForSelf(conv: Conversation) {
         runAction("Conversation removed from your inbox.") {
             socialRepository.hideConversationForSelf(conv)
