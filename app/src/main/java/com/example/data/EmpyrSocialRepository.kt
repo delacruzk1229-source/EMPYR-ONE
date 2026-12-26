@@ -647,7 +647,7 @@ class EmpyrSocialRepository(
         }
     }
 
-    private suspend fun ensureConversationDocument(conv: Conversation, uid: String) {
+    private suspend fun ensureConversationDocument(conv: Conversation) {
         val ref = db.collection("conversations").document(conv.id)
         val snapshot = ref.get().await()
         if (!snapshot.exists()) {
@@ -864,6 +864,7 @@ class EmpyrSocialRepository(
         val msgId = "msg_${shortId()}"
         val path = "conversations/${conv.id}/messages/$msgId"
         return try {
+            ensureConversationDocument(conv)
             db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(
                 mapOf(
                     "conversationId" to conv.id,
@@ -924,6 +925,7 @@ class EmpyrSocialRepository(
         val msgId = "msg_${shortId()}"
         val path = "conversations/${conv.id}/messages/$msgId"
         return try {
+            ensureConversationDocument(conv)
             db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(
                 mapOf(
                     "conversationId" to conv.id,
