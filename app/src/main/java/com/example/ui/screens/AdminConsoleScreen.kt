@@ -199,6 +199,7 @@ fun AdminConsoleScreen(
                             )
                         }
                     }
+                }
                 "MEMBERS" -> {
                     item { SectionHeader(title = "Registered Accounts (${users.size})") }
                     if (users.isEmpty()) {
