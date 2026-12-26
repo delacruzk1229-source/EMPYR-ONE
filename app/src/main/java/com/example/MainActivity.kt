@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         val now = SystemClock.elapsedRealtime()
-                        val cooldownElapsed = now - lastUpdateCheckAt >= UPDATE_CHECK_COOLDOWN_MS
+                        val cooldownElapsed = lastUpdateCheckAt == 0L ||
+                            now - lastUpdateCheckAt >= UPDATE_CHECK_COOLDOWN_MS
                         if (updateState == null && !isCheckingForUpdate && cooldownElapsed) {
                             isCheckingForUpdate = true
                             lastUpdateCheckAt = now
