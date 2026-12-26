@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
                 onDispose { lifecycle.removeObserver(observer) }
             }
 
-            LaunchedEffect(isDarkTheme) {
+            androidx.compose.runtime.LaunchedEffect(isDarkTheme) {
                 applySystemBars(isDarkTheme)
             }
 
