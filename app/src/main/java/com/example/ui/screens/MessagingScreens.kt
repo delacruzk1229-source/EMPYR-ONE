@@ -453,7 +453,7 @@ fun ChatDetailScreen(
                     }
                     result.onSuccess { (base64, _) -> compressedImages.add(base64) }
                 }
-                pendingImagesBase64 = pendingImagesBase64 + compressedImages
+                pendingImagesBase64 = (pendingImagesBase64 + compressedImages).take(10)
                 loadingImage = false
             }
         }
