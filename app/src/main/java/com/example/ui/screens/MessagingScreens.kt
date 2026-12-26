@@ -632,7 +632,10 @@ fun ChatDetailScreen(
                                     Spacer(Modifier.width(7.dp))
                                 }
                                 Surface(
-                                    modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { if (mine) selectedMessage = msg }),
+                                    modifier = Modifier.combinedClickable(
+                                        onClick = { if (mine) selectedMessage = msg },
+                                        onLongClick = { if (mine) selectedMessage = msg }
+                                    ),
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (mine) EmpyrGold else cs.surfaceVariant
                                 ) {
