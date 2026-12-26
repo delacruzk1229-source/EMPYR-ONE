@@ -132,7 +132,7 @@ fun ManageMemberDialog(
                 )
                 if (!isFounderAdmin) {
                     TextButton(onClick = { showDeleteConfirmation = true }) {
-                        Text("PERMANENTLY DELETE MEMBER", color = MaterialTheme.colorScheme.error)
+                        Text("REVOKE MEMBER ACCESS", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -162,10 +162,10 @@ fun ManageMemberDialog(
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Permanently Delete Member?", color = MaterialTheme.colorScheme.error) },
+            title = { Text("Revoke Member Access?", color = MaterialTheme.colorScheme.error) },
             text = {
                 Text(
-                    "This removes ${member.publicScreenName}'s EMPYR member profile and associated directory, birthday, verification, registration, notification, and device-token records. Their Firebase sign-in identity is not deleted on the free Spark plan, and existing conversation history is retained. This action cannot be undone.",
+                    "This revokes ${member.publicScreenName}'s EMPYR member access by marking the profile SUSPENDED, then removes their directory, birthday, verification, registration, notification, username, and device-token records. Their Firebase sign-in identity remains, and existing private conversation history and participant references are retained. They will no longer qualify as an approved EMPYR member. This action cannot be undone.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
@@ -176,7 +176,7 @@ fun ManageMemberDialog(
                         onDeleteMember(member)
                         onDismiss()
                     }
-                ) { Text("DELETE MEMBER PERMANENTLY", color = MaterialTheme.colorScheme.error) }
+                ) { Text("REVOKE MEMBER ACCESS", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmation = false }) {
