@@ -4,29 +4,33 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.ui.components.FlowingGoldLoadingScreen
 import com.example.ui.navigation.AppContent
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import com.example.ui.theme.EmpyrOneTheme
 import com.example.updates.AppUpdateDialog
 import com.example.updates.AppUpdateManager
 import com.example.updates.AppUpdateStage
 import com.example.updates.AppUpdateUiState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var deepLinkTokenState = mutableStateOf<String?>(null)
@@ -43,18 +47,51 @@ class MainActivity : ComponentActivity() {
             var isDarkTheme by remember { mutableStateOf(initialDark) }
             val verifyToken by deepLinkTokenState
             var updateState by remember { mutableStateOf<AppUpdateUiState?>(null) }
+            var lastUpdateCheckAt by remember { mutableLongStateOf(0L) }
+            var isCheckingForUpdate by remember { mutableStateOf(false) }
             val updateManager = remember { AppUpdateManager(this@MainActivity) }
             val updateScope = rememberCoroutineScope()
 
-            LaunchedEffect(Unit) {
-                // Wait until the existing startup loading screen has finished before showing an update prompt.
-                delay(5_000L)
-                runCatching { updateManager.checkForUpdate() }
-                    .onSuccess { info ->
-                        if (info != null) {
-                            updateState = AppUpdateUiState(info, AppUpdateStage.AVAILABLE)
+            // Check on launch and when the user returns to the foreground. The cooldown
+            // avoids repeated network requests or reopening a prompt after a quick resume.
+            DisposableEffect(this@MainActivity) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        val now = SystemClock.elapsedRealtime()
+                        val cooldownElapsed = now - lastUpdateCheckAt >= UPDATE_CHECK_COOLDOWN_MS
+                        if (updateState == null && !isCheckingForUpdate && cooldownElapsed) {
+                            isCheckingForUpdate = true
+                            lastUpdateCheckAt = now
+                            updateScope.launch {
+                                try {
+                                    // Let the existing startup screen finish before showing a prompt.
+                                    delay(5_000L)
+                                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                        updateState == null
+                                    ) {
+                                        runCatching { updateManager.checkForUpdate() }
+                                            .onSuccess { info ->
+                                                if (info != null && updateState == null) {
+                                                    updateState = AppUpdateUiState(
+                                                        info,
+                                                        AppUpdateStage.AVAILABLE
+                                                    )
+                                                }
+                                            }
+                                    } else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                        // The app went to the background during the delay; allow
+                                        // the next foreground transition to perform the check.
+                                        lastUpdateCheckAt = 0L
+                                    }
+                                } finally {
+                                    isCheckingForUpdate = false
+                                }
+                            }
                         }
                     }
+                }
+                lifecycle.addObserver(observer)
+                onDispose { lifecycle.removeObserver(observer) }
             }
 
             LaunchedEffect(isDarkTheme) {
@@ -64,22 +101,22 @@ class MainActivity : ComponentActivity() {
             EmpyrOneTheme(darkTheme = isDarkTheme) {
                 var showStartupLoading by remember { mutableStateOf(true) }
                 var loadingCycle by remember { mutableIntStateOf(0) }
-                LaunchedEffect(loadingCycle) {
+                androidx.compose.runtime.LaunchedEffect(loadingCycle) {
                     showStartupLoading = true
                     delay(5_000L)
                     showStartupLoading = false
                 }
                 Box(modifier = Modifier.fillMaxSize()) {
                     AppContent(
-                    isDarkTheme = isDarkTheme,
-                    onSignedOut = { loadingCycle++ },
-                    onThemeModeChanged = { mode ->
-                        val dark = mode != "LIGHT"
-                        isDarkTheme = dark
-                        prefs.edit().putString(KEY_THEME_MODE, if (dark) "DARK" else "LIGHT").apply()
-                    },
-                    deepLinkVerifyToken = verifyToken,
-                    onConsumeDeepLink = { deepLinkTokenState.value = null }
+                        isDarkTheme = isDarkTheme,
+                        onSignedOut = { loadingCycle++ },
+                        onThemeModeChanged = { mode ->
+                            val dark = mode != "LIGHT"
+                            isDarkTheme = dark
+                            prefs.edit().putString(KEY_THEME_MODE, if (dark) "DARK" else "LIGHT").apply()
+                        },
+                        deepLinkVerifyToken = verifyToken,
+                        onConsumeDeepLink = { deepLinkTokenState.value = null }
                     )
                     if (showStartupLoading) {
                         FlowingGoldLoadingScreen()
@@ -185,5 +222,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val PREFS_NAME = "empyr_prefs"
         const val KEY_THEME_MODE = "theme_mode"
+        private const val UPDATE_CHECK_COOLDOWN_MS = 15 * 60 * 1_000L
     }
 }
