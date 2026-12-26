@@ -145,10 +145,10 @@ class AppUpdateManager(private val context: Context) {
                 error("The update file failed its security check. Please try again.")
             }
 
+            @Suppress("DEPRECATION")
             val signingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 PackageManager.GET_SIGNING_CERTIFICATES
             } else {
-                @Suppress("DEPRECATION")
                 PackageManager.GET_SIGNATURES
             }
             val archiveInfo = context.packageManager.getPackageArchiveInfo(updateFile.absolutePath, signingFlags)
