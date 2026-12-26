@@ -12,6 +12,7 @@ on:
       - fix/message-avatars-group-name-birthdays
       - kmp-native-cross-platform
       - feature/conversation-bulk-actions
+      - fix/card-save-and-inbox-icons
   workflow_dispatch:
 
 permissions:
