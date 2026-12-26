@@ -574,7 +574,7 @@ class EmpyrSocialRepository(
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .filter { uid !in it.deletedFor && it.lastMessage.isNotBlank() }
+                        .filter { uid !in it.deletedFor && it.lastMessage.isNotBlank() && it.lastSenderUid.isNotBlank() }
                         .sortedWith(compareByDescending<Conversation> { uid in it.pinnedFor }.thenByDescending { it.lastMessageAt?.seconds ?: it.updatedAt?.seconds ?: 0L })
                 }
                 .logErrors(OperationType.LIST, path, uid)
@@ -632,7 +632,8 @@ class EmpyrSocialRepository(
                     !isGroupConversation &&
                         conversation.participantUids.toSet() == uids.toSet() &&
                         myUid !in conversation.deletedFor &&
-                        conversation.lastMessage.isNotBlank()
+                        conversation.lastMessage.isNotBlank() &&
+                        conversation.lastSenderUid.isNotBlank()
                 }
 
             if (existing != null) {
