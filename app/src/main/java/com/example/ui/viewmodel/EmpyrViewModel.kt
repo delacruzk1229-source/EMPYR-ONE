@@ -568,6 +568,18 @@ class EmpyrViewModel(
         }
     }
 
+    fun setConversationPinned(conv: Conversation, pinned: Boolean) {
+        runAction(if (pinned) "Conversation pinned." else "Conversation unpinned.") {
+            socialRepository.setConversationPinned(conv, pinned)
+        }
+    }
+
+    fun setConversationArchived(conv: Conversation, archived: Boolean) {
+        runAction(if (archived) "Conversation archived." else "Conversation restored to inbox.") {
+            socialRepository.setConversationArchived(conv, archived)
+        }
+    }
+
     fun markNotificationRead(notifId: String) {
         viewModelScope.launch { socialRepository.markNotificationRead(notifId) }
     }
