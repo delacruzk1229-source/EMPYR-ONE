@@ -129,7 +129,7 @@ fun CommunityFeedScreen(
     val imageCache = remember { mutableStateMapOf<String, CommunityImage?>() }
 
     val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5)
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             uploadError = null
@@ -318,19 +318,37 @@ fun CommunityFeedScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = EmpyrGoldBright
                     )
-                    val firstBmp = remember(draftImages) { decodeBase64ToBitmap(draftImages.firstOrNull()?.first) }
-                    val ratio = draftImages.firstOrNull()?.second?.coerceIn(0.6f, 2.2f) ?: 1.3f
-                    if (firstBmp != null) {
-                        Image(
-                            bitmap = firstBmp.asImageBitmap(),
-                            contentDescription = "Selected photo preview",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(ratio)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.Black)
-                        )
+                    if (draftImages.isNotEmpty()) {
+                        val previewPagerState = rememberPagerState(pageCount = { draftImages.size })
+                        HorizontalPager(
+                            state = previewPagerState,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { page ->
+                            val preview = remember(draftImages, page) {
+                                decodeBase64ToBitmap(draftImages.getOrNull(page)?.first)
+                            }
+                            val ratio = draftImages.getOrNull(page)?.second?.coerceIn(0.6f, 2.2f) ?: 1.3f
+                            if (preview != null) {
+                                Image(
+                                    bitmap = preview.asImageBitmap(),
+                                    contentDescription = "Selected photo ${page + 1} preview",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(ratio)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.Black)
+                                )
+                            }
+                        }
+                        if (draftImages.size > 1) {
+                            Text(
+                                text = "Swipe to preview • ${previewPagerState.currentPage + 1} / ${draftImages.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.End)
+                            )
+                        }
                     }
                     OutlinedTextField(
                         value = uploadCaption,
@@ -342,7 +360,7 @@ fun CommunityFeedScreen(
                     if (isUploading) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = EmpyrGoldBright)
-                            Text("Uploading photo...", style = MaterialTheme.typography.bodySmall)
+                            Text("Uploading ${draftImages.size} photo(s)...", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
