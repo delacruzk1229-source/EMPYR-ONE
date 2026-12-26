@@ -272,6 +272,12 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
 
     if (!newName || newName === oldName) return;
 
+    const initialsParts = newName.split(/\\s+/).filter(Boolean);
+    const newInitials = initialsParts.length === 0
+      ? "EM"
+      : initialsParts.length === 1
+        ? initialsParts[0].slice(0, 2).toUpperCase()
+        : (initialsParts[0][0] + initialsParts[initialsParts.length - 1][0]).toUpperCase();
     const updatedAt = FieldValue.serverTimestamp();
 
     try {
@@ -279,7 +285,7 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
       await Promise.all([
         updateQueryDocuments(
           db.collection("directory").where("ownerUid", "==", userId),
-          () => ({ fullName: newName, empyrScreenName: newName, updatedAt })
+          () => ({ fullName: newName, empyrScreenName: newName, avatarInitials: newInitials, updatedAt })
         ),
         updateQueryDocuments(
           db.collection("eventRegistrations").where("userId", "==", userId),
@@ -287,7 +293,7 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
         ),
         updateQueryDocuments(
           db.collection("verificationTokens").where("userId", "==", userId),
-          () => ({ empyrScreenName: newName, updatedAt })
+          () => ({ empyrScreenName: newName, avatarInitials: newInitials, updatedAt })
         ),
         updateQueryDocuments(
           db.collection("birthdayGreetings").where("senderUid", "==", userId),
@@ -330,7 +336,7 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
       const birthdayRef = db.collection("birthdays").doc(userId);
       const birthdaySnap = await birthdayRef.get();
       if (birthdaySnap.exists) {
-        await birthdayRef.update({ empyrScreenName: newName, updatedAt });
+        await birthdayRef.update({ empyrScreenName: newName, avatarInitials: newInitials, updatedAt });
       }
 
       // Update the trusted admin roster label only when this account has one.
@@ -351,7 +357,9 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
             : {};
           names[userId] = newName;
 
-          const updates = { participantNames: names, updatedAt };
+          const initials = data.participantInitials && typeof data.participantInitials === "object" ? { ...data.participantInitials } : {};
+          initials[userId] = newInitials;
+          const updates = { participantNames: names, participantInitials: initials, updatedAt };
           // Group-chat previews include the sender's name. Keep the message text
           // intact and replace only the old name prefix when it is still present.
           const oldPrefix = oldName ? `${oldName}: ` : "";
