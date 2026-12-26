@@ -726,6 +726,7 @@ service cloud.firestore {
                          incoming().senderUid == request.auth.uid &&
                          incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000 &&
                          (!('imageBase64' in incoming()) || (incoming().imageBase64 is string && incoming().imageBase64.size() <= 360000)) &&
+                         (!('imageGroupId' in incoming()) || (incoming().imageGroupId is string && incoming().imageGroupId.size() <= 100)) &&
                          isValidTimestamp(incoming().createdAt);
         allow update: if isApprovedMember() &&
                           request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantUids &&

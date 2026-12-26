@@ -8,10 +8,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,9 +69,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -463,6 +469,8 @@ fun ChatDetailScreen(
     var draft by remember { mutableStateOf("") }
     var pendingImagesBase64 by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var viewingImageGroup by remember { mutableStateOf<List<String>>(emptyList()) }
+    var viewingImageIndex by remember { mutableStateOf(0) }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editMessageText by remember { mutableStateOf("") }
     var deletingMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -489,11 +497,16 @@ fun ChatDetailScreen(
     var showManageMembers by remember { mutableStateOf(false) }
     var memberPendingRemoval by remember { mutableStateOf<DirectoryMember?>(null) }
     val listState = rememberLazyListState()
+    val visibleMessages = remember(messages) {
+        messages.filterIndexed { index, message ->
+            message.imageGroupId.isNullOrBlank() || index == 0 || messages[index - 1].imageGroupId != message.imageGroupId
+        }
+    }
 
-    LaunchedEffect(conversation.id, messages.size) {
+    LaunchedEffect(conversation.id, visibleMessages.size) {
         onMarkRead(conversation)
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+            listState.animateScrollToItem(visibleMessages.lastIndex)
         }
     }
 
@@ -586,14 +599,18 @@ fun ChatDetailScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(messages.size, key = { index -> messages[index].id }) { index ->
-                        val msg = messages[index]
+                    items(visibleMessages.size, key = { index -> visibleMessages[index].id }) { index ->
+                        val msg = visibleMessages[index]
+                        val imageGroup = remember(messages, msg.id) {
+                            if (msg.imageGroupId.isNullOrBlank()) listOf(msg)
+                            else messages.filter { it.imageGroupId == msg.imageGroupId }
+                        }
                         val mine = msg.senderUid == currentUserId
                         val sentDate = msg.createdAt?.toDate()
-                        val nextDate = messages.getOrNull(index + 1)?.createdAt?.toDate()
+                        val nextDate = visibleMessages.getOrNull(index + 1)?.createdAt?.toDate()
                         val dateKey = sentDate?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) }
                         val nextDateKey = nextDate?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) }
-                        val showDateSeparator = sentDate != null && (index == 0 || dateKey != messages.getOrNull(index - 1)?.createdAt?.toDate()?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) })
+                        val showDateSeparator = sentDate != null && (index == 0 || dateKey != visibleMessages.getOrNull(index - 1)?.createdAt?.toDate()?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) })
                         val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
                         val timeStr = sentDate?.let { timeFormat.format(it) }.orEmpty()
                         val nextTimeStr = nextDate?.let { timeFormat.format(it) }.orEmpty()
@@ -631,30 +648,76 @@ fun ChatDetailScreen(
                                     )
                                     Spacer(Modifier.width(7.dp))
                                 }
-                                Surface(
-                                    modifier = Modifier.combinedClickable(
-                                        onClick = { if (mine) selectedMessage = msg },
-                                        onLongClick = { if (mine) selectedMessage = msg }
-                                    ),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (mine) EmpyrGold else cs.surfaceVariant
+                                Column(
+                                    modifier = Modifier.widthIn(max = 280.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalAlignment = if (mine) Alignment.End else Alignment.Start
                                 ) {
-                                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                        if (!msg.imageBase64.isNullOrBlank()) {
-                                            val bitmap = remember(msg.id, msg.imageBase64) {
-                                                runCatching {
-                                                    BitmapFactory.decodeByteArray(Base64.decode(msg.imageBase64, Base64.DEFAULT), 0, Base64.decode(msg.imageBase64, Base64.DEFAULT).size)?.asImageBitmap()
-                                                }.getOrNull()
-                                            }
-                                            if (bitmap != null) {
-                                                Image(bitmap = bitmap, contentDescription = "Attached image", modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp), contentScale = ContentScale.Fit)
+                                    if (!msg.imageBase64.isNullOrBlank()) {
+                                        imageGroup.chunked(2).forEachIndexed { rowIndex, rowImages ->
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                rowImages.forEach { imageMessage ->
+                                                    val encoded = imageMessage.imageBase64.orEmpty()
+                                                    val bitmap = remember(imageMessage.id, encoded) {
+                                                        runCatching {
+                                                            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                                                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                                                        }.getOrNull()
+                                                    }
+                                                    if (bitmap != null) {
+                                                        Image(
+                                                            bitmap = bitmap,
+                                                            contentDescription = "Open attached image",
+                                                            modifier = Modifier
+                                                                .width(108.dp)
+                                                                .aspectRatio(1f)
+                                                                .combinedClickable(
+                                                                    onClick = {
+                                                                        viewingImageGroup = imageGroup.mapNotNull { it.imageBase64 }
+                                                                        viewingImageIndex = imageGroup.indexOfFirst { it.id == imageMessage.id }.coerceAtLeast(0)
+                                                                    },
+                                                                    onLongClick = { if (mine) selectedMessage = imageMessage }
+                                                                ),
+                                                            contentScale = ContentScale.Crop
+                                                        )
+                                                    }
+                                                }
+                                                if (rowImages.size == 1) Spacer(Modifier.width(108.dp))
                                             }
                                         }
-                                        if (msg.body.isNotBlank() && msg.body != "Photo") Text(
-                                            text = msg.body,
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-                                            color = if (mine) EmpyrObsidian else cs.onSurface
-                                        )
+                                    }
+                                    if (msg.body.isNotBlank() && msg.body != "Photo") {
+                                        Surface(
+                                            modifier = Modifier.combinedClickable(
+                                                onClick = { if (mine) selectedMessage = msg },
+                                                onLongClick = { if (mine) selectedMessage = msg }
+                                            ),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (mine) EmpyrGold else cs.surfaceVariant
+                                        ) {
+                                            Text(
+                                                text = msg.body,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                                color = if (mine) EmpyrObsidian else cs.onSurface
+                                            )
+                                        }
+                                    } else if (msg.imageBase64.isNullOrBlank()) {
+                                        Surface(
+                                            modifier = Modifier.combinedClickable(
+                                                onClick = { if (mine) selectedMessage = msg },
+                                                onLongClick = { if (mine) selectedMessage = msg }
+                                            ),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (mine) EmpyrGold else cs.surfaceVariant
+                                        ) {
+                                            Text(
+                                                text = msg.body,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                                color = if (mine) EmpyrObsidian else cs.onSurface
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -685,6 +748,57 @@ fun ChatDetailScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if (viewingImageGroup.isNotEmpty()) {
+            val encodedImage = viewingImageGroup.getOrNull(viewingImageIndex).orEmpty()
+            val fullImage = remember(encodedImage) {
+                runCatching {
+                    val bytes = Base64.decode(encodedImage, Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }.getOrNull()
+            }
+            Dialog(onDismissRequest = { viewingImageGroup = emptyList() }) {
+                var horizontalDrag by remember { mutableStateOf(0f) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 680.dp)
+                        .background(Color.Black)
+                        .pointerInput(viewingImageIndex, viewingImageGroup) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { horizontalDrag = 0f },
+                                onHorizontalDrag = { change, amount ->
+                                    horizontalDrag += amount
+                                    change.consume()
+                                },
+                                onDragEnd = {
+                                    if (horizontalDrag < -45f && viewingImageIndex < viewingImageGroup.lastIndex) {
+                                        viewingImageIndex += 1
+                                    } else if (horizontalDrag > 45f && viewingImageIndex > 0) {
+                                        viewingImageIndex -= 1
+                                    }
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (fullImage != null) {
+                        Image(
+                            bitmap = fullImage,
+                            contentDescription = "Full attached image",
+                            modifier = Modifier.fillMaxWidth().clickable { viewingImageGroup = emptyList() },
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                    Text(
+                        text = "${viewingImageIndex + 1} / ${viewingImageGroup.size}",
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         }

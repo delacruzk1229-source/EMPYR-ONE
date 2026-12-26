@@ -957,14 +957,15 @@ class EmpyrSocialRepository(
         imagesBase64: List<String>
     ): Result<Unit> {
         if (imagesBase64.isEmpty()) return Result.success(Unit)
+        val imageGroupId = "imggrp_${shortId()}"
         for (image in imagesBase64) {
-            val result = sendImageMessage(conv, senderScreenName, image)
+            val result = sendImageMessage(conv, senderScreenName, image, imageGroupId)
             if (result.isFailure) return result
         }
         return Result.success(Unit)
     }
 
-    suspend fun sendImageMessage(conv: Conversation, senderScreenName: String, imageBase64: String): Result<Unit> {
+    suspend fun sendImageMessage(conv: Conversation, senderScreenName: String, imageBase64: String, imageGroupId: String? = null): Result<Unit> {
         val uid = requireUserId()
         val cleanImage = imageBase64.trim()
         if (cleanImage.isEmpty() || cleanImage.length > 360_000) {
@@ -974,17 +975,16 @@ class EmpyrSocialRepository(
         val path = "conversations/${conv.id}/messages/$msgId"
         return try {
             ensureConversationDocument(conv)
-            db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(
-                mapOf(
-                    "conversationId" to conv.id,
-                    "participantUids" to conv.participantUids,
-                    "senderUid" to uid,
-                    "senderScreenName" to senderScreenName.take(100),
-                    "body" to "Photo",
-                    "imageBase64" to cleanImage,
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val messageData = mapOf(
+                "conversationId" to conv.id,
+                "participantUids" to conv.participantUids,
+                "senderUid" to uid,
+                "senderScreenName" to senderScreenName.take(100),
+                "body" to "Photo",
+                "imageBase64" to cleanImage,
+                "createdAt" to FieldValue.serverTimestamp()
+            ) + (imageGroupId?.let { mapOf("imageGroupId" to it) } ?: emptyMap())
+            db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(messageData).await()
             val conversationRef = db.collection("conversations").document(conv.id)
             db.runTransaction { transaction ->
                 val current = transaction.get(conversationRef)
