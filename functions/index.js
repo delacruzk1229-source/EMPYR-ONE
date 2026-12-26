@@ -272,7 +272,7 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
 
     if (!newName || newName === oldName) return;
 
-    const initialsParts = newName.split(/\\s+/).filter(Boolean);
+    const initialsParts = newName.split(/\s+/).filter(Boolean);
     const newInitials = initialsParts.length === 0
       ? "EM"
       : initialsParts.length === 1
