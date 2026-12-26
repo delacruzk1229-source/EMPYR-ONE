@@ -31,6 +31,8 @@ import com.example.updates.AppUpdateStage
 import com.example.updates.AppUpdateUiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 class MainActivity : ComponentActivity() {
     private var deepLinkTokenState = mutableStateOf<String?>(null)
@@ -68,13 +70,8 @@ class MainActivity : ComponentActivity() {
                                     // Let the existing startup screen finish before showing a prompt.
                                     delay(5_000L)
 
-                                    // If the app is backgrounded during startup or the network
-                                    // request, wait for the next foreground state instead of
-                                    // silently losing this update check.
-                                    while (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                                        lastUpdateCheckAt = 0L
-                                        delay(500L)
-                                    }
+                                    // Suspend without polling if the app is backgrounded.
+                                    awaitResumed()
                                     // Start the cooldown when the check actually begins in
                                     // the foreground, not while the app is backgrounded.
                                     lastUpdateCheckAt = SystemClock.elapsedRealtime()
@@ -83,9 +80,10 @@ class MainActivity : ComponentActivity() {
                                         val result = runCatching { updateManager.checkForUpdate() }
                                         result.onSuccess { info ->
                                             if (info != null) {
-                                                while (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                                                    delay(500L)
-                                                }
+                                                // The network request may finish after the user
+                                                // backgrounds the app. Wait for foreground again
+                                                // before displaying the update prompt.
+                                                awaitResumed()
                                                 if (updateState == null) {
                                                     updateState = AppUpdateUiState(
                                                         info,
@@ -233,6 +231,25 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         extractVerifyToken(intent)?.let { deepLinkTokenState.value = it }
+    }
+
+    private suspend fun awaitResumed() {
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+
+        suspendCancellableCoroutine<Unit> { continuation ->
+            val observer = object : LifecycleEventObserver {
+                override fun onStateChanged(source: androidx.lifecycle.LifecycleOwner, event: Lifecycle.Event) {
+                    if (event == Lifecycle.Event.ON_RESUME && continuation.isActive) {
+                        lifecycle.removeObserver(this)
+                        continuation.resume(Unit)
+                    }
+                }
+            }
+            lifecycle.addObserver(observer)
+            continuation.invokeOnCancellation {
+                lifecycle.removeObserver(observer)
+            }
+        }
     }
 
     private fun applySystemBars(dark: Boolean) {
