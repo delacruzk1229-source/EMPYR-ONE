@@ -162,34 +162,6 @@ fun MessagingInboxScreen(
                 .testTag("messages_search_input")
         )
 
-        if (isGroupConversation) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(cs.surface)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = { showAddMembers = true },
-                    modifier = Modifier.weight(1f).testTag("chat_add_members_action")
-                ) {
-                    Icon(Icons.Default.GroupAdd, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add members")
-                }
-                TextButton(
-                    onClick = { showManageMembers = true },
-                    modifier = Modifier.weight(1f).testTag("chat_remove_members_action")
-                ) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Remove members")
-                }
-            }
-        }
-
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
@@ -495,6 +467,34 @@ fun ChatDetailScreen(
                 }
             }
         )
+
+        if (isGroupConversation) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.surface)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = { showAddMembers = true },
+                    modifier = Modifier.weight(1f).testTag("chat_add_members_action")
+                ) {
+                    Icon(Icons.Default.GroupAdd, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add members")
+                }
+                TextButton(
+                    onClick = { showManageMembers = true },
+                    modifier = Modifier.weight(1f).testTag("chat_remove_members_action")
+                ) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Remove members")
+                }
+            }
+        }
 
         PullToRefreshBox(
             isRefreshing = isRefreshing,
