@@ -583,7 +583,7 @@ service cloud.firestore {
                        incoming().authorUid == request.auth.uid &&
                        incoming().status == 'PUBLISHED' &&
                        incoming().caption is string && incoming().caption.size() <= 1500 &&
-                       incoming().imageIds is list && incoming().imageIds.size() >= 1 && incoming().imageIds.size() <= 5 &&
+                       incoming().imageIds is list && incoming().imageIds.size() >= 1 && incoming().imageIds.size() <= 10 &&
                        isValidTimestamp(incoming().createdAt) &&
                        isValidTimestamp(incoming().updatedAt);
       allow update: if isSignedIn() && isValidId(postId) &&
