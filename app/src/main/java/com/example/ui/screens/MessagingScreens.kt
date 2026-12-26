@@ -132,7 +132,9 @@ fun MessagingInboxScreen(
             .background(cs.background)
     ) {
         EmpyrTopBar(
-            title = if (selectionMode) "${'
+            title = if (selectionMode) "${selectedConversationIds.size} selected" else "Messages",
+            subtitle = if (selectionMode) "Choose an action for selected conversations" else "Private chats & group chats for approved members",
+            onBack = if (selectionMode) ({ selectedConversationIds = emptySet() }) else if (showBackButton) onBack else null,
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (selectionMode) {
