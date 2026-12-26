@@ -336,8 +336,7 @@ fun CommunityFeedScreen(
                                                 bitmap = preview.asImageBitmap(),
                                                 contentDescription = "Selected community photo preview",
                                                 contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .weight(1f)
+                                                modifier = (if (imageRow.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f))
                                                     .aspectRatio(1f)
                                                     .clip(RoundedCornerShape(8.dp))
                                                     .background(Color.Black)
@@ -593,8 +592,7 @@ private fun CommunityPostCard(
                                 val imgDoc = imageCache[imgId]
                                 val bmp = remember(imgDoc?.imageBase64) { decodeBase64ToBitmap(imgDoc?.imageBase64) }
                                 Box(
-                                    modifier = Modifier
-                                        .weight(1f)
+                                    modifier = (if (imageRow.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f))
                                         .aspectRatio(1f)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(Color.Black),
