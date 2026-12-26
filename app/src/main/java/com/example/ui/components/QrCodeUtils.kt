@@ -147,7 +147,13 @@ fun decodeBase64ToBitmap(base64: String?): Bitmap? {
         }
         val normalized = payload.filterNot { it.isWhitespace() }
         val raw = Base64.decode(normalized, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(raw, 0, raw.size)
+        BitmapFactory.decodeByteArray(
+            raw, 0, raw.size,
+            BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inMutable = true
+            }
+        )
     } catch (_: Exception) {
         null
     }
@@ -179,6 +185,9 @@ suspend fun saveTwoSidedMembershipCardPng(context: Context, profile: UserProfile
 
             val composeView = ComposeView(activity).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                // Force software-compatible drawing for Gallery export; hardware bitmaps
+                // cannot be drawn into the software Canvas used by this PNG renderer.
+                setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
                 clipChildren = false
                 clipToPadding = false
             }
