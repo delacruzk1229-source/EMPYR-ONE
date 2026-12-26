@@ -1004,25 +1004,6 @@ class EmpyrRepository(
         }
     }
 
-    private suspend fun {
-        try {
-            val id = "log_${shortId()}"
-            db.collection("auditLogs").document(id).set(
-                mapOf(
-                    "actorUid" to actorUid,
-                    "actorName" to actorName.ifBlank { "EMPYR Member" }.take(100),
-                    "action" to action.take(80),
-                    "summary" to summary.take(400),
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, "auditLogs")
-        }
-    }
-
     private fun shortId(): String = UUID.randomUUID().toString().replace("-", "").take(16)
 
     companion object {
