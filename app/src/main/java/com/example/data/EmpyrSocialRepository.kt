@@ -920,6 +920,37 @@ class EmpyrSocialRepository(
         }
     }
 
+    suspend fun editOwnMessage(convId: String, message: ChatMessage, newBody: String): Result<Unit> {
+        val uid = requireUserId()
+        val clean = newBody.trim().take(2000)
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
+        if (message.senderUid != uid || message.imageBase64 != null) return Result.failure(IllegalArgumentException("Only your own text messages can be edited."))
+        return try {
+            db.collection("conversations").document(convId).collection("messages").document(message.id)
+                .update(mapOf("body" to clean, "editedAt" to FieldValue.serverTimestamp())).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "conversations/$convId/messages/${message.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteOwnMessage(convId: String, message: ChatMessage): Result<Unit> {
+        val uid = requireUserId()
+        if (message.senderUid != uid) return Result.failure(IllegalArgumentException("You can only delete your own messages."))
+        return try {
+            db.collection("conversations").document(convId).collection("messages").document(message.id).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "conversations/$convId/messages/${message.id}")
+            Result.failure(e)
+        }
+    }
+
     suspend fun sendImageMessages(
         conv: Conversation,
         senderScreenName: String,
