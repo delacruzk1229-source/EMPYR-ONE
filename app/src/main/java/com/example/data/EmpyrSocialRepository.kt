@@ -14,7 +14,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
@@ -581,12 +583,19 @@ class EmpyrSocialRepository(
     fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = flow {
         val path = "conversations/$convId/messages"
         emitAll(
-            db.collection("conversations").document(convId).collection("messages")
-                .whereArrayContains("participantUids", uid)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.createdAt?.seconds ?: Long.MAX_VALUE }
+            db.collection("conversations").document(convId).snapshots()
+                .flatMapLatest { conversationSnapshot ->
+                    if (!conversationSnapshot.exists()) {
+                        flowOf(emptyList())
+                    } else {
+                        db.collection("conversations").document(convId).collection("messages")
+                            .whereArrayContains("participantUids", uid)
+                            .snapshots()
+                            .map { snap ->
+                                snap.toObjects(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                    .sortedBy { it.createdAt?.seconds ?: Long.MAX_VALUE }
+                            }
+                    }
                 }
                 .logErrors(OperationType.LIST, path, uid)
         )
