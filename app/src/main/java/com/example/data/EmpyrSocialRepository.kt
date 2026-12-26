@@ -975,18 +975,16 @@ class EmpyrSocialRepository(
         val path = "conversations/${conv.id}/messages/$msgId"
         return try {
             ensureConversationDocument(conv)
-            db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(
-                mapOf(
-                    "conversationId" to conv.id,
-                    "participantUids" to conv.participantUids,
-                    "senderUid" to uid,
-                    "senderScreenName" to senderScreenName.take(100),
-                    "body" to "Photo",
-                    "imageBase64" to cleanImage,
-                    "imageGroupId" to imageGroupId,
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val messageData = mapOf(
+                "conversationId" to conv.id,
+                "participantUids" to conv.participantUids,
+                "senderUid" to uid,
+                "senderScreenName" to senderScreenName.take(100),
+                "body" to "Photo",
+                "imageBase64" to cleanImage,
+                "createdAt" to FieldValue.serverTimestamp()
+            ) + (imageGroupId?.let { mapOf("imageGroupId" to it) } ?: emptyMap())
+            db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(messageData).await()
             val conversationRef = db.collection("conversations").document(conv.id)
             db.runTransaction { transaction ->
                 val current = transaction.get(conversationRef)
