@@ -13,6 +13,7 @@ on:
       - kmp-native-cross-platform
       - feature/conversation-bulk-actions
       - fix/card-save-and-inbox-icons
+      - fix/free-plan-admin-member-removal
   workflow_dispatch:
 
 permissions:
