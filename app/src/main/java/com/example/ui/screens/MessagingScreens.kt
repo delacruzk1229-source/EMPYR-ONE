@@ -655,26 +655,32 @@ fun ChatDetailScreen(
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                             color = if (mine) EmpyrObsidian else cs.onSurface
                                         )
-                                        if (msg.editedAt != null) Text(
-                                            text = "Edited",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (mine) EmpyrObsidian.copy(alpha = 0.7f) else cs.onSurfaceVariant
-                                        )
                                     }
                                 }
                             }
-                            if (showTime) {
+                            if (showTime || msg.editedAt != null) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (!mine) Spacer(Modifier.width(37.dp))
-                                    Text(
-                                        text = timeStr,
-                                        modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant
-                                    )
+                                    if (msg.editedAt != null) {
+                                        Text(
+                                            text = "Edited",
+                                            modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant
+                                        )
+                                    }
+                                    if (showTime) {
+                                        Text(
+                                            text = timeStr,
+                                            modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }
