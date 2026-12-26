@@ -946,20 +946,26 @@ class EmpyrSocialRepository(
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            val newUnread = conv.unreadCounts.toMutableMap()
-            conv.participantUids.forEach { participantId ->
-                newUnread[participantId] = if (participantId == uid) 0L else (newUnread[participantId] ?: 0L) + 1L
-            }
-            db.collection("conversations").document(conv.id).update(
-                mapOf(
-                    "lastMessage" to if (conv.isGroup) "${senderScreenName.take(24)}: Photo" else "Photo",
-                    "lastSenderUid" to uid,
-                    "lastMessageAt" to FieldValue.serverTimestamp(),
-                    "unreadCounts" to newUnread,
-                    "deletedFor" to emptyList<String>(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val conversationRef = db.collection("conversations").document(conv.id)
+            db.runTransaction { transaction ->
+                val current = transaction.get(conversationRef)
+                val currentUnread = (current.get("unreadCounts") as? Map<String, Long>).orEmpty().toMutableMap()
+                conv.participantUids.forEach { participantId ->
+                    currentUnread[participantId] = if (participantId == uid) 0L else (currentUnread[participantId] ?: 0L) + 1L
+                }
+                transaction.update(
+                    conversationRef,
+                    mapOf(
+                        "lastMessage" to if (conv.isGroup) "${senderScreenName.take(24)}: Photo" else "Photo",
+                        "lastSenderUid" to uid,
+                        "lastMessageAt" to FieldValue.serverTimestamp(),
+                        "unreadCounts" to currentUnread,
+                        "deletedFor" to emptyList<String>(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+                Unit
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
