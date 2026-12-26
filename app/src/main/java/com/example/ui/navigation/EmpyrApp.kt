@@ -727,6 +727,9 @@ private fun AuthenticatedEmpyrShell(
                                                 selectedMemberProfileUid = uid
                                             },
                                             onDeleteForSelf = viewModel::hideConversationForSelf,
+                                    onArchive = viewModel::setConversationArchived,
+                                    onPin = viewModel::setConversationPinned,
+                                    onMarkRead = viewModel::markConversationRead,
                                             onBack = { navigateToTab(0) },
                                             showBackButton = false
                                         )
@@ -906,6 +909,9 @@ private fun AuthenticatedEmpyrShell(
                                         selectedMemberProfileUid = uid
                                     },
                                     onDeleteForSelf = viewModel::hideConversationForSelf,
+                                    onArchive = viewModel::setConversationArchived,
+                                    onPin = viewModel::setConversationPinned,
+                                    onMarkRead = viewModel::markConversationRead,
                                     onBack = { navController.popBackStack() }
                                 )
                             }
