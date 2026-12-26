@@ -72,7 +72,12 @@ class AppUpdateManager(private val context: Context) {
             if (latestVersion <= installedVersion) return@withContext null
 
             val apkUrl = json.getString("apkUrl")
-            require(apkUrl.startsWith("https://")) { "The update download link is not secure." }
+            val apkUri = Uri.parse(apkUrl)
+            require(
+                apkUri.scheme == "https" &&
+                    apkUri.host == "github.com" &&
+                    apkUri.path.orEmpty().startsWith("/delacruzk1229-source/EMPYR-ONE/releases/")
+            ) { "The update download link is not an official EMPYR CONNECT release." }
             val checksum = json.getString("sha256").lowercase()
             require(checksum.matches(Regex("[a-f0-9]{64}"))) { "The update checksum is invalid." }
 
@@ -140,7 +145,13 @@ class AppUpdateManager(private val context: Context) {
                 error("The update file failed its security check. Please try again.")
             }
 
-            val archiveInfo = context.packageManager.getPackageArchiveInfo(updateFile.absolutePath, 0)
+            val signingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            val archiveInfo = context.packageManager.getPackageArchiveInfo(updateFile.absolutePath, signingFlags)
                 ?: error("Android could not read the downloaded update.")
             if (archiveInfo.packageName != context.packageName) {
                 updateFile.delete()
@@ -155,6 +166,14 @@ class AppUpdateManager(private val context: Context) {
             if (archiveVersion != info.versionCode) {
                 updateFile.delete()
                 error("The update version does not match its release information.")
+            }
+
+            val installedInfo = context.packageManager.getPackageInfo(context.packageName, signingFlags)
+            val installedSigners = signingCertificates(installedInfo)
+            val updateSigners = signingCertificates(archiveInfo)
+            if (installedSigners.isEmpty() || installedSigners != updateSigners) {
+                updateFile.delete()
+                error("The update was not signed with the app's existing trusted certificate.")
             }
             updateFile
         } finally {
@@ -204,6 +223,16 @@ class AppUpdateManager(private val context: Context) {
             @Suppress("DEPRECATION")
             packageInfo.versionCode.toLong()
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signingCertificates(info: android.content.pm.PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            info.signatures
+        }
+        return signatures?.map { it.toCharsString() }?.toSet().orEmpty()
     }
 
     private fun sha256(file: File): String {
