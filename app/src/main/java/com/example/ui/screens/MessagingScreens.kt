@@ -120,7 +120,6 @@ fun MessagingInboxScreen(
     var search by remember { mutableStateOf("") }
     var showNewChat by remember { mutableStateOf(false) }
     var showCreateGroup by remember { mutableStateOf(false) }
-    var conversationPendingDeletion by remember { mutableStateOf<Conversation?>(null) }
     var selectedConversationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
@@ -321,25 +320,7 @@ fun MessagingInboxScreen(
             dismissButton = { TextButton(onClick = { confirmBulkDelete = false }) { Text("Cancel") } })
     }
 
-    conversationPendingDeletion?.let { pending ->
-        AlertDialog(
-            onDismissRequest = { conversationPendingDeletion = null },
-            containerColor = cs.surface,
-            title = { Text("Delete Conversation?", color = cs.onSurface) },
-            text = { Text("This will permanently remove this conversation from your inbox. You will no longer see its previous messages. Other participants may retain their own history.", color = cs.onSurfaceVariant) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDeleteForSelf(pending)
-                    conversationPendingDeletion = null
-                }) { Text("Delete", color = cs.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { conversationPendingDeletion = null }) {
-                    Text("Cancel", color = cs.onSurfaceVariant)
-                }
-            }
-        )
-    }
+
 
     if (showNewChat) {
         var memberQuery by remember { mutableStateOf("") }
