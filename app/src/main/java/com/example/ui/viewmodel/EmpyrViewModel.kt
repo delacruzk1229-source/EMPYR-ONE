@@ -93,6 +93,9 @@ class EmpyrViewModel(
 
     private var postLoginInitialized = false
 
+    // Local-only DM drafts are never written to Firestore until the first message is sent.
+    private val draftConversations = mutableMapOf<String, Conversation>()
+
     private val isAdminDocState: StateFlow<Boolean> = repository.observeIsAdminDoc(currentUserId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
@@ -460,7 +463,20 @@ class EmpyrViewModel(
             )
             _isBusy.value = false
             res.fold(
-                onSuccess = { convId -> onOpened(convId) },
+                onSuccess = { convId ->
+                    draftConversations[convId] = Conversation(
+                        id = convId,
+                        participantUids = listOf(currentUserId, member.ownerUid).distinct().sorted(),
+                        participantNames = mapOf(currentUserId to currentMemberName(), member.ownerUid to member.publicScreenName),
+                        participantInitials = mapOf(currentUserId to currentMemberInitials(), member.ownerUid to member.avatarInitials.ifBlank { "EM" }),
+                        participantPhotos = mapOf(
+                            currentUserId to (userProfile.value as? UiState.Success)?.data?.photoData.orEmpty(),
+                            member.ownerUid to member.photoData.orEmpty()
+                        ),
+                        unreadCounts = mapOf(currentUserId to 0L, member.ownerUid to 0L)
+                    )
+                    onOpened(convId)
+                },
                 onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
             )
         }
@@ -546,7 +562,7 @@ class EmpyrViewModel(
     }
 
     suspend fun fetchConversation(convId: String): Conversation? =
-        socialRepository.fetchConversation(convId)
+        socialRepository.fetchConversation(convId) ?: draftConversations[convId]
 
     fun observeMessages(convId: String): Flow<List<ChatMessage>> =
         socialRepository.observeMessages(currentUserId, convId)
@@ -566,6 +582,26 @@ class EmpyrViewModel(
         viewModelScope.launch {
             socialRepository.sendImageMessage(conv, currentMemberName(), imageBase64)
                 .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+        }
+    }
+
+    fun sendChatContent(conv: Conversation, body: String, imagesBase64: List<String>) {
+        viewModelScope.launch {
+            val cleanBody = body.trim()
+            if (cleanBody.isNotEmpty()) {
+                val textResult = socialRepository.sendMessage(conv, currentMemberName(), cleanBody)
+                if (textResult.isFailure) {
+                    _statusMessage.tryEmit(friendlyFirestoreMessage(textResult.exceptionOrNull()!!))
+                    return@launch
+                }
+            }
+            if (imagesBase64.isNotEmpty()) {
+                socialRepository.sendImageMessages(conv, currentMemberName(), imagesBase64)
+                    .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+            }
+            if (cleanBody.isNotEmpty() || imagesBase64.isNotEmpty()) {
+                draftConversations.remove(conv.id)
+            }
         }
     }
 
