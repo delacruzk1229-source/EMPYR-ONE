@@ -571,7 +571,7 @@ class EmpyrSocialRepository(
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .filter { uid !in it.deletedFor }
+                        .filter { uid !in it.deletedFor && it.lastMessage.isNotBlank() }
                         .sortedWith(compareByDescending<Conversation> { uid in it.pinnedFor }.thenByDescending { it.lastMessageAt?.seconds ?: it.updatedAt?.seconds ?: 0L })
                 }
                 .logErrors(OperationType.LIST, path, uid)
@@ -608,8 +608,8 @@ class EmpyrSocialRepository(
         val uids = listOf(myUid, otherUid).sorted()
         val baseId = "conv_${uids[0].take(16)}_${uids[1].take(16)}"
         return try {
-            // Reuse an active conversation if one exists. A conversation hidden by this
-            // member is deliberately excluded so a new DM starts with an empty history.
+            // Only reuse conversations that already contain a real message.
+            // Merely opening a DM must not create a Firestore record visible to the recipient.
             val existing = db.collection("conversations")
                 .whereArrayContains("participantUids", myUid)
                 .get().await()
@@ -620,46 +620,57 @@ class EmpyrSocialRepository(
                         !conversation.groupName.isNullOrBlank()
                     !isGroupConversation &&
                         conversation.participantUids.toSet() == uids.toSet() &&
-                        myUid !in conversation.deletedFor
+                        myUid !in conversation.deletedFor &&
+                        conversation.lastMessage.isNotBlank()
                 }
 
             if (existing != null) {
-                db.collection("conversations").document(existing.id).update(
-                    mapOf(
-                        "participantPhotos" to mapOf(
-                            myUid to (myPhotoData ?: existing.participantPhotos[myUid].orEmpty()),
-                            otherUid to (otherPhotoData ?: existing.participantPhotos[otherUid].orEmpty())
-                        ),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
                 Result.success(existing.id)
             } else {
+                // Reuse an old empty draft document only for this exact pair. It is
+                // hidden from inboxes until the first message is sent.
                 val baseRef = db.collection("conversations").document(baseId)
                 val baseSnap = baseRef.get().await()
-                val convId = if (!baseSnap.exists()) baseId else "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}"
-                val ref = db.collection("conversations").document(convId)
-                ref.set(
-                    mapOf(
-                        "participantUids" to uids,
-                        "participantNames" to mapOf(myUid to myScreenName.take(100), otherUid to otherScreenName.take(100)),
-                        "participantInitials" to mapOf(myUid to myInitials.take(4), otherUid to otherInitials.take(4)),
-                        "participantPhotos" to mapOf(myUid to (myPhotoData ?: ""), otherUid to (otherPhotoData ?: "")),
-                        "lastMessage" to "",
-                        "lastSenderUid" to "",
-                        "unreadCounts" to mapOf(myUid to 0L, otherUid to 0L),
-                        "deletedFor" to emptyList<String>(),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                val existingUids = (baseSnap.get("participantUids") as? List<*>)?.filterIsInstance<String>()?.toSet()
+                val convId = if (!baseSnap.exists() || existingUids == uids.toSet()) {
+                    baseId
+                } else {
+                    "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}"
+                }
                 Result.success(convId)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "conversations/$baseId")
+            handleFirestoreError(e, OperationType.READ, "conversations/$baseId")
             Result.failure(e)
+        }
+    }
+
+    private suspend fun ensureConversationDocument(conv: Conversation, uid: String) {
+        val ref = db.collection("conversations").document(conv.id)
+        val snapshot = ref.get().await()
+        if (!snapshot.exists()) {
+            ref.set(
+                mapOf(
+                    "isGroup" to conv.isGroup,
+                    "groupName" to conv.groupName,
+                    "groupPhotoData" to conv.groupPhotoData,
+                    "createdByUid" to conv.createdByUid,
+                    "participantUids" to conv.participantUids,
+                    "participantNames" to conv.participantNames,
+                    "participantInitials" to conv.participantInitials,
+                    "participantPhotos" to conv.participantPhotos,
+                    "lastMessage" to "",
+                    "lastSenderUid" to "",
+                    "unreadCounts" to conv.participantUids.associateWith { 0L },
+                    "deletedFor" to emptyList<String>(),
+                    "archivedFor" to emptyList<String>(),
+                    "pinnedFor" to emptyList<String>(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
         }
     }
 
@@ -889,6 +900,19 @@ class EmpyrSocialRepository(
             handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
+    }
+
+    suspend fun sendImageMessages(
+        conv: Conversation,
+        senderScreenName: String,
+        imagesBase64: List<String>
+    ): Result<Unit> {
+        if (imagesBase64.isEmpty()) return Result.success(Unit)
+        for (image in imagesBase64) {
+            val result = sendImageMessage(conv, senderScreenName, image)
+            if (result.isFailure) return result
+        }
+        return Result.success(Unit)
     }
 
     suspend fun sendImageMessage(conv: Conversation, senderScreenName: String, imageBase64: String): Result<Unit> {
