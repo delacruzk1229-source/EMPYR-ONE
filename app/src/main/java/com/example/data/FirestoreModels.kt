@@ -365,7 +365,8 @@ data class ChatMessage(
     val senderScreenName: String = "",
     val body: String = "",
     val imageBase64: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    val editedAt: Timestamp? = null
 )
 
 @Keep
