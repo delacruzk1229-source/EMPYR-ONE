@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,6 +59,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +73,7 @@ import com.example.data.Conversation
 import com.example.data.DirectoryMember
 import com.example.data.UiState
 import com.example.ui.components.EmpyrEmptyState
+import com.example.ui.components.compressImageUriToBase64
 import com.example.ui.components.EmpyrErrorBanner
 import com.example.ui.components.EmpyrLoadingBox
 import com.example.ui.components.EmpyrSurfaceCard
@@ -393,6 +403,7 @@ fun ChatDetailScreen(
     observeMessages: (String) -> Flow<List<ChatMessage>>,
     onMarkRead: (Conversation) -> Unit,
     onSendMessage: (Conversation, String) -> Unit,
+    onSendImage: (Conversation, String) -> Unit = { _, _ -> },
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
     onRemoveGroupMember: (convId: String, memberUid: String) -> Unit = { _, _ -> },
@@ -438,6 +449,21 @@ fun ChatDetailScreen(
     }
     val messages by observeMessages(conversation.id).collectAsStateWithLifecycle(initialValue = emptyList())
     var draft by remember { mutableStateOf("") }
+    var pendingImageBase64 by remember { mutableStateOf<String?>(null) }
+    var loadingImage by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) {
+            loadingImage = true
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    compressImageUriToBase64(context, uri, maxDim = 900, maxBytes = 240_000)
+                }
+                loadingImage = false
+                result.fold(onSuccess = { (base64, _) -> pendingImageBase64 = base64 }, onFailure = { pendingImageBase64 = null })
+            }
+        }
+    }
     var showEditGroup by remember { mutableStateOf(false) }
     var showAddMembers by remember { mutableStateOf(false) }
     var showManageMembers by remember { mutableStateOf(false) }
@@ -588,7 +614,17 @@ fun ChatDetailScreen(
                                     color = if (mine) EmpyrGold else cs.surfaceVariant
                                 ) {
                                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                        Text(
+                                        if (!msg.imageBase64.isNullOrBlank()) {
+                                            val bitmap = remember(msg.id, msg.imageBase64) {
+                                                runCatching {
+                                                    BitmapFactory.decodeByteArray(Base64.decode(msg.imageBase64, Base64.DEFAULT), 0, Base64.decode(msg.imageBase64, Base64.DEFAULT).size)?.asImageBitmap()
+                                                }.getOrNull()
+                                            }
+                                            if (bitmap != null) {
+                                                Image(bitmap = bitmap, contentDescription = "Attached image", modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp), contentScale = ContentScale.Fit)
+                                            }
+                                        }
+                                        if (msg.body.isNotBlank() && msg.body != "Photo") Text(
                                             text = msg.body,
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                             color = if (mine) EmpyrObsidian else cs.onSurface
@@ -804,38 +840,24 @@ fun ChatDetailScreen(
             )
         }
 
+        if (!isLeaving && pendingImageBase64 != null) {
+            TextButton(onClick = { pendingImageBase64 = null }, modifier = Modifier.fillMaxWidth()) { Text("Remove selected image") }
+        }
         if (!isLeaving) Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(cs.surface)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = { Text("Type a message...") },
-                modifier = Modifier.weight(1f).testTag("chat_message_input"),
-                shape = RoundedCornerShape(12.dp),
-                maxLines = 4
-            )
-            IconButton(
-                onClick = {
-                    val text = draft.trim()
-                    if (text.isNotEmpty()) {
-                        onSendMessage(conversation, text)
-                        draft = ""
-                    }
-                },
-                enabled = draft.isNotBlank(),
-                modifier = Modifier.testTag("chat_send_btn")
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "Send message",
-                    tint = if (draft.isNotBlank()) (if (dark) EmpyrGoldBright else cs.primary) else cs.onSurfaceVariant
-                )
+            IconButton(onClick = { if (!loadingImage) imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !loadingImage) {
+                Icon(Icons.Default.AddAPhoto, contentDescription = "Attach image", tint = if (dark) EmpyrGoldBright else cs.primary)
+            }
+            OutlinedTextField(value = draft, onValueChange = { draft = it }, placeholder = { Text(if (loadingImage) "Preparing image..." else "Type a message...") }, modifier = Modifier.weight(1f).testTag("chat_message_input"), shape = RoundedCornerShape(12.dp), maxLines = 4)
+            IconButton(onClick = {
+                val text = draft.trim()
+                if (text.isNotEmpty()) { onSendMessage(conversation, text); draft = "" }
+                pendingImageBase64?.let { onSendImage(conversation, it); pendingImageBase64 = null }
+            }, enabled = draft.isNotBlank() || pendingImageBase64 != null, modifier = Modifier.testTag("chat_send_btn")) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message", tint = if (draft.isNotBlank() || pendingImageBase64 != null) (if (dark) EmpyrGoldBright else cs.primary) else cs.onSurfaceVariant)
             }
         }
     }
