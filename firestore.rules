@@ -727,7 +727,19 @@ service cloud.firestore {
                          incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000 &&
                          (!('imageBase64' in incoming()) || (incoming().imageBase64 is string && incoming().imageBase64.size() <= 360000)) &&
                          isValidTimestamp(incoming().createdAt);
-        allow update, delete: if false;
+        allow update: if isApprovedMember() &&
+                          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantUids &&
+                          resource.data.senderUid == request.auth.uid &&
+                          incoming().senderUid == resource.data.senderUid &&
+                          incoming().participantUids == resource.data.participantUids &&
+                          incoming().conversationId == resource.data.conversationId &&
+                          incoming().body is string &&
+                          incoming().body.size() >= 1 && incoming().body.size() <= 2000 &&
+                          incoming().editedAt is timestamp &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['body', 'editedAt']);
+        allow delete: if isApprovedMember() &&
+                          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantUids &&
+                          resource.data.senderUid == request.auth.uid;
       }
     }
 
