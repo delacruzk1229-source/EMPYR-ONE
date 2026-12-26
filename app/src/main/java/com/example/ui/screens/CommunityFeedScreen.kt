@@ -129,7 +129,7 @@ fun CommunityFeedScreen(
     val imageCache = remember { mutableStateMapOf<String, CommunityImage?>() }
 
     val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5)
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             uploadError = null
