@@ -291,14 +291,12 @@ fun MessagingInboxScreen(
                                             }
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (currentUserId in conv.pinnedFor) Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = EmpyrGold, modifier = Modifier.size(16.dp))
                                             if (selectionMode) Checkbox(checked = selected, onCheckedChange = { checked -> selectedConversationIds = if (checked) selectedConversationIds + conv.id else selectedConversationIds - conv.id })
                                             if (unread > 0) {
                                                 StatusPill(label = "$unread", tone = StatusTone.GOLD)
                                             }
                                             if (!selectionMode) {
                                                 IconButton(onClick = { onPin(conv, currentUserId !in conv.pinnedFor) }) { Icon(Icons.Default.PushPin, contentDescription = "Pin or unpin", tint = if (currentUserId in conv.pinnedFor) EmpyrGold else cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
-                                                IconButton(onClick = { conversationPendingDeletion = conv }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete from inbox", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
                                             }
                                         }
                                     }
