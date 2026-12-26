@@ -11,6 +11,7 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -580,13 +581,14 @@ class EmpyrSocialRepository(
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = flow {
         val path = "conversations/$convId/messages"
         emitAll(
             db.collection("conversations").document(convId).snapshots()
                 .flatMapLatest { conversationSnapshot ->
                     if (!conversationSnapshot.exists()) {
-                        flowOf(emptyList())
+                        flowOf(emptyList<ChatMessage>())
                     } else {
                         db.collection("conversations").document(convId).collection("messages")
                             .whereArrayContains("participantUids", uid)
