@@ -633,14 +633,15 @@ service cloud.firestore {
                        isValidTimestamp(incoming().createdAt) &&
                        isValidTimestamp(incoming().updatedAt);
       allow update: if isApprovedMember() && isValidId(convId) &&
-                       request.auth.uid in existing().participantUids &&
                        (
                          (
+                           request.auth.uid in existing().participantUids &&
                            incoming().participantUids == existing().participantUids &&
                            (!('groupPhotoData' in incoming()) || incoming().groupPhotoData == null || (incoming().groupPhotoData is string && incoming().groupPhotoData.size() <= 350000)) &&
                            isValidTimestamp(incoming().updatedAt)
                          ) ||
                          (
+                           request.auth.uid in existing().participantUids &&
                            existing().isGroup == true &&
                            incoming().isGroup == true &&
                            incoming().participantUids is list &&
@@ -659,14 +660,54 @@ service cloud.firestore {
                              'lastMessage', 'lastSenderUid', 'lastMessageAt', 'updatedAt'
                            ]) &&
                            isValidTimestamp(incoming().updatedAt)
+                         ) ||
+                         (
+                           request.auth.uid in existing().participantUids &&
+                           request.auth.uid in incoming().participantUids &&
+                           existing().isGroup == true &&
+                           incoming().isGroup == true &&
+                           incoming().participantUids is list &&
+                           incoming().participantUids.size() == existing().participantUids.size() - 1 &&
+                           existing().participantUids.hasAll(incoming().participantUids) &&
+                           incoming().participantNames is map &&
+                           incoming().participantInitials is map &&
+                           incoming().participantPhotos is map &&
+                           incoming().unreadCounts is map &&
+                           incoming().lastMessage is string &&
+                           incoming().lastSenderUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'participantUids', 'participantNames', 'participantInitials',
+                             'participantPhotos', 'unreadCounts',
+                             'lastMessage', 'lastSenderUid', 'lastMessageAt', 'updatedAt'
+                           ]) &&
+                           isValidTimestamp(incoming().updatedAt)
+                         ) ||
+                         (
+                           isAdmin() &&
+                           incoming().participantUids is list &&
+                           incoming().participantUids.size() == existing().participantUids.size() - 1 &&
+                           existing().participantUids.hasAll(incoming().participantUids) &&
+                           incoming().participantNames is map &&
+                           incoming().participantInitials is map &&
+                           incoming().participantPhotos is map &&
+                           incoming().unreadCounts is map &&
+                           incoming().deletedFor is list &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'participantUids', 'participantNames', 'participantInitials',
+                             'participantPhotos', 'unreadCounts', 'deletedFor', 'updatedAt'
+                           ]) &&
+                           isValidTimestamp(incoming().updatedAt)
                          )
                        );
       allow delete: if false;
 
       match /messages/{msgId} {
         allow get, list: if isApprovedMember() &&
+                            request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantUids &&
                             request.auth.uid in resource.data.participantUids;
         allow create: if isApprovedMember() && isValidId(msgId) &&
+                         request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantUids &&
+                         incoming().participantUids == get(/databases/$(database)/documents/conversations/$(convId)).data.participantUids &&
                          request.auth.uid in incoming().participantUids &&
                          incoming().senderUid == request.auth.uid &&
                          incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000 &&
