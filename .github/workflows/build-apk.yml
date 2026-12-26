@@ -11,6 +11,7 @@ on:
       - feature/app-improvements
       - fix/message-avatars-group-name-birthdays
       - kmp-native-cross-platform
+      - feature/conversation-bulk-actions
   workflow_dispatch:
 
 permissions:
