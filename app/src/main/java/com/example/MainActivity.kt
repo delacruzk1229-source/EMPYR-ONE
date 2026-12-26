@@ -66,22 +66,34 @@ class MainActivity : ComponentActivity() {
                                 try {
                                     // Let the existing startup screen finish before showing a prompt.
                                     delay(5_000L)
-                                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                                        updateState == null
-                                    ) {
-                                        runCatching { updateManager.checkForUpdate() }
-                                            .onSuccess { info ->
-                                                if (info != null && updateState == null) {
+
+                                    // If the app is backgrounded during startup or the network
+                                    // request, wait for the next foreground state instead of
+                                    // silently losing this update check.
+                                    while (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                        lastUpdateCheckAt = 0L
+                                        delay(500L)
+                                    }
+
+                                    if (updateState == null) {
+                                        val result = runCatching { updateManager.checkForUpdate() }
+                                        result.onSuccess { info ->
+                                            if (info != null) {
+                                                while (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                                    delay(500L)
+                                                }
+                                                if (updateState == null) {
                                                     updateState = AppUpdateUiState(
                                                         info,
                                                         AppUpdateStage.AVAILABLE
                                                     )
                                                 }
                                             }
-                                    } else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                                        // The app went to the background during the delay; allow
-                                        // the next foreground transition to perform the check.
-                                        lastUpdateCheckAt = 0L
+                                        }.onFailure {
+                                            // Retry on a later foreground transition after a
+                                            // temporary network or manifest error.
+                                            lastUpdateCheckAt = 0L
+                                        }
                                     }
                                 } finally {
                                     isCheckingForUpdate = false
@@ -159,7 +171,13 @@ class MainActivity : ComponentActivity() {
                                                     updateState = state.copy(
                                                         stage = AppUpdateStage.PERMISSION_REQUIRED
                                                     )
-                                                    updateManager.openInstallPermissionSettings()
+                                                    runCatching { updateManager.openInstallPermissionSettings() }
+                                                        .onFailure { error ->
+                                                            updateState = state.copy(
+                                                                stage = AppUpdateStage.FAILED,
+                                                                message = error.message ?: "Could not open Android install permission settings."
+                                                            )
+                                                        }
                                                 }
                                             }.onFailure { error ->
                                                 updateState = state.copy(
