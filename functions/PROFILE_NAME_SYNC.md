@@ -5,11 +5,11 @@ The signed-in member's `users/{uid}` document remains the canonical profile. Edi
 
 ## Automatic propagation
 The `syncMemberNameAcrossApp` Firestore update trigger mirrors the new screen name into name snapshots used by:
-- Public member directory entries
+- Public member directory entries, including legacy deterministic entries without `ownerUid`
 - Birthday directory records
 - Event registration roster entries
 - QR verification token records
-- Admin roster labels (when the member is an administrator)
+- Announcement author labels and admin roster labels (when the member is an administrator)
 - Birthday greetings authored by the member
 - Community posts and comments authored by the member
 - Conversation participant-name maps and group-chat last-message sender prefixes
