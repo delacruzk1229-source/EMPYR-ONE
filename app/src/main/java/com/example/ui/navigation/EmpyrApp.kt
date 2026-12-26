@@ -942,6 +942,13 @@ private fun AuthenticatedEmpyrShell(
                                         onOpenMemberProfile = { uid ->
                                             selectedMemberProfileUid = uid
                                         },
+                                        canManageGroupMembers = isAdmin || run {
+                                            val profile = (profileState as? UiState.Success)?.data
+                                            val leadershipLabels = setOf("FOUNDER", "CO-FOUNDER", "COMMANDER")
+                                            profile?.role.equals("ADMIN", ignoreCase = true) ||
+                                                profile?.position?.trim()?.uppercase() in leadershipLabels ||
+                                                profile?.tier?.trim()?.uppercase() in leadershipLabels
+                                        },
                                         isRefreshing = isRefreshing,
                                         onRefresh = viewModel::triggerRefresh,
                                         onBack = { navController.popBackStack() }
