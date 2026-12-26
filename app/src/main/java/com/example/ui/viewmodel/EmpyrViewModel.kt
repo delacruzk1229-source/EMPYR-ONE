@@ -498,9 +498,18 @@ class EmpyrViewModel(
         }
     }
 
+    private fun canManageGroupChats(): Boolean {
+        val profile = (userProfile.value as? UiState.Success)?.data ?: return isAdmin.value
+        val leadershipLabels = setOf("FOUNDER", "CO-FOUNDER", "COMMANDER")
+        return isAdmin.value ||
+            profile.role.equals("ADMIN", ignoreCase = true) ||
+            profile.position.trim().uppercase() in leadershipLabels ||
+            profile.tier.trim().uppercase() in leadershipLabels
+    }
+
     fun addGroupMembers(convId: String, members: List<DirectoryMember>) {
-        if (!isApprovedMember.value) {
-            _statusMessage.tryEmit("Only approved members can manage group chats.")
+        if (!canManageGroupChats()) {
+            _statusMessage.tryEmit("Only Admin, Founder, Co-Founder, and Commander can manage group members.")
             return
         }
         viewModelScope.launch {
@@ -515,8 +524,8 @@ class EmpyrViewModel(
     }
 
     fun removeGroupMember(convId: String, memberUid: String) {
-        if (!isApprovedMember.value) {
-            _statusMessage.tryEmit("Only approved members can manage group chats.")
+        if (!canManageGroupChats()) {
+            _statusMessage.tryEmit("Only Admin, Founder, Co-Founder, and Commander can manage group members.")
             return
         }
         viewModelScope.launch {
