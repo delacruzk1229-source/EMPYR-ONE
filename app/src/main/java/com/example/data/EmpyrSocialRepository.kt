@@ -891,6 +891,49 @@ class EmpyrSocialRepository(
         }
     }
 
+    suspend fun sendImageMessage(conv: Conversation, senderScreenName: String, imageBase64: String): Result<Unit> {
+        val uid = requireUserId()
+        val cleanImage = imageBase64.trim()
+        if (cleanImage.isEmpty() || cleanImage.length > 360_000) {
+            return Result.failure(IllegalArgumentException("Image is too large. Please choose a smaller image."))
+        }
+        val msgId = "msg_${shortId()}"
+        val path = "conversations/${conv.id}/messages/$msgId"
+        return try {
+            db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(
+                mapOf(
+                    "conversationId" to conv.id,
+                    "participantUids" to conv.participantUids,
+                    "senderUid" to uid,
+                    "senderScreenName" to senderScreenName.take(100),
+                    "body" to "Photo",
+                    "imageBase64" to cleanImage,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            val newUnread = conv.unreadCounts.toMutableMap()
+            conv.participantUids.forEach { participantId ->
+                newUnread[participantId] = if (participantId == uid) 0L else (newUnread[participantId] ?: 0L) + 1L
+            }
+            db.collection("conversations").document(conv.id).update(
+                mapOf(
+                    "lastMessage" to if (conv.isGroup) "${senderScreenName.take(24)}: Photo" else "Photo",
+                    "lastSenderUid" to uid,
+                    "lastMessageAt" to FieldValue.serverTimestamp(),
+                    "unreadCounts" to newUnread,
+                    "deletedFor" to emptyList<String>(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun setConversationPinned(conv: Conversation, pinned: Boolean): Result<Unit> {
         val uid = requireUserId()
         return updateConversationUserList(conv, "pinnedFor", pinned)
