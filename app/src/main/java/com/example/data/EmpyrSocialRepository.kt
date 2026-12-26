@@ -658,7 +658,7 @@ class EmpyrSocialRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.READ, "conversations/$baseId")
+            handleFirestoreError(e, OperationType.GET, "conversations/$baseId")
             Result.failure(e)
         }
     }
