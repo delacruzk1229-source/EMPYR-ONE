@@ -160,7 +160,16 @@ class MainActivity : ComponentActivity() {
                                                 )
                                                 if (updateManager.canInstallPackages()) {
                                                     runCatching { updateManager.installDownloadedUpdate() }
-                                                        .onSuccess { installed -> if (installed) updateState = null }
+                                                        .onSuccess { installerOpened ->
+                                                            // Opening Android's installer is not proof that
+                                                            // the user completed the installation. Keep the
+                                                            // dialog available if they cancel the installer.
+                                                            updateState = if (installerOpened) {
+                                                                state.copy(stage = AppUpdateStage.READY_TO_INSTALL)
+                                                            } else {
+                                                                state.copy(stage = AppUpdateStage.PERMISSION_REQUIRED)
+                                                            }
+                                                        }
                                                         .onFailure { error ->
                                                             updateState = state.copy(
                                                                 stage = AppUpdateStage.FAILED,
@@ -190,10 +199,14 @@ class MainActivity : ComponentActivity() {
                                     AppUpdateStage.READY_TO_INSTALL,
                                     AppUpdateStage.PERMISSION_REQUIRED -> {
                                         runCatching { updateManager.installDownloadedUpdate() }
-                                            .onSuccess { installed ->
-                                                updateState = if (installed) null else state.copy(
-                                                    stage = AppUpdateStage.PERMISSION_REQUIRED
-                                                )
+                                            .onSuccess { installerOpened ->
+                                                // The boolean only confirms that Android's installer
+                                                // was opened, not that the user accepted the update.
+                                                updateState = if (installerOpened) {
+                                                    state.copy(stage = AppUpdateStage.READY_TO_INSTALL)
+                                                } else {
+                                                    state.copy(stage = AppUpdateStage.PERMISSION_REQUIRED)
+                                                }
                                             }
                                             .onFailure { error ->
                                                 updateState = state.copy(
