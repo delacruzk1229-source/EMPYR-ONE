@@ -571,8 +571,8 @@ class EmpyrSocialRepository(
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .filter { uid !in it.deletedFor }
-                        .sortedByDescending { it.lastMessageAt?.seconds ?: it.updatedAt?.seconds ?: 0L }
+                        .filter { uid !in it.deletedFor && uid !in it.archivedFor }
+                        .sortedWith(compareByDescending<Conversation> { uid in it.pinnedFor }.thenByDescending { it.lastMessageAt?.seconds ?: it.updatedAt?.seconds ?: 0L })
                 }
                 .logErrors(OperationType.LIST, path, uid)
         )
@@ -887,6 +887,36 @@ class EmpyrSocialRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setConversationPinned(conv: Conversation, pinned: Boolean): Result<Unit> {
+        val uid = requireUserId()
+        return updateConversationUserList(conv, "pinnedFor", pinned)
+    }
+
+    suspend fun setConversationArchived(conv: Conversation, archived: Boolean): Result<Unit> {
+        val uid = requireUserId()
+        return updateConversationUserList(conv, "archivedFor", archived)
+    }
+
+    private suspend fun updateConversationUserList(conv: Conversation, field: String, enabled: Boolean): Result<Unit> {
+        val uid = requireUserId()
+        return try {
+            val ref = db.collection("conversations").document(conv.id)
+            db.runTransaction { transaction ->
+                val snapshot = transaction.get(ref)
+                val current = (snapshot.get(field) as? List<String>).orEmpty()
+                val updated = if (enabled) (current + uid).distinct() else current - uid
+                transaction.update(ref, mapOf(field to updated, "updatedAt" to FieldValue.serverTimestamp()))
+                Unit
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "conversations/${conv.id}")
             Result.failure(e)
         }
     }
