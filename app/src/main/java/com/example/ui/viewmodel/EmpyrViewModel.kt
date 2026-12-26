@@ -562,9 +562,28 @@ class EmpyrViewModel(
         }
     }
 
+    fun sendImageMessage(conv: Conversation, imageBase64: String) {
+        viewModelScope.launch {
+            socialRepository.sendImageMessage(conv, currentMemberName(), imageBase64)
+                .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+        }
+    }
+
     fun hideConversationForSelf(conv: Conversation) {
         runAction("Conversation removed from your inbox.") {
             socialRepository.hideConversationForSelf(conv)
+        }
+    }
+
+    fun setConversationPinned(conv: Conversation, pinned: Boolean) {
+        runAction(if (pinned) "Conversation pinned." else "Conversation unpinned.") {
+            socialRepository.setConversationPinned(conv, pinned)
+        }
+    }
+
+    fun setConversationArchived(conv: Conversation, archived: Boolean) {
+        runAction(if (archived) "Conversation archived." else "Conversation restored to inbox.") {
+            socialRepository.setConversationArchived(conv, archived)
         }
     }
 

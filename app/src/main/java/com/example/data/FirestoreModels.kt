@@ -348,6 +348,8 @@ data class Conversation(
     val lastSenderUid: String = "",
     val unreadCounts: Map<String, Long> = emptyMap(),
     val deletedFor: List<String> = emptyList(),
+    val archivedFor: List<String> = emptyList(),
+    val pinnedFor: List<String> = emptyList(),
     @ServerTimestamp val lastMessageAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -362,6 +364,7 @@ data class ChatMessage(
     val senderUid: String = "",
     val senderScreenName: String = "",
     val body: String = "",
+    val imageBase64: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 

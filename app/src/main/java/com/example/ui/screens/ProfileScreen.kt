@@ -1,10 +1,15 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +47,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +59,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -116,22 +124,19 @@ fun ProfileScreen(
     var showSignOutDialog by remember { mutableStateOf(false) }
     var savingCard by remember { mutableStateOf(false) }
     var uploadingPhoto by remember { mutableStateOf(false) }
+    var cropPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var cropZoom by remember { mutableStateOf(1f) }
+    var cropOffsetX by remember { mutableStateOf(0f) }
+    var cropOffsetY by remember { mutableStateOf(0f) }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            uploadingPhoto = true
-            scope.launch {
-                val res = withContext(Dispatchers.IO) {
-                    compressImageUriToBase64(context, uri, maxDim = 512, maxBytes = 280_000)
-                }
-                uploadingPhoto = false
-                res.fold(
-                    onSuccess = { (base64, _) -> onUpdatePhoto(base64) },
-                    onFailure = { err -> onMessage(err.message ?: "Could not load selected photo.") }
-                )
-            }
+            cropPhotoUri = uri
+            cropZoom = 1f
+            cropOffsetX = 0f
+            cropOffsetY = 0f
         }
     }
 
@@ -484,6 +489,66 @@ fun ProfileScreen(
         }
         }
     }
+
+    cropPhotoUri?.let { uri ->
+        val previewBitmap = remember(uri, cropZoom, cropOffsetX, cropOffsetY) {
+            runCatching { cropSquarePhoto(context, uri, cropZoom, cropOffsetX, cropOffsetY) }.getOrNull()
+        }
+        AlertDialog(
+            onDismissRequest = { cropPhotoUri = null },
+            containerColor = cs.surface,
+            title = { Text("Crop Profile Photo", color = cs.onSurface) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (previewBitmap != null) {
+                        Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Square profile photo crop preview", modifier = Modifier.fillMaxWidth().height(250.dp), contentScale = ContentScale.Fit)
+                    } else {
+                        Text("Could not preview this image. Please choose another photo.", color = cs.error)
+                    }
+                    Text("Zoom", color = cs.onSurface)
+                    Slider(value = cropZoom, onValueChange = { cropZoom = it }, valueRange = 1f..3f)
+                    Text("Horizontal position", color = cs.onSurface)
+                    Slider(value = cropOffsetX, onValueChange = { cropOffsetX = it }, valueRange = -1f..1f)
+                    Text("Vertical position", color = cs.onSurface)
+                    Slider(value = cropOffsetY, onValueChange = { cropOffsetY = it }, valueRange = -1f..1f)
+                    Text("Adjust the square frame, then save the preview.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = previewBitmap != null && !uploadingPhoto, onClick = {
+                    val finalBitmap = previewBitmap ?: return@TextButton
+                    uploadingPhoto = true
+                    scope.launch {
+                        val encoded = withContext(Dispatchers.IO) {
+                            ByteArrayOutputStream().use { output ->
+                                finalBitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+                                Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                            }
+                        }
+                        uploadingPhoto = false
+                        cropPhotoUri = null
+                        onUpdatePhoto(encoded)
+                    }
+                }) { Text(if (uploadingPhoto) "Saving..." else "Save Photo") }
+            },
+            dismissButton = { TextButton(onClick = { cropPhotoUri = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+private fun cropSquarePhoto(context: android.content.Context, uri: Uri, zoom: Float, offsetX: Float, offsetY: Float): Bitmap {
+    val source = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        ?: error("Could not open selected image.")
+    val side = (minOf(source.width, source.height) / zoom.coerceIn(1f, 3f)).toInt().coerceAtLeast(1)
+    val maxX = (source.width - side).coerceAtLeast(0)
+    val maxY = (source.height - side).coerceAtLeast(0)
+    val left = ((maxX / 2f) + (offsetX.coerceIn(-1f, 1f) * maxX / 2f)).toInt().coerceIn(0, maxX)
+    val top = ((maxY / 2f) + (offsetY.coerceIn(-1f, 1f) * maxY / 2f)).toInt().coerceIn(0, maxY)
+    val cropped = Bitmap.createBitmap(source, left, top, side, side)
+    val output = Bitmap.createScaledBitmap(cropped, 512, 512, true)
+    if (output !== cropped && cropped !== source) cropped.recycle()
+    if (output !== source) source.recycle()
+    return output
 }
 
 @Composable

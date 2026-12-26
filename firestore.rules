@@ -725,6 +725,7 @@ service cloud.firestore {
                          request.auth.uid in incoming().participantUids &&
                          incoming().senderUid == request.auth.uid &&
                          incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000 &&
+                         (!('imageBase64' in incoming()) || (incoming().imageBase64 is string && incoming().imageBase64.size() <= 360000)) &&
                          isValidTimestamp(incoming().createdAt);
         allow update, delete: if false;
       }
