@@ -9,6 +9,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Query
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,17 +51,9 @@ class EmpyrSocialRepository(
             throw error
         }
 
-    // --- SPARK-COMPATIBLE ADMIN MEMBER PROFILE REMOVAL ---
-    // Firebase Authentication identities require a trusted backend to delete.
-    private suspend fun deleteQueryInBatches(query: Query) {
-        val docs = query.get().await().documents
-        docs.chunked(450).forEach { chunk ->
-            val batch = db.batch()
-            chunk.forEach { batch.delete(it.reference) }
-            batch.commit().await()
-        }
-    }
-
+    // --- SECURE ADMIN MEMBER PROFILE REMOVAL ---
+    // A trusted callable performs cross-user cleanup with Admin SDK privileges.
+    // Firebase Authentication identities and private message history are retained.
     suspend fun adminDeleteMember(targetUid: String): Result<Unit> {
         val callerUid = requireUserId()
         if (targetUid.isBlank() || targetUid == callerUid ||
@@ -68,63 +61,10 @@ class EmpyrSocialRepository(
             return Result.failure(IllegalArgumentException("A valid different member account must be selected."))
         }
         return try {
-            val userRef = db.collection("users").document(targetUid)
-            val userSnap = userRef.get().await()
-            val username = userSnap.getString("username")?.trim()?.lowercase().orEmpty()
-
-            if (db.collection("admins").document(targetUid).get().await().exists()) {
-                throw IllegalStateException("Administrator accounts cannot be removed through member management.")
-            }
-
-            deleteQueryInBatches(db.collection("directory").whereEqualTo("ownerUid", targetUid))
-            deleteQueryInBatches(db.collection("verificationTokens").whereEqualTo("userId", targetUid))
-            deleteQueryInBatches(db.collection("eventRegistrations").whereEqualTo("userId", targetUid))
-            deleteQueryInBatches(db.collection("notifications").whereEqualTo("userId", targetUid))
-            deleteQueryInBatches(db.collection("birthdayGreetings").whereEqualTo("senderUid", targetUid))
-            deleteQueryInBatches(db.collection("birthdayGreetings").whereEqualTo("recipientUid", targetUid))
-
-            // Remove deleted accounts from every conversation before deleting the profile.
-            // This keeps group membership, participant maps, and unread counters in sync.
-            db.collection("conversations")
-                .whereArrayContains("participantUids", targetUid)
-                .get().await().documents.forEach { conversationDoc ->
-                    val conversationRef = db.collection("conversations").document(conversationDoc.id)
-                    db.runTransaction { transaction ->
-                        val current = transaction.get(conversationRef)
-                        if (current.exists()) {
-                            val participantUids = current.get("participantUids") as? List<String> ?: emptyList()
-                            val participantNames = (current.get("participantNames") as? Map<String, String>).orEmpty()
-                            val participantInitials = (current.get("participantInitials") as? Map<String, String>).orEmpty()
-                            val participantPhotos = (current.get("participantPhotos") as? Map<String, String>).orEmpty()
-                            val unreadCounts = (current.get("unreadCounts") as? Map<String, Long>).orEmpty()
-                            val deletedFor = current.get("deletedFor") as? List<String> ?: emptyList()
-                            transaction.update(conversationRef, mapOf(
-                                "participantUids" to (participantUids - targetUid),
-                                "participantNames" to (participantNames - targetUid),
-                                "participantInitials" to (participantInitials - targetUid),
-                                "participantPhotos" to (participantPhotos - targetUid),
-                                "unreadCounts" to (unreadCounts - targetUid),
-                                "deletedFor" to (deletedFor - targetUid),
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            ))
-                        }
-                        Unit
-                    }.await()
-                }
-
-            listOf("moods", "preferences", "fcmTokens").forEach { collectionName ->
-                deleteQueryInBatches(userRef.collection(collectionName))
-            }
-
-            db.collection("birthdays").document(targetUid).delete().await()
-
-            if (username.isNotBlank()) {
-                val usernameRef = db.collection("usernames").document(username)
-                val usernameSnap = usernameRef.get().await()
-                if (usernameSnap.getString("userId") == targetUid) usernameRef.delete().await()
-            }
-
-            userRef.delete().await()
+            FirebaseFunctions.getInstance("us-central1")
+                .getHttpsCallable("adminDeleteMember")
+                .call(mapOf("targetUid" to targetUid))
+                .await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

@@ -1,8 +1,7 @@
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore } = require("firebase-admin/firestore");
-const { getAuth } = require("firebase-admin/auth");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 
 initializeApp();
@@ -118,10 +117,10 @@ exports.onNewAnnouncement = onDocumentCreated(
 );
 
 
-// 4. Secure administrator-only member removal.
-// Deletes the Firebase Authentication account and the member's private/public
-// profile records. Conversation history is intentionally retained for the
-// remaining participants.
+// 4. Secure administrator-only member profile removal.
+// Admin SDK access lets this trusted function clean related records and update
+// conversation membership without granting admins broad access to private chats.
+// Firebase Authentication identities and existing message history are retained.
 exports.adminDeleteMember = onCall(
   { region: "us-central1" },
   async (request) => {
@@ -148,10 +147,12 @@ exports.adminDeleteMember = onCall(
       throw new HttpsError("failed-precondition", "You cannot delete your own administrator account.");
     }
 
+    const targetAdminDoc = await db.collection("admins").doc(targetUid).get();
+    if (targetAdminDoc.exists) {
+      throw new HttpsError("failed-precondition", "Administrator accounts cannot be removed through member management.");
+    }
+
     const userRef = db.collection("users").doc(targetUid);
-    // A member shown in the app must remain removable even if their
-    // Firestore profile was partially deleted or is missing. Authentication
-    // and related records are cleaned up independently below.
     const userSnap = await userRef.get();
     const targetData = userSnap.exists ? (userSnap.data() || {}) : {};
     const targetEmail = String(targetData.email || "").toLowerCase();
@@ -159,29 +160,18 @@ exports.adminDeleteMember = onCall(
       throw new HttpsError("failed-precondition", "The primary administrator account is protected.");
     }
 
-    // Remove the Authentication identity first. If this fails, do not erase
-    // the member's Firestore records.
-    try {
-      await getAuth().deleteUser(targetUid);
-    } catch (error) {
-      if (error.code !== "auth/user-not-found") {
-        console.error("Unable to revoke member authentication:", error);
-        throw new HttpsError("internal", "Could not revoke this member's sign-in access.");
-      }
-    }
-
     const deleteQuery = async (query) => {
       const snap = await query.get();
-      if (snap.empty) return;
-      const batch = db.batch();
-      snap.docs.forEach((doc) => batch.delete(doc.ref));
-      await batch.commit();
+      for (let i = 0; i < snap.docs.length; i += 450) {
+        const batch = db.batch();
+        snap.docs.slice(i, i + 450).forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+      }
     };
 
     try {
+      // Admin SDK queries bypass client security rules without changing them.
       await Promise.all([
-        db.recursiveDelete(userRef),
-        db.collection("admins").doc(targetUid).delete(),
         deleteQuery(db.collection("directory").where("ownerUid", "==", targetUid)),
         deleteQuery(db.collection("verificationTokens").where("userId", "==", targetUid)),
         deleteQuery(db.collection("eventRegistrations").where("userId", "==", targetUid)),
@@ -189,23 +179,50 @@ exports.adminDeleteMember = onCall(
         deleteQuery(db.collection("birthdayGreetings").where("senderUid", "==", targetUid)),
         deleteQuery(db.collection("birthdayGreetings").where("recipientUid", "==", targetUid)),
       ]);
+
+      // Remove the member from conversations while retaining conversation documents
+      // and message subcollections for the remaining participants.
+      const conversations = await db.collection("conversations")
+        .where("participantUids", "array-contains", targetUid)
+        .get();
+
+      for (const conversationDoc of conversations.docs) {
+        const data = conversationDoc.data() || {};
+        const participantUids = Array.isArray(data.participantUids) ? data.participantUids : [];
+        const participantNames = data.participantNames && typeof data.participantNames === "object" ? data.participantNames : {};
+        const participantInitials = data.participantInitials && typeof data.participantInitials === "object" ? data.participantInitials : {};
+        const participantPhotos = data.participantPhotos && typeof data.participantPhotos === "object" ? data.participantPhotos : {};
+        const unreadCounts = data.unreadCounts && typeof data.unreadCounts === "object" ? data.unreadCounts : {};
+        const deletedFor = Array.isArray(data.deletedFor) ? data.deletedFor : [];
+        const { [targetUid]: removedName, ...remainingNames } = participantNames;
+        const { [targetUid]: removedInitials, ...remainingInitials } = participantInitials;
+        const { [targetUid]: removedPhoto, ...remainingPhotos } = participantPhotos;
+        const { [targetUid]: removedUnread, ...remainingUnread } = unreadCounts;
+
+        await conversationDoc.ref.update({
+          participantUids: participantUids.filter((uid) => uid !== targetUid),
+          participantNames: remainingNames,
+          participantInitials: remainingInitials,
+          participantPhotos: remainingPhotos,
+          unreadCounts: remainingUnread,
+          deletedFor: deletedFor.filter((uid) => uid !== targetUid),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+
       await db.collection("birthdays").doc(targetUid).delete();
-      const username = String(targetData.username || "").trim().toLowerCase();
-      if (username) {
-        const usernameRef = db.collection("usernames").doc(username);
-        const usernameSnap = await usernameRef.get();
-        if (usernameSnap.exists && usernameSnap.data().userId === targetUid) {
-          await usernameRef.delete();
-        }
+      await deleteQuery(db.collection("usernames").where("userId", "==", targetUid));
+      if (userSnap.exists) {
+        await db.recursiveDelete(userRef);
       }
     } catch (error) {
-      console.error("Member account was revoked but record cleanup needs retry:", error);
+      console.error("Member profile cleanup failed:", error);
       throw new HttpsError(
         "internal",
-        "Sign-in access was revoked, but some member records still need cleanup. Contact an administrator."
+        "Some member records could not be removed. Please retry or contact an administrator."
       );
     }
 
-    return { success: true, deletedUid: targetUid };
+    return { success: true, deletedUid: targetUid, authIdentityRetained: true, conversationsPreserved: true };
   }
 );
