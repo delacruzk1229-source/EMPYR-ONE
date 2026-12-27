@@ -36,6 +36,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlin.random.Random
 
+internal expect fun createEmpyrHttpClient(): HttpClient
+
 /**
  * Shared Supabase messaging adapter for the multiplatform messaging surface.
  * Firebase Authentication remains the identity provider; all conversation and
