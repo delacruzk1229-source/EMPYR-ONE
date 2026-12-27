@@ -436,7 +436,7 @@ fun DashboardScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickAccessTile("Members", Icons.Default.Groups, onOpenDirectory, Modifier.weight(1f).testTag("quick_directory"))
-                        Spacer(Modifier.weight(1f))
+                        QuickAccessTile("Starship", Icons.Default.RocketLaunch, onOpenStarships, Modifier.weight(1f).testTag("quick_starships"))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickAccessTile("Events", Icons.Default.Event, onOpenEvents, Modifier.weight(1f).testTag("quick_events"))
