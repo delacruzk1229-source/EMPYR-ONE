@@ -179,6 +179,45 @@ internal object SupabaseProfileSync {
         Result.failure(e)
     }
 
+    suspend fun adminEditMemberName(auth: FirebaseAuth, field: String, value: String): Result<Unit> = try {
+        require(field in setOf("FULL_NAME", "EMPYR_SCREEN_NAME") && value.trim().length in 2..100) {
+            "Invalid member name update."
+        }
+        val token = auth.currentUser?.getIdToken(true)?.await()?.token
+            ?: throw IllegalStateException("A valid sign-in token is required for this action.")
+        withContext(Dispatchers.IO) {
+            val connection = (URL("https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/admin-edit-member-name")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 25_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            try {
+                val body = JSONObject().put("field", field).put("value", value.trim().take(100))
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val result = runCatching { JSONObject(response) }.getOrNull()
+                if (status !in 200..299 || result?.optBoolean("ok") != true) {
+                    throw IllegalStateException(result?.optString("error")?.takeIf { it.isNotBlank() }
+                        ?: "Member name update failed (HTTP $status).")
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+        Result.success(Unit)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     suspend fun adminDeleteMember(auth: FirebaseAuth, targetUid: String): Result<Unit> = try {
         require(targetUid.isNotBlank() && targetUid.length <= 128) { "Invalid target member." }
         val token = auth.currentUser?.getIdToken(true)?.await()?.token
