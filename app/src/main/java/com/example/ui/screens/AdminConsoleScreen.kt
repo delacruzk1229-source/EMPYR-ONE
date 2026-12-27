@@ -90,7 +90,7 @@ fun AdminConsoleScreen(
     onSaveStarship: (String?, String, String, String, String, String, String, String, String, String, Long, Long) -> Unit,
     onPublishAnnouncement: (String, String, String, String, Boolean, String) -> Unit,
     onDeleteAnnouncement: (Announcement) -> Unit,
-    onCreateEvent: (String, String, String, String, String, String, String, Long, String) -> Unit,
+    onCreateEvent: (String, String, String, String, String, String, String, Long, String, String) -> Unit,
     onUpdateEventStatus: (EmpyrEvent, String) -> Unit,
     onCheckInRegistration: (EventRegistration) -> Unit,
     onCreateRecognition: (String, String, String, String, String, String, String) -> Unit,
@@ -443,8 +443,8 @@ fun AdminConsoleScreen(
         CreateEventDialog(
             starships = starships,
             onDismiss = { showCreateEvent = false },
-            onCreate = { title, desc, date, time, loc, cat, shipId, cap, dress ->
-                onCreateEvent(title, desc, date, time, loc, cat, shipId, cap, dress)
+            onCreate = { title, desc, date, time, loc, cat, shipId, cap, dress, photoUrl ->
+                onCreateEvent(title, desc, date, time, loc, cat, shipId, cap, dress, photoUrl)
                 showCreateEvent = false
             }
         )
