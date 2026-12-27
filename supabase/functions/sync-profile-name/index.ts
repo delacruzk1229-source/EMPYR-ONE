@@ -102,6 +102,7 @@ Deno.serve(async (req: Request) => {
     if (effectiveName) {
       profile.displayName = effectiveName;
       profile.empyrScreenName = effectiveName;
+      profile.fullName = effectiveName;
       profile.avatarInitials = initialsFor(effectiveName);
     }
     if (Object.keys(profile).length === 0) return json({ error: "No editable profile fields were supplied" }, 400);
