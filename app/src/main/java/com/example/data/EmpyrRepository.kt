@@ -495,20 +495,24 @@ class EmpyrRepository(
                     db.collection("verificationTokens").whereEqualTo("userId", uid).get().await()
                         .documents.forEach { it.reference.update("empyrScreenName", cleanValue).await() }
                 }
-                val sync = syncEditableProfile(
-                    JSONObject().put(if (field == "FULL_NAME") "fullName" else "empyrScreenName", cleanValue)
-                        .put("displayName", if (field == "EMPYR_SCREEN_NAME") cleanValue else user.getString("displayName").orEmpty())
-                )
+                val syncPayload = if (field == "FULL_NAME") {
+                    JSONObject().put("fullName", cleanValue)
+                } else {
+                    JSONObject().put("empyrScreenName", cleanValue)
+                        .put("displayName", cleanValue)
+                        .put("avatarInitials", computeInitials(cleanValue))
+                }
+                val sync = syncEditableProfile(syncPayload)
                 if (sync.isFailure) Log.w("EmpyrRepository", "Name changed in Firestore; Supabase mirror sync pending", sync.exceptionOrNull())
                 return Result.success(Unit)
             }
 
             val pending = db.collection("nameChangeRequests")
                 .whereEqualTo("requesterUid", uid)
-                .whereEqualTo("field", field)
-                .whereEqualTo("status", "PENDING")
-                .limit(1).get().await()
-            if (!pending.isEmpty) {
+                .get().await()
+            if (pending.documents.any { doc ->
+                    doc.getString("field") == field && doc.getString("status") == "PENDING"
+                }) {
                 return Result.failure(IllegalStateException("You already have a pending request for this name."))
             }
             val requestRef = db.collection("nameChangeRequests").document()
@@ -605,10 +609,14 @@ class EmpyrRepository(
                     db.collection("verificationTokens").whereEqualTo("userId", request.requesterUid).get().await()
                         .documents.forEach { it.reference.update("empyrScreenName", requestedValue).await() }
                 }
-                val sync = syncEditableProfile(
-                    JSONObject().put(if (field == "FULL_NAME") "fullName" else "empyrScreenName", requestedValue)
-                        .put("displayName", if (field == "EMPYR_SCREEN_NAME") requestedValue else "")
-                )
+                val syncPayload = if (field == "FULL_NAME") {
+                    JSONObject().put("fullName", requestedValue)
+                } else {
+                    JSONObject().put("empyrScreenName", requestedValue)
+                        .put("displayName", requestedValue)
+                        .put("avatarInitials", computeInitials(requestedValue))
+                }
+                val sync = syncEditableProfile(syncPayload)
                 if (sync.isFailure) Log.w("EmpyrRepository", "Approved name change saved; Supabase mirror sync pending", sync.exceptionOrNull())
             }
             Result.success(Unit)
