@@ -468,23 +468,67 @@ class EmpyrSocialRepository(
     // --- EMPYR COMMUNITY PHOTO FEED ---
 
     fun observeCommunityPosts(uid: String): Flow<List<CommunityPost>> = flow {
-        val path = "communityPosts"
-        emitAll(
-            db.collection("communityPosts")
-                .whereEqualTo("status", "PUBLISHED")
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(CommunityPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+        val ownerUid = requireUserId()
+        require(ownerUid == uid) { "Please sign in to view the community feed." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val rows = client.select(
+                "community_posts",
+                filters = mapOf("status" to "eq.PUBLISHED"),
+                order = "created_at.desc",
+                limit = 500
+            )
+            val posts = buildList {
+                for (index in 0 until rows.length()) {
+                    val row = rows.optJSONObject(index) ?: continue
+                    val payload = row.optJSONObject("payload") ?: JSONObject()
+                    val imageIdsJson = payload.optJSONArray("imageIds") ?: org.json.JSONArray()
+                    val imageIds = buildList {
+                        for (imageIndex in 0 until imageIdsJson.length()) {
+                            imageIdsJson.optString(imageIndex).takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    }
+                    add(
+                        CommunityPost(
+                            id = row.optString("id"),
+                            authorUid = row.optString("author_uid"),
+                            authorScreenName = payload.optString("authorScreenName"),
+                            authorInitials = payload.optString("authorInitials", "EM"),
+                            authorPhotoData = payload.optString("authorPhotoData").takeIf { it.isNotBlank() },
+                            caption = payload.optString("caption"),
+                            imageIds = imageIds,
+                            aspectRatio = payload.optDouble("aspectRatio", 1.0),
+                            likesCount = payload.optLong("likesCount", 0L),
+                            commentsCount = payload.optLong("commentsCount", 0L),
+                            viewsCount = payload.optLong("viewsCount", 0L),
+                            status = row.optString("status", "PUBLISHED"),
+                            createdAt = row.optString("created_at").toTimestampOrNull(),
+                            updatedAt = row.optString("updated_at").toTimestampOrNull()
+                        )
+                    )
                 }
-                .logErrors(OperationType.LIST, path, uid)
-        )
+            }
+            emit(posts)
+            kotlinx.coroutines.delay(15_000)
+        }
     }
 
     suspend fun fetchCommunityImage(imageId: String): CommunityImage? {
         return try {
-            val snap = db.collection("communityImages").document(imageId).get().await()
-            if (snap.exists()) snap.toObject(CommunityImage::class.java) else null
+            val rows = SupabaseRestClient(auth).select(
+                "community_images",
+                filters = mapOf("id" to "eq.$imageId"),
+                limit = 1
+            )
+            val row = rows.optJSONObject(0) ?: return null
+            val payload = row.optJSONObject("payload") ?: JSONObject()
+            CommunityImage(
+                id = row.optString("id"),
+                ownerUid = row.optString("owner_uid"),
+                imageBase64 = payload.optString("imageBase64"),
+                aspectRatio = payload.optDouble("aspectRatio", 1.0),
+                createdAt = row.optString("created_at").toTimestampOrNull()
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -500,44 +544,60 @@ class EmpyrSocialRepository(
     ): Result<Unit> {
         val uid = requireUserId()
         val postId = "post_${shortId()}"
-        val path = "communityPosts/$postId"
+        val client = SupabaseRestClient(auth)
+        val uploadedImageIds = mutableListOf<String>()
         return try {
             require(caption.isNotBlank() || images.isNotEmpty()) { "Write a message or select at least one photo." }
-            val imageIds = mutableListOf<String>()
             images.take(5).forEach { (base64, ratio) ->
-                val imgId = "img_${shortId()}"
-                db.collection("communityImages").document(imgId).set(
-                    mapOf(
-                        "ownerUid" to uid,
-                        "imageBase64" to base64,
-                        "aspectRatio" to ratio.toDouble().coerceIn(0.4, 3.0),
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-                imageIds.add(imgId)
+                require(base64.isNotBlank()) { "One of the selected photos is empty." }
+                val imageId = "img_${shortId()}"
+                val safeRatio = ratio.toDouble().coerceIn(0.4, 3.0)
+                client.insert(
+                    "community_images",
+                    JSONObject()
+                        .put("id", imageId)
+                        .put("owner_uid", uid)
+                        .put(
+                            "payload",
+                            JSONObject()
+                                .put("ownerUid", uid)
+                                .put("imageBase64", base64)
+                                .put("aspectRatio", safeRatio)
+                        )
+                )
+                uploadedImageIds.add(imageId)
             }
             val firstRatio = images.firstOrNull()?.second?.toDouble()?.coerceIn(0.4, 3.0) ?: 1.0
-            db.collection("communityPosts").document(postId).set(
-                mapOf(
-                    "authorUid" to uid,
-                    "authorScreenName" to authorScreenName.take(100),
-                    "authorInitials" to authorInitials.take(4),
-                    "caption" to caption.trim().take(1500),
-                    "imageIds" to imageIds,
-                    "aspectRatio" to firstRatio,
-                    "likesCount" to 0L,
-                    "commentsCount" to 0L,
-                    "viewsCount" to 0L,
-                    "status" to "PUBLISHED",
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            client.insert(
+                "community_posts",
+                JSONObject()
+                    .put("id", postId)
+                    .put("author_uid", uid)
+                    .put("status", "PUBLISHED")
+                    .put(
+                        "payload",
+                        JSONObject()
+                            .put("authorUid", uid)
+                            .put("authorScreenName", authorScreenName.trim().take(100))
+                            .put("authorInitials", authorInitials.trim().take(4).ifBlank { "EM" })
+                            .put("caption", caption.trim().take(1500))
+                            .put("imageIds", org.json.JSONArray(uploadedImageIds))
+                            .put("aspectRatio", firstRatio)
+                            .put("likesCount", 0)
+                            .put("commentsCount", 0)
+                            .put("viewsCount", 0)
+                    )
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
+            uploadedImageIds.forEach { imageId ->
+                runCatching { client.delete("community_images", mapOf("id" to "eq.$imageId")) }
+            }
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
+            uploadedImageIds.forEach { imageId ->
+                runCatching { client.delete("community_images", mapOf("id" to "eq.$imageId")) }
+            }
             Result.failure(e)
         }
     }
