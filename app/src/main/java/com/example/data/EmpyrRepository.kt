@@ -676,131 +676,19 @@ class EmpyrRepository(
     }
 
     suspend fun adminUpdateMember(
-        targetUser: UserProfile,
-        status: String,
-        tier: String,
-        starshipId: String,
-        starshipName: String,
-        position: String,
-        adminName: String,
-        role: String = targetUser.role
+        targetUser: UserProfile, status: String, tier: String, starshipId: String, starshipName: String,
+        position: String, adminName: String, role: String = targetUser.role
     ): Result<Unit> {
-        val uid = requireUserId()
-        val path = "users/${targetUser.userId}"
-        return try {
-            val screenNameSafe = targetUser.publicScreenName.take(100)
-            val shipIdSafe = OFFICIAL_STARSHIP_ID
-            val shipNameSafe = OFFICIAL_STARSHIP_NAME
-            val isBootstrappedTarget = targetUser.email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
-            val safeRole = if (isBootstrappedTarget) "ADMIN" else if (role == "ADMIN") "ADMIN" else "MEMBER"
-            db.collection("users").document(targetUser.userId).update(
-                mapOf(
-                    "role" to safeRole,
-                    "membershipStatus" to status,
-                    "tier" to tier,
-                    "starshipId" to shipIdSafe,
-                    "starshipName" to shipNameSafe,
-                    "position" to position.take(100),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            // Sync trusted admins/{uid} roster so Firestore rules grant/revoke full Admin permissions
-            val adminRef = db.collection("admins").document(targetUser.userId)
-            if (safeRole == "ADMIN") {
-                val adminSnap = adminRef.get().await()
-                if (adminSnap.exists()) {
-                    adminRef.update(
-                        mapOf(
-                            "label" to screenNameSafe,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                } else {
-                    adminRef.set(
-                        mapOf(
-                            "userId" to targetUser.userId,
-                            "label" to screenNameSafe,
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                }
-            } else if (!isBootstrappedTarget) {
-                val adminSnap = adminRef.get().await()
-                if (adminSnap.exists()) {
-                    adminRef.delete().await()
-                }
-            }
-            // Sync live QR verification token validity whenever admin changes status
-            val token = targetUser.verificationToken?.takeIf { it.isNotBlank() }
-            if (token != null) {
-                val tokRef = db.collection("verificationTokens").document(token)
-                if (tokRef.get().await().exists()) {
-                    tokRef.update(
-                        mapOf(
-                            "empyrScreenName" to screenNameSafe,
-                            "membershipStatus" to status,
-                            "starshipName" to shipNameSafe,
-                            "position" to position.ifBlank { "Member" }.take(100),
-                            "valid" to (status == "ACTIVE" || status == "HONORARY"),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                }
-            }
-            // Sync approved member into published Directory
-            if (status == "ACTIVE" || status == "HONORARY") {
-                val dirId = "dir_${targetUser.userId.take(24).replace(Regex("[^a-zA-Z0-9_-]"), "")}"
-                val dirRef = db.collection("directory").document(dirId)
-                val existing = dirRef.get().await()
-                if (existing.exists()) {
-                    dirRef.update(
-                        mapOf(
-                            "fullName" to screenNameSafe,
-                            "empyrScreenName" to screenNameSafe,
-                            "position" to position.ifBlank { "Member" }.take(100),
-                            "starshipId" to shipIdSafe,
-                            "starshipName" to shipNameSafe,
-                            "tier" to tier,
-                            "status" to status,
-                            "directoryStatus" to "PUBLISHED",
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                } else {
-                    dirRef.set(
-                        mapOf(
-                            "ownerUid" to targetUser.userId,
-                            "fullName" to screenNameSafe,
-                            "empyrScreenName" to screenNameSafe,
-                            "memberId" to targetUser.memberId.take(40),
-                            "position" to position.ifBlank { "Member" }.take(100),
-                            "starshipId" to shipIdSafe,
-                            "starshipName" to shipNameSafe,
-                            "division" to "Member",
-                            "tier" to tier,
-                            "status" to status,
-                            "directoryStatus" to "PUBLISHED",
-                            "joinedYear" to targetUser.joinedYear,
-                            "awardsCount" to 0L,
-                            "bio" to targetUser.bio.take(500),
-                            "avatarInitials" to targetUser.avatarInitials.ifBlank { computeInitials(screenNameSafe) },
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                }
-            }
-            val roleNote = if (safeRole == "ADMIN") " [ADMIN]" else ""
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        requireUserId()
+        return SupabaseProfileSync.adminUpdateMember(
+            auth = auth,
+            targetUid = targetUser.userId,
+            status = status,
+            tier = tier,
+            position = position,
+            role = role
+        )
     }
-
     suspend fun saveStarship(
         existingId: String?, name: String, code: String, region: String, motto: String,
         description: String, commanderName: String, headquarters: String, specialty: String,
