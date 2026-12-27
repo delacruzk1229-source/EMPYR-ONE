@@ -5,6 +5,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flow
 import java.util.UUID
@@ -689,7 +691,7 @@ class EmpyrSocialRepository(
             }
         }
         val fallbackJob = launch {
-            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+            while (isActive) {
                 kotlinx.coroutines.delay(if (realtimeConnected.value) 60_000L else 15_000L)
                 send(loadMessages())
             }
