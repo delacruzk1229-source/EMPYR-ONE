@@ -422,7 +422,7 @@ fun ChatDetailScreen(
     directoryMembers: List<DirectoryMember> = emptyList(),
     observeMessages: (String) -> Flow<List<ChatMessage>>,
     onMarkRead: (Conversation) -> Unit,
-    onSendContent: (Conversation, String, List<String>) -> Unit,
+    onSendContent: (Conversation, String, List<String>, ChatMessage?) -> Unit,
     onEditMessage: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
     onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
@@ -472,6 +472,7 @@ fun ChatDetailScreen(
     var draft by remember { mutableStateOf("") }
     var pendingImagesBase64 by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
     var viewingImageGroup by remember { mutableStateOf<List<String>>(emptyList()) }
     var viewingImageIndex by remember { mutableStateOf(0) }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -691,19 +692,42 @@ fun ChatDetailScreen(
                                     }
                                     if (msg.body.isNotBlank() && msg.body != "Photo") {
                                         Surface(
-                                            modifier = Modifier.combinedClickable(
-                                                onClick = { },
-                                                onLongClick = { if (mine) selectedMessage = msg }
-                                            ),
+                                            modifier = Modifier
+                                                .combinedClickable(
+                                                    onClick = { },
+                                                    onLongClick = { if (mine) selectedMessage = msg }
+                                                )
+                                                .pointerInput(msg.id, mine) {
+                                                    var dragDistance = 0f
+                                                    detectHorizontalDragGestures(
+                                                        onDragStart = { dragDistance = 0f },
+                                                        onHorizontalDrag = { change, amount ->
+                                                            if (!mine && amount > 0f) {
+                                                                dragDistance += amount
+                                                                change.consume()
+                                                            }
+                                                        },
+                                                        onDragEnd = {
+                                                            if (!mine && dragDistance > 72f) replyingTo = msg
+                                                        },
+                                                        onDragCancel = { dragDistance = 0f }
+                                                    )
+                                                },
                                             shape = RoundedCornerShape(14.dp),
                                             color = if (mine) EmpyrGold else cs.surfaceVariant
                                         ) {
-                                            Text(
+                                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                if (!msg.replyToMessageId.isNullOrBlank()) {
+                                                    Text("Replying to ${msg.replyToSenderScreenName.orEmpty()}", style = MaterialTheme.typography.labelSmall, color = if (mine) EmpyrObsidian.copy(alpha = 0.75f) else cs.primary)
+                                                    Text(msg.replyToBody.orEmpty(), style = MaterialTheme.typography.bodySmall, color = if (mine) EmpyrObsidian.copy(alpha = 0.75f) else cs.onSurfaceVariant, maxLines = 2)
+                                                }
+                                                Text(
                                                 text = msg.body,
                                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                                 color = if (mine) EmpyrObsidian else cs.onSurface
                                             )
+                                            }
                                         }
                                     } else if (msg.imageBase64.isNullOrBlank()) {
                                         Surface(
@@ -1080,6 +1104,16 @@ fun ChatDetailScreen(
                 Text("Remove ${pendingImagesBase64.size} attached image${if (pendingImagesBase64.size == 1) "" else "s"}")
             }
         }
+        if (!isLeaving && replyingTo != null) {
+            val reply = replyingTo!!
+            Row(Modifier.fillMaxWidth().background(cs.surfaceVariant).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Replying to ${reply.senderScreenName}", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    Text(reply.body.ifBlank { "Photo" }, style = MaterialTheme.typography.bodySmall, maxLines = 1, color = cs.onSurfaceVariant)
+                }
+                TextButton(onClick = { replyingTo = null }) { Text("Cancel") }
+            }
+        }
         if (!isLeaving) Row(
             modifier = Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1092,7 +1126,8 @@ fun ChatDetailScreen(
             IconButton(onClick = {
                 val text = draft.trim()
                 if (text.isNotEmpty() || pendingImagesBase64.isNotEmpty()) {
-                    onSendContent(conversation, text, pendingImagesBase64)
+                    onSendContent(conversation, text, pendingImagesBase64, replyingTo?.takeIf { it.senderUid != currentUserId })
+                    replyingTo = null
                     draft = ""
                     pendingImagesBase64 = emptyList()
                 }
