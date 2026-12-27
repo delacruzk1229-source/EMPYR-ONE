@@ -36,7 +36,8 @@ class SupabaseRealtimeClientTest {
                     RealtimeSubscription("recognitions", "status=eq.PUBLISHED"),
                     RealtimeSubscription("resources", "status=eq.PUBLISHED"),
                     RealtimeSubscription("name_change_requests", "requester_uid=eq.user_test"),
-                    RealtimeSubscription("conversation_participants", "user_id=eq.user_test")
+                    RealtimeSubscription("conversation_participants", "user_id=eq.user_test"),
+                    RealtimeSubscription("app_config", "id=eq.downloadPortal")
                 )
             )
         )
@@ -48,7 +49,7 @@ class SupabaseRealtimeClientTest {
         val config = payload.getJSONObject("config")
         assertFalse(config.getBoolean("private"))
         val changes = config.getJSONArray("postgres_changes")
-        assertEquals(19, changes.length())
+        assertEquals(20, changes.length())
         assertEquals("empyr_app", changes.getJSONObject(0).getString("schema"))
         assertEquals("chat_messages", changes.getJSONObject(0).getString("table"))
         assertEquals("conversation_id=eq.conv_test", changes.getJSONObject(0).getString("filter"))
@@ -70,6 +71,7 @@ class SupabaseRealtimeClientTest {
         assertEquals("resources", changes.getJSONObject(16).getString("table"))
         assertEquals("name_change_requests", changes.getJSONObject(17).getString("table"))
         assertEquals("conversation_participants", changes.getJSONObject(18).getString("table"))
+        assertEquals("app_config", changes.getJSONObject(19).getString("table"))
         assertTrue(message.getString("join_ref").isNotBlank())
     }
 }
