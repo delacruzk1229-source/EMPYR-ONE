@@ -144,7 +144,7 @@ fun DashboardScreen(
         initialValue = -1.15f,
         targetValue = 2.15f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            animation = tween(durationMillis = 5600, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "home_welcome_sheen_offset"
@@ -292,29 +292,22 @@ fun DashboardScreen(
                             shape = RoundedCornerShape(20.dp)
                         )
                 ) {
-                    AsyncBannerImage(
-                        resId = R.drawable.img_empyr_hero,
-                        contentDescription = "EMPYR premium dark gold welcome background",
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.42f }
-                    )
                     Box(
                         modifier = Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                listOf(Color(0xCC050505), Color(0xA6101010), Color(0xE6050505))
-                            )
+                            Brush.radialGradient(colors = listOf(Color(0xFF242424), Color(0xFF101010), Color(0xFF030303)))
                         )
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .width(190.dp)
+                            .width(86.dp)
                             .graphicsLayer {
                                 translationX = welcomeSheen * 420.dp.toPx()
                                 rotationZ = 18f
                             }
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color.Transparent, EmpyrGold.copy(alpha = 0.025f), EmpyrGoldBright.copy(alpha = 0.075f), EmpyrSilverLight.copy(alpha = 0.035f), Color.Transparent)
+                                    listOf(Color.Transparent, EmpyrGold.copy(alpha = 0.06f), EmpyrGoldBright.copy(alpha = 0.16f), EmpyrSilverLight.copy(alpha = 0.08f), Color.Transparent)
                                 )
                             )
                     )
