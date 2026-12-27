@@ -2,19 +2,14 @@ package com.example.data
 
 import androidx.annotation.Keep
 import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.Exclude
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
 
 const val OFFICIAL_STARSHIP_ID = "empyr_international"
 const val OFFICIAL_STARSHIP_NAME = "EMPYR INTERNATIONAL"
 const val BOOTSTRAPPED_ADMIN_EMAIL = "darylaxl28@gmail.com"
 
 @Keep
-@IgnoreExtraProperties
 data class NameChangeRequest(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val requesterUid: String = "",
     val requesterName: String = "",
     val field: String = "",
@@ -23,15 +18,14 @@ data class NameChangeRequest(
     val status: String = "PENDING",
     val reviewerUid: String? = null,
     val reviewerName: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 
 @Keep
-@IgnoreExtraProperties
 data class UserProfile(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val displayName: String = "",
     val fullName: String? = null,
@@ -60,17 +54,14 @@ data class UserProfile(
     val country: String? = null,
     val verificationToken: String? = null,
     val profileCompleted: Boolean? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 ) {
-    @get:Exclude
     val isAdminRole: Boolean get() = role == "ADMIN"
 
-    @get:Exclude
     val isApprovedMember: Boolean
         get() = role == "ADMIN" || membershipStatus == "ACTIVE" || membershipStatus == "HONORARY"
 
-    @get:Exclude
     val publicScreenName: String
         get() = empyrScreenName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
             ?: fullName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
@@ -86,9 +77,8 @@ data class UserProfile(
 }
 
 @Keep
-@IgnoreExtraProperties
 data class DirectoryMember(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val ownerUid: String = "",
     val fullName: String = "",
     val empyrScreenName: String? = null,
@@ -105,10 +95,9 @@ data class DirectoryMember(
     val bio: String = "",
     val avatarInitials: String = "EM",
     val photoData: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 ) {
-    @get:Exclude
     val publicScreenName: String
         get() = empyrScreenName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
             ?: fullName.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
@@ -116,9 +105,8 @@ data class DirectoryMember(
 }
 
 @Keep
-@IgnoreExtraProperties
 data class Starship(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val name: String = OFFICIAL_STARSHIP_NAME,
     val code: String = "EMP-01",
     val region: String = "International",
@@ -130,14 +118,13 @@ data class Starship(
     val specialty: String = "",
     val headquarters: String = "International",
     val status: String = "ACTIVE",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class Announcement(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val title: String = "",
     val body: String = "",
     val category: String = "EXECUTIVE",
@@ -150,14 +137,13 @@ data class Announcement(
     val publishedLabel: String = "",
     val timeLabel: String? = null,
     val attachmentLabel: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class EmpyrEvent(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val title: String = "",
     val description: String = "",
     val dateLabel: String = "",
@@ -175,28 +161,26 @@ data class EmpyrEvent(
     val onlinePlatform: String? = null,
     val attachmentLabel: String? = null,
     val photoUrl: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class EventRegistration(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val eventId: String = "",
     val eventTitle: String = "",
     val memberName: String = "",
     val memberId: String = "",
     val attendanceStatus: String = "REGISTERED",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class Recognition(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val recipientName: String = "",
     val recipientMemberId: String = "",
     val starshipName: String = OFFICIAL_STARSHIP_NAME,
@@ -205,14 +189,13 @@ data class Recognition(
     val citation: String = "",
     val seasonLabel: String = "",
     val status: String = "PUBLISHED",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class ResourceDocument(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val title: String = "",
     val description: String = "",
     val category: String = "GUIDELINES",
@@ -222,23 +205,21 @@ data class ResourceDocument(
     val referenceCode: String = "",
     val downloadUrl: String = "",
     val status: String = "PUBLISHED",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class MoodRecord(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val mood: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class UserPreferences(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val themeMode: String = "DARK",
     val timeZoneId: String = "UTC",
@@ -252,13 +233,12 @@ data class UserPreferences(
     val calendarReminderMinutes: Long = 30L,
     val lastDailyCheckInDate: String? = null,
     val lastDailyMood: String? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class VerificationTokenRecord(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val token: String = "",
     val userId: String = "",
     val empyrScreenName: String = "",
@@ -268,14 +248,13 @@ data class VerificationTokenRecord(
     val position: String = "Member",
     val avatarInitials: String = "EM",
     val valid: Boolean = false,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class BirthdayRecord(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val empyrScreenName: String = "",
     val avatarInitials: String = "EM",
@@ -283,26 +262,24 @@ data class BirthdayRecord(
     val month: Long = 1L,
     val day: Long = 1L,
     val hidden: Boolean = false,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class BirthdayGreeting(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val recipientUid: String = "",
     val senderUid: String = "",
     val senderScreenName: String = "",
     val message: String = "",
     val year: Long = 2026L,
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class CommunityPost(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val authorUid: String = "",
     val authorScreenName: String = "",
     val authorInitials: String = "EM",
@@ -314,36 +291,33 @@ data class CommunityPost(
     val commentsCount: Long = 0L,
     val viewsCount: Long = 0L,
     val status: String = "PUBLISHED",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class CommunityComment(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val postId: String = "",
     val authorUid: String = "",
     val authorScreenName: String = "",
     val authorInitials: String = "EM",
     val body: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class CommunityImage(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val ownerUid: String = "",
     val imageBase64: String = "",
     val aspectRatio: Double = 1.0,
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class Conversation(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val isGroup: Boolean = false,
     val groupName: String? = null,
     val groupPhotoData: String? = null,
@@ -358,15 +332,14 @@ data class Conversation(
     val deletedFor: List<String> = emptyList(),
     val archivedFor: List<String> = emptyList(),
     val pinnedFor: List<String> = emptyList(),
-    @ServerTimestamp val lastMessageAt: Timestamp? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val lastMessageAt: Timestamp? = null,
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class ChatMessage(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val conversationId: String = "",
     val participantUids: List<String> = emptyList(),
     val senderUid: String = "",
@@ -378,30 +351,28 @@ data class ChatMessage(
     val replyToSenderUid: String? = null,
     val replyToSenderScreenName: String? = null,
     val replyToBody: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
+    val createdAt: Timestamp? = null,
     val editedAt: Timestamp? = null
 )
 
 @Keep
-@IgnoreExtraProperties
 data class EmpyrNotification(
-    @DocumentId val id: String = "",
+    val id: String = "",
     val userId: String = "",
     val title: String = "",
     val body: String = "",
     val category: String = "SYSTEM",
     val targetRoute: String = "dashboard",
     val read: Boolean = false,
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAt: Timestamp? = null
 )
 
 const val OFFICIAL_DOWNLOAD_URL = "https://empyrconnect-download.github.io/"
 const val DEFAULT_ANDROID_APK_URL = "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/latest/EMPYR-CONNECT.apk"
 
 @Keep
-@IgnoreExtraProperties
 data class DownloadPortalConfig(
-    @DocumentId val id: String = "downloadPortal",
+    val id: String = "downloadPortal",
     val latestVersion: String = "1.0",
     val releaseDate: String = "December 2026",
     val releaseNotes: String = "• Official EMPYR CONNECT launch with Google Sign-In\n• Digital Membership Card with live scannable QR verification\n• Community Photo Feed with multi-photo carousels, likes, and comments\n• Private messaging for approved members\n• Calendar with automatic time-zone detection & Birthday Center\n• Dark Mode and Light Mode support",
@@ -412,7 +383,7 @@ data class DownloadPortalConfig(
     val iosUrl: String = "",
     val webStatus: String = "COMING_SOON",
     val webUrl: String = "",
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val updatedAt: Timestamp? = null
 )
 
 sealed interface UiState<out T> {
