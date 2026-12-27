@@ -96,7 +96,7 @@ internal class SupabaseRealtimeClient(
         val socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (!webSocket.send(buildJoinMessage(topic, joinRef, token, subscriptions))) {
-                    close(IOException("Could not join Supabase Realtime channel."))
+                    channel.close(IOException("Could not join Supabase Realtime channel."))
                 }
             }
 
