@@ -843,34 +843,20 @@ class EmpyrSocialRepository(
         val msgId = "msg_${shortId()}"
         return try {
             ensureConversationDocument(conv)
-            val client = SupabaseRestClient(auth)
-            val conversationRow = client.select("conversations", mapOf("id" to "eq.${conv.id}"), limit = 1).optJSONObject(0)
-                ?: throw IllegalStateException("Conversation not found.")
-            val currentPayload = conversationRow.optJSONObject("payload") ?: JSONObject()
-            val unreadObj = currentPayload.optJSONObject("unreadCounts") ?: JSONObject()
-            val newUnread = JSONObject()
-            val participantIds = currentPayload.optJSONArray("participantUids") ?: org.json.JSONArray(conv.participantUids)
-            for (i in 0 until participantIds.length()) {
-                val participantUid = participantIds.optString(i)
-                newUnread.put(participantUid, if (participantUid == uid) 0 else unreadObj.optLong(participantUid, 0L) + 1L)
-            }
             val messagePayload = JSONObject()
-                .put("participantUids", participantIds)
-                .put("senderScreenName", senderScreenName.trim().take(100))
                 .put("replyToMessageId", replyTo?.id ?: JSONObject.NULL)
                 .put("replyToSenderUid", replyTo?.senderUid ?: JSONObject.NULL)
                 .put("replyToSenderScreenName", replyTo?.senderScreenName ?: JSONObject.NULL)
                 .put("replyToBody", replyTo?.body?.take(300) ?: JSONObject.NULL)
-            client.insert("chat_messages", JSONObject().put("id", msgId).put("conversation_id", conv.id)
-                .put("sender_uid", uid).put("body", clean).put("payload", messagePayload))
-            val preview = if (conv.isGroup) "${senderScreenName.take(24)}: ${clean.take(150)}" else clean.take(180)
-            currentPayload.put("lastMessage", preview).put("lastSenderUid", uid)
-                .put("unreadCounts", newUnread).put("deletedFor", org.json.JSONArray())
-            val updated = client.update("conversations", mapOf("id" to "eq.${conv.id}"),
-                JSONObject().put("payload", currentPayload)
-                    .put("last_message_at", java.time.Instant.now().toString())
-                    .put("updated_at", java.time.Instant.now().toString()))
-            if (updated.length() == 0) throw IllegalStateException("Message sent, but conversation preview could not be updated.")
+            SupabaseRestClient(auth).rpc(
+                "send_empyr_message",
+                JSONObject()
+                    .put("p_message_id", msgId)
+                    .put("p_conversation_id", conv.id)
+                    .put("p_sender_screen_name", senderScreenName.trim().take(100))
+                    .put("p_body", clean)
+                    .put("p_message_payload", messagePayload)
+            )
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
@@ -920,32 +906,21 @@ class EmpyrSocialRepository(
             return Result.failure(IllegalArgumentException("Image is too large. Please choose a smaller image."))
         }
         return try {
-            ensureConversationDocument(conv)
-            val client = SupabaseRestClient(auth)
-            val row = client.select("conversations", mapOf("id" to "eq.${conv.id}"), limit = 1).optJSONObject(0)
-                ?: throw IllegalStateException("Conversation not found.")
-            val p = row.optJSONObject("payload") ?: JSONObject()
-            val unread = p.optJSONObject("unreadCounts") ?: JSONObject()
-            val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray(conv.participantUids)
-            val newUnread = JSONObject()
-            for (i in 0 until participants.length()) {
-                val participantUid = participants.optString(i)
-                newUnread.put(participantUid, if (participantUid == uid) 0 else unread.optLong(participantUid, 0L) + 1L)
-            }
             val msgId = "msg_${shortId()}"
-            val messagePayload = JSONObject().put("participantUids", participants)
-                .put("senderScreenName", senderScreenName.trim().take(100))
-                .put("imageBase64", cleanImage)
-                .put("imageGroupId", imageGroupId ?: JSONObject.NULL)
-            client.insert("chat_messages", JSONObject().put("id", msgId).put("conversation_id", conv.id)
-                .put("sender_uid", uid).put("body", "Photo").put("payload", messagePayload))
-            val preview = if (conv.isGroup) "${senderScreenName.take(24)}: Photo" else "Photo"
-            p.put("lastMessage", preview).put("lastSenderUid", uid).put("unreadCounts", newUnread)
-                .put("deletedFor", org.json.JSONArray())
-            val updated = client.update("conversations", mapOf("id" to "eq.${conv.id}"),
-                JSONObject().put("payload", p).put("last_message_at", java.time.Instant.now().toString())
-                    .put("updated_at", java.time.Instant.now().toString()))
-            if (updated.length() == 0) throw IllegalStateException("Photo sent, but conversation preview could not be updated.")
+            SupabaseRestClient(auth).rpc(
+                "send_empyr_message",
+                JSONObject()
+                    .put("p_message_id", msgId)
+                    .put("p_conversation_id", conv.id)
+                    .put("p_sender_screen_name", senderScreenName.trim().take(100))
+                    .put("p_body", "Photo")
+                    .put(
+                        "p_message_payload",
+                        JSONObject()
+                            .put("imageBase64", cleanImage)
+                            .put("imageGroupId", imageGroupId ?: JSONObject.NULL)
+                    )
+            )
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
