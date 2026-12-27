@@ -129,3 +129,8 @@ fun empyrSecondaryTextColor(): Color =
 @Composable
 fun empyrIvoryTextColor(): Color =
     if (LocalEmpyrDarkTheme.current) EmpyrIvory else EmpyrLightOnBg
+
+
+@Composable
+fun empyrBaseGoldTextColor(): Color =
+    if (LocalEmpyrDarkTheme.current) EmpyrGold else EmpyrLightGold
