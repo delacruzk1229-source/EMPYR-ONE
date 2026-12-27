@@ -665,7 +665,7 @@ class EmpyrSocialRepository(
                         if (participant.optBoolean("archived")) archived.add(uid) else archived.remove(uid)
                         if (participant.optBoolean("pinned")) pinned.add(uid) else pinned.remove(uid)
                         val unread = longMap("unreadCounts").toMutableMap()
-                        unread[uid] = participant.optLong("unread_count", 0L)
+                        if (!unread.hasKey(uid)) unread[uid] = participant.optLong("unread_count", 0L)
                         add(Conversation(
                             id = row.optString("id"), isGroup = row.optBoolean("is_group", p.optBoolean("isGroup", false)),
                             groupName = p.optString("groupName").takeIf { it.isNotBlank() },
@@ -952,31 +952,22 @@ class EmpyrSocialRepository(
         }
     }
 
-    suspend fun updateGroupDetails(
-        convId: String,
-        groupName: String,
-        groupPhotoBase64: String?
-    ): Result<Unit> {
+    suspend fun updateGroupDetails(convId: String, groupName: String, groupPhotoBase64: String?): Result<Unit> {
         requireUserId()
         val cleanName = groupName.trim().take(60)
         if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Group name cannot be empty."))
-        val path = "conversations/$convId"
         return try {
-            val updates = mutableMapOf<String, Any?>(
-                "groupName" to cleanName,
-                "groupPhotoData" to (groupPhotoBase64?.takeIf { it.isNotBlank() } ?: ""),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            db.collection("conversations").document(convId).update(updates).await()
+            val client = SupabaseRestClient(auth)
+            val row = client.select("conversations", mapOf("id" to "eq.$convId"), limit = 1).optJSONObject(0)
+                ?: throw IllegalStateException("Conversation not found.")
+            val p = row.optJSONObject("payload") ?: JSONObject()
+            p.put("groupName", cleanName).put("groupPhotoData", groupPhotoBase64?.takeIf { it.isNotBlank() } ?: "")
+            val updated = client.update("conversations", mapOf("id" to "eq.$convId"),
+                JSONObject().put("payload", p).put("updated_at", java.time.Instant.now().toString()))
+            if (updated.length() == 0) throw IllegalStateException("Group details could not be updated.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun sendMessage(conv: Conversation, senderScreenName: String, body: String, replyTo: ChatMessage? = null): Result<Unit> {
         val uid = requireUserId()
         val clean = body.trim().take(2000)
@@ -1116,57 +1107,60 @@ class EmpyrSocialRepository(
 
     private suspend fun updateConversationUserList(conv: Conversation, field: String, enabled: Boolean): Result<Unit> {
         val uid = requireUserId()
-        return try {
-            val ref = db.collection("conversations").document(conv.id)
-            db.runTransaction { transaction ->
-                val snapshot = transaction.get(ref)
-                val current = (snapshot.get(field) as? List<String>).orEmpty()
-                val updated = if (enabled) (current + uid).distinct() else current - uid
-                transaction.update(ref, mapOf(field to updated, "updatedAt" to FieldValue.serverTimestamp()))
-                Unit
-            }.await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, "conversations/${conv.id}")
-            Result.failure(e)
+        val column = when (field) {
+            "pinnedFor" -> "pinned"
+            "archivedFor" -> "archived"
+            else -> return Result.failure(IllegalArgumentException("Unsupported conversation setting."))
         }
+        return try {
+            val updated = SupabaseRestClient(auth).update(
+                "conversation_participants",
+                mapOf("conversation_id" to "eq.${conv.id}", "user_id" to "eq.$uid"),
+                JSONObject().put(column, enabled)
+            )
+            if (updated.length() == 0) throw IllegalStateException("Conversation setting could not be updated.")
+            Result.success(Unit)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun markConversationRead(conv: Conversation): Result<Unit> {
         val uid = requireUserId()
         if ((conv.unreadCounts[uid] ?: 0L) == 0L) return Result.success(Unit)
         return try {
-            val newUnread = conv.unreadCounts.toMutableMap()
-            newUnread[uid] = 0L
-            db.collection("conversations").document(conv.id).update(
-                mapOf("unreadCounts" to newUnread, "updatedAt" to FieldValue.serverTimestamp())
-            ).await()
+            val client = SupabaseRestClient(auth)
+            val row = client.select("conversations", mapOf("id" to "eq.${conv.id}"), limit = 1).optJSONObject(0)
+                ?: return Result.success(Unit)
+            val p = row.optJSONObject("payload") ?: JSONObject()
+            val unread = p.optJSONObject("unreadCounts") ?: JSONObject()
+            unread.put(uid, 0)
+            p.put("unreadCounts", unread)
+            client.update("conversations", mapOf("id" to "eq.${conv.id}"),
+                JSONObject().put("payload", p).put("updated_at", java.time.Instant.now().toString()))
+            client.update("conversation_participants",
+                mapOf("conversation_id" to "eq.${conv.id}", "user_id" to "eq.$uid"),
+                JSONObject().put("unread_count", 0))
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            Result.success(Unit)
-        }
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { Result.success(Unit) }
     }
-
     suspend fun hideConversationForSelf(conv: Conversation): Result<Unit> {
         val uid = requireUserId()
         return try {
-            val updated = (conv.deletedFor + uid).distinct()
-            db.collection("conversations").document(conv.id).update(
-                mapOf("deletedFor" to updated, "updatedAt" to FieldValue.serverTimestamp())
-            ).await()
+            val client = SupabaseRestClient(auth)
+            val row = client.select("conversations", mapOf("id" to "eq.${conv.id}"), limit = 1).optJSONObject(0)
+                ?: throw IllegalStateException("Conversation not found.")
+            val p = row.optJSONObject("payload") ?: JSONObject()
+            val deleted = p.optJSONArray("deletedFor") ?: org.json.JSONArray()
+            val ids = (0 until deleted.length()).map { deleted.optString(it) }.filter { it.isNotBlank() }.toMutableSet()
+            ids.add(uid)
+            p.put("deletedFor", org.json.JSONArray(ids))
+            client.update("conversations", mapOf("id" to "eq.${conv.id}"),
+                JSONObject().put("payload", p).put("updated_at", java.time.Instant.now().toString()))
+            val updated = client.update("conversation_participants",
+                mapOf("conversation_id" to "eq.${conv.id}", "user_id" to "eq.$uid"),
+                JSONObject().put("deleted_for", true))
+            if (updated.length() == 0) throw IllegalStateException("Conversation could not be hidden.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, "conversations/${conv.id}")
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     // --- NOTIFICATIONS ---
 
     fun observeNotifications(uid: String): Flow<List<EmpyrNotification>> = flow {
