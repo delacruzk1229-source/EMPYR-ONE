@@ -50,7 +50,7 @@ internal class SupabaseRestClient(
 
     suspend fun insert(table: String, row: JSONObject): JSONArray =
         requestJson("POST", table, body = row, prefer = "return=representation") as? JSONArray
-            ?: JSONArray()
+            ?: throw IOException("Supabase returned an unexpected response type.")
 
     suspend fun upsert(
         table: String,
