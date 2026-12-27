@@ -41,6 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.Announcement
+import com.example.data.EmpyrEvent
+import com.example.data.Recognition
+import com.example.data.ResourceDocument
 import com.example.data.Starship
 import com.example.data.UserProfile
 import com.example.ui.theme.EmpyrCard
@@ -293,20 +297,21 @@ fun EditStarshipDialog(
 
 @Composable
 fun PublishAnnouncementDialog(
+    initial: Announcement? = null,
     onDismiss: () -> Unit,
     onPublish: (title: String, body: String, category: String, priority: String, pinned: Boolean, status: String) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("EXECUTIVE") }
-    var priority by remember { mutableStateOf("IMPORTANT") }
-    var pinned by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("PUBLISHED") }
+    var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var body by remember(initial?.id) { mutableStateOf(initial?.body.orEmpty()) }
+    var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "EXECUTIVE") }
+    var priority by remember(initial?.id) { mutableStateOf(initial?.priority ?: "IMPORTANT") }
+    var pinned by remember(initial?.id) { mutableStateOf(initial?.pinned ?: false) }
+    var status by remember(initial?.id) { mutableStateOf(initial?.status ?: "PUBLISHED") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Publish Directive", color = MaterialTheme.colorScheme.onSurface) },
+        title = { Text(if (initial == null) "Publish Directive" else "Edit Broadcast", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -338,7 +343,7 @@ fun PublishAnnouncementDialog(
             TextButton(
                 enabled = title.trim().length >= 2 && body.trim().length >= 5,
                 onClick = { onPublish(title, body, category, priority, pinned, status) }
-            ) { Text("PUBLISH", color = empyrGoldTextColor()) }
+            ) { Text(if (initial == null) "PUBLISH" else "SAVE CHANGES", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
     )
@@ -347,12 +352,13 @@ fun PublishAnnouncementDialog(
 @Composable
 fun CreateEventDialog(
     starships: List<Starship>,
+    initial: EmpyrEvent? = null,
     onDismiss: () -> Unit,
     onCreate: (title: String, desc: String, date: String, time: String, location: String, category: String, starshipId: String, capacity: Long, dressCode: String, photoUrl: String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var photoUrl by remember { mutableStateOf("") }
+    var photoUrl by remember(initial?.id) { mutableStateOf(initial?.photoUrl.orEmpty()) }
     var uploadingPhoto by remember { mutableStateOf(false) }
     var photoError by remember { mutableStateOf<String?>(null) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -365,21 +371,21 @@ fun CreateEventDialog(
             uploadingPhoto = false
         }
     }
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var selectedDateMillis by remember { mutableStateOf(empyrDateMillis(2027, 6, 12)) }
+    var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var description by remember(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
+    var selectedDateMillis by remember(initial?.id) { mutableStateOf(initial?.dateLabel?.let { runCatching { java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.US).parse(it)?.time }.getOrNull() } ?: empyrDateMillis(2027, 6, 12)) }
     val dateLabel = selectedDateMillis?.let(::empyrFormatDate).orEmpty()
-    var timeLabel by remember { mutableStateOf("18:30 CET") }
-    var location by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("SUMMIT") }
-    var dressCode by remember { mutableStateOf("Black Tie & Gold") }
-    var capacity by remember { mutableStateOf("120") }
+    var timeLabel by remember(initial?.id) { mutableStateOf(initial?.timeLabel ?: "18:30 CET") }
+    var location by remember(initial?.id) { mutableStateOf(initial?.location.orEmpty()) }
+    var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "SUMMIT") }
+    var dressCode by remember(initial?.id) { mutableStateOf(initial?.dressCode ?: "Black Tie & Gold") }
+    var capacity by remember(initial?.id) { mutableStateOf((initial?.capacity ?: 120L).toString()) }
     var starshipId by remember { mutableStateOf(starships.firstOrNull()?.id.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Schedule Event", color = MaterialTheme.colorScheme.onSurface) },
+        title = { Text(if (initial == null) "Schedule Event" else "Edit Event", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -417,7 +423,7 @@ fun CreateEventDialog(
             TextButton(
                 enabled = title.trim().length >= 2 && location.isNotBlank() && selectedDateMillis != null && !uploadingPhoto,
                 onClick = { onCreate(title, description, dateLabel, timeLabel, location, category, starshipId, capacity.toLongOrNull() ?: 100L, dressCode, photoUrl) }
-            ) { Text("CREATE", color = empyrGoldTextColor()) }
+            ) { Text(if (initial == null) "CREATE" else "SAVE CHANGES", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
     )
@@ -426,21 +432,22 @@ fun CreateEventDialog(
 @Composable
 fun CreateRecognitionDialog(
     starships: List<Starship>,
+    initial: Recognition? = null,
     onDismiss: () -> Unit,
     onCreate: (recipient: String, memberId: String, shipName: String, awardTitle: String, category: String, citation: String, season: String) -> Unit
 ) {
-    var recipient by remember { mutableStateOf("") }
-    var memberId by remember { mutableStateOf("EMP-2026-") }
-    var shipName by remember { mutableStateOf(starships.firstOrNull()?.name ?: "Aurelia Vanguard") }
-    var awardTitle by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("EXCELLENCE") }
-    var citation by remember { mutableStateOf("") }
-    var season by remember { mutableStateOf("2027 Honors") }
+    var recipient by remember(initial?.id) { mutableStateOf(initial?.recipientName.orEmpty()) }
+    var memberId by remember(initial?.id) { mutableStateOf(initial?.recipientMemberId ?: "EMP-2026-") }
+    var shipName by remember(initial?.id) { mutableStateOf(initial?.starshipName ?: starships.firstOrNull()?.name ?: "Aurelia Vanguard") }
+    var awardTitle by remember(initial?.id) { mutableStateOf(initial?.awardTitle.orEmpty()) }
+    var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "EXCELLENCE") }
+    var citation by remember(initial?.id) { mutableStateOf(initial?.citation.orEmpty()) }
+    var season by remember(initial?.id) { mutableStateOf(initial?.seasonLabel ?: "2027 Honors") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Confer Recognition", color = MaterialTheme.colorScheme.onSurface) },
+        title = { Text(if (initial == null) "Confer Recognition" else "Edit Recognition", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -460,7 +467,7 @@ fun CreateRecognitionDialog(
             TextButton(
                 enabled = awardTitle.trim().length >= 2 && recipient.isNotBlank(),
                 onClick = { onCreate(recipient, memberId, shipName, awardTitle, category, citation, season) }
-            ) { Text("CONFER", color = empyrGoldTextColor()) }
+            ) { Text(if (initial == null) "CONFER" else "SAVE CHANGES", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
     )
@@ -468,22 +475,23 @@ fun CreateRecognitionDialog(
 
 @Composable
 fun CreateResourceDialog(
+    initial: ResourceDocument? = null,
     onDismiss: () -> Unit,
     onCreate: (title: String, desc: String, category: String, fileType: String, size: String, version: String, refCode: String, url: String) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("GUIDELINES") }
-    var fileType by remember { mutableStateOf("PDF") }
-    var size by remember { mutableStateOf("1.8 MB") }
-    var version by remember { mutableStateOf("v1.0") }
-    var refCode by remember { mutableStateOf("EMP-DOC-099") }
-    var url by remember { mutableStateOf("https://") }
+    var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var description by remember(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
+    var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "GUIDELINES") }
+    var fileType by remember(initial?.id) { mutableStateOf(initial?.fileType ?: "PDF") }
+    var size by remember(initial?.id) { mutableStateOf(initial?.fileSizeLabel ?: "1.8 MB") }
+    var version by remember(initial?.id) { mutableStateOf(initial?.version ?: "v1.0") }
+    var refCode by remember(initial?.id) { mutableStateOf(initial?.referenceCode ?: "EMP-DOC-099") }
+    var url by remember(initial?.id) { mutableStateOf(initial?.downloadUrl ?: "https://") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Publish Resource", color = MaterialTheme.colorScheme.onSurface) },
+        title = { Text(if (initial == null) "Publish Resource" else "Edit Resource", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -507,7 +515,7 @@ fun CreateResourceDialog(
             TextButton(
                 enabled = title.trim().length >= 2,
                 onClick = { onCreate(title, description, category, fileType, size, version, refCode, url) }
-            ) { Text("PUBLISH", color = empyrGoldTextColor()) }
+            ) { Text(if (initial == null) "PUBLISH" else "SAVE CHANGES", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
     )
