@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
+import org.json.JSONObject
 
 /**
  * Modular repository extension for EMPYR CONNECT social & productivity features:
@@ -188,6 +189,14 @@ class EmpyrSocialRepository(
             prefs.lastDailyMood?.let { payload["lastDailyMood"] = it.take(40) }
             db.collection("users").document(uid).collection("preferences").document("main")
                 .set(payload, SetOptions.merge()).await()
+            val sync = SupabaseProfileSync.sync(
+                auth,
+                JSONObject()
+                    .put("themeMode", if (prefs.themeMode == "LIGHT") "LIGHT" else "DARK")
+                    .put("timeZoneId", prefs.timeZoneId.ifBlank { "UTC" }.take(64))
+                    .put("country", prefs.country.ifBlank { "International" }.take(80))
+            )
+            if (sync.isFailure) return Result.failure(sync.exceptionOrNull()!!)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -340,6 +349,17 @@ class EmpyrSocialRepository(
                     )
                 ).await()
             }
+            val sync = SupabaseProfileSync.sync(
+                auth,
+                JSONObject()
+                    .put("displayName", screenName.take(100))
+                    .put("empyrScreenName", screenName.take(100))
+                    .put("avatarInitials", initials.take(4))
+                    .put("birthdayMonth", month.coerceIn(1L, 12L))
+                    .put("birthdayDay", day.coerceIn(1L, 31L))
+                    .put("hideBirthday", hidden)
+            )
+            if (sync.isFailure) return Result.failure(sync.exceptionOrNull()!!)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
