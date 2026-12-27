@@ -208,7 +208,7 @@ fun MessagingInboxScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min = 44.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp),
                 shape = RoundedCornerShape(12.dp)
             )
         }
