@@ -222,7 +222,7 @@ fun EventsScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("${event.dateLabel} • ${event.timeLabel}", style = MaterialTheme.typography.titleSmall, color = EmpyrIvory)
+                                    Text("${formatEventDateLabel(event.dateLabel)} • ${event.timeLabel}", style = MaterialTheme.typography.titleSmall, color = EmpyrIvory)
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
