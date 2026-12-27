@@ -68,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.data.EventRegistration
+import com.example.data.NameChangeRequest
 import com.example.data.OFFICIAL_STARSHIP_NAME
 import com.example.data.UiState
 import com.example.data.UserProfile
@@ -101,10 +102,14 @@ fun ProfileScreen(
     onRefresh: () -> Unit,
     profileState: UiState<UserProfile?>,
     isAdmin: Boolean,
+    canApproveNameChanges: Boolean,
+    nameChangeRequestsState: UiState<List<NameChangeRequest>>,
     isDarkTheme: Boolean,
     onToggleTheme: (Boolean) -> Unit,
     registrationsState: UiState<List<EventRegistration>>,
     onUpdateProfile: (String, String, String, String) -> Unit,
+    onSubmitNameChange: (String, String) -> Unit,
+    onReviewNameChangeRequest: (NameChangeRequest, Boolean) -> Unit,
     onUpdatePhoto: (String?) -> Unit = {},
     onUpdateBirthday: (Long, Long, Boolean) -> Unit,
     onOpenVerifyQr: (String) -> Unit,
@@ -121,6 +126,7 @@ fun ProfileScreen(
     var cardFlipped by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showBirthdayDialog by remember { mutableStateOf(false) }
+    var showNameRequestsDialog by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
     var savingCard by remember { mutableStateOf(false) }
     var uploadingPhoto by remember { mutableStateOf(false) }
@@ -345,6 +351,17 @@ fun ProfileScreen(
                             }
                         }
 
+                        if (canApproveNameChanges) {
+                            item {
+                                OutlinedGoldButton(
+                                    text = "Name Change Requests (${(nameChangeRequestsState as? UiState.Success)?.data.orEmpty().size})",
+                                    onClick = { showNameRequestsDialog = true },
+                                    icon = Icons.Default.Edit,
+                                    modifier = Modifier.fillMaxWidth().testTag("profile_name_change_requests_btn")
+                                )
+                            }
+                        }
+
                         item {
                             EmpyrSurfaceCard(featured = true) {
                                 SectionHeader(
@@ -472,8 +489,14 @@ fun ProfileScreen(
                         EditProfileDialog(
                             profile = profile,
                             onDismiss = { showEditDialog = false },
-                            onSave = { screenName, bio, phone, pos ->
-                                onUpdateProfile(screenName, bio, phone, pos)
+                            onSave = { fullName, screenName, bio, phone ->
+                                if (fullName.trim() != (profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName).trim()) {
+                                    onSubmitNameChange("FULL_NAME", fullName)
+                                }
+                                if (screenName.trim() != profile.publicScreenName.trim()) {
+                                    onSubmitNameChange("EMPYR_SCREEN_NAME", screenName)
+                                }
+                                onUpdateProfile(profile.publicScreenName, bio, phone, profile.position)
                                 showEditDialog = false
                             }
                         )
@@ -487,6 +510,14 @@ fun ProfileScreen(
                                 onUpdateBirthday(month, day, hidden)
                                 showBirthdayDialog = false
                             }
+                        )
+                    }
+
+                    if (showNameRequestsDialog && canApproveNameChanges) {
+                        NameChangeRequestsDialog(
+                            requestsState = nameChangeRequestsState,
+                            onDismiss = { showNameRequestsDialog = false },
+                            onReview = onReviewNameChangeRequest
                         )
                     }
                 }
@@ -564,10 +595,11 @@ private fun EditProfileDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
+    var fullName by remember { mutableStateOf(profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName) }
     var screenName by remember { mutableStateOf(profile.publicScreenName) }
-    var position by remember { mutableStateOf(profile.position) }
     var phone by remember { mutableStateOf(profile.phone.orEmpty()) }
     var bio by remember { mutableStateOf(profile.bio) }
+    val fullNameLocked = profile.fullNameEditUsed == true
 
     val colors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = EmpyrGold,
@@ -586,18 +618,24 @@ private fun EditProfileDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
-                    value = screenName,
-                    onValueChange = { screenName = it },
-                    label = { Text("EMPYR Screen Name") },
+                    value = fullName,
+                    onValueChange = { fullName = it.take(100) },
+                    label = { Text("Full Name") },
+                    supportingText = {
+                        Text(if (fullNameLocked) "Your one-time Full Name edit has already been used."
+                            else "One-time edit. Changes require leadership approval.")
+                    },
+                    enabled = !fullNameLocked,
                     singleLine = true,
                     colors = colors,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = position,
-                    onValueChange = { position = it },
-                    label = { Text("Position") },
+                    value = screenName,
+                    onValueChange = { screenName = it.take(100) },
+                    label = { Text("EMPYR Screen Name") },
+                    supportingText = { Text("Changes require leadership approval unless you hold an authorized leadership role.") },
                     singleLine = true,
                     colors = colors,
                     shape = RoundedCornerShape(10.dp),
@@ -625,12 +663,70 @@ private fun EditProfileDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(screenName, bio, phone, position) },
-                enabled = screenName.isNotBlank()
+                onClick = { onSave(fullName, screenName, bio, phone) },
+                enabled = screenName.isNotBlank() && (fullNameLocked || fullName.isNotBlank())
             ) { Text("SAVE", color = if (dark) EmpyrGoldBright else cs.primary) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) }
+        }
+    )
+}
+
+@Composable
+private fun NameChangeRequestsDialog(
+    requestsState: UiState<List<NameChangeRequest>>,
+    onDismiss: () -> Unit,
+    onReview: (NameChangeRequest, Boolean) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val requests = (requestsState as? UiState.Success)?.data.orEmpty()
+        .filter { it.status == "PENDING" }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = cs.surface,
+        title = { Text("Name Change Requests", color = cs.onSurface) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (requestsState) {
+                    is UiState.Loading -> Text("Loading requests...", color = cs.onSurfaceVariant)
+                    is UiState.Error -> Text(requestsState.message, color = cs.error)
+                    is UiState.Success -> {
+                        if (requests.isEmpty()) {
+                            Text("There are no pending name change requests.", color = cs.onSurfaceVariant)
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.height(360.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(requests, key = { it.id }) { request ->
+                                    EmpyrSurfaceCard {
+                                        Text(request.requesterName, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                                        Text(
+                                            request.field.replace('_', ' '),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = EmpyrGoldBright
+                                        )
+                                        Text("Current: ${request.currentValue}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                        Text("Requested: ${request.requestedValue}", style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(onClick = { onReview(request, false) }) {
+                                                Text("REJECT", color = EmpyrUrgent)
+                                            }
+                                            TextButton(onClick = { onReview(request, true) }) {
+                                                Text("APPROVE", color = EmpyrGoldBright)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("CLOSE", color = EmpyrGoldBright) }
         }
     )
 }
