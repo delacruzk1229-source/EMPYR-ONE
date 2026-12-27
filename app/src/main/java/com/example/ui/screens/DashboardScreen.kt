@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.empyrBaseGoldTextColor
+
 import com.example.ui.theme.empyrGoldTextColor
 import com.example.ui.theme.empyrPrimaryTextColor
 import com.example.ui.theme.empyrIvoryTextColor
@@ -530,7 +532,7 @@ fun DashboardScreen(
                                     Text(evt.title, style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
                                     Spacer(Modifier.height(4.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Event, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.Event, contentDescription = null, tint = empyrBaseGoldTextColor(), modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text(evt.location, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                                     }
