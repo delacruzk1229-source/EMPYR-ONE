@@ -13,6 +13,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.DoneAll
@@ -133,7 +135,6 @@ fun MessagingInboxScreen(
 
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
-    var search by remember { mutableStateOf("") }
     var showNewChat by remember { mutableStateOf(false) }
     var showCreateGroup by remember { mutableStateOf(false) }
     var selectedConversationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -144,18 +145,6 @@ fun MessagingInboxScreen(
     val selectionMode = selectedConversationIds.isNotEmpty()
     val visibleConversations = conversations.filter { (currentUserId in it.archivedFor) == showArchived }
     val selectedConversations = visibleConversations.filter { it.id in selectedConversationIds }
-    val filtered = remember(visibleConversations, search) {
-        if (search.isBlank()) visibleConversations
-        else visibleConversations.filter { conv ->
-            val title = if (conv.isGroup || conv.id.startsWith("grp_") || !conv.groupName.isNullOrBlank()) {
-                conv.groupName.orEmpty()
-            } else {
-                conv.participantNames.entries.firstOrNull { it.key != currentUserId }?.value.orEmpty()
-            }
-            title.contains(search, ignoreCase = true) || conv.lastMessage.contains(search, ignoreCase = true)
-        }
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -211,18 +200,6 @@ fun MessagingInboxScreen(
             }
         }
 
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            placeholder = { Text("Search by EMPYR Screen Name...") },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .testTag("messages_search_input")
-        )
-
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
@@ -232,11 +209,11 @@ fun MessagingInboxScreen(
                 is UiState.Loading -> EmpyrLoadingBox("Loading conversations...")
                 is UiState.Error -> EmpyrErrorBanner(conversationsState.message, Modifier.padding(16.dp))
                 is UiState.Success -> {
-                    if (filtered.isEmpty()) {
+                    if (visibleConversations.isEmpty()) {
                         EmpyrEmptyState(
                             icon = Icons.Default.Chat,
                             title = "No Conversations Yet",
-                            description = "Search for an approved member by EMPYR Screen Name to start a private message.",
+                            description = "Start a private conversation with an approved member or create a group chat.",
                             actionLabel = "Start Chat",
                             onAction = { showNewChat = true }
                         )
@@ -245,7 +222,7 @@ fun MessagingInboxScreen(
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(filtered, key = { it.id }) { conv ->
+                            items(visibleConversations, key = { it.id }) { conv ->
                                 val otherUid = conv.participantUids.firstOrNull { it != currentUserId }.orEmpty()
                                 val isGroupConversation = conv.isGroup || conv.id.startsWith("grp_") || !conv.groupName.isNullOrBlank()
                                 val displayName = if (isGroupConversation) {
@@ -268,7 +245,7 @@ fun MessagingInboxScreen(
                                 }
                                 val unread = conv.unreadCounts[currentUserId] ?: 0L
                                 val selected = conv.id in selectedConversationIds
-                                EmpyrSurfaceCard(onClick = null, modifier = Modifier.combinedClickable(
+                                EmpyrSurfaceCard(featured = unread > 0, onClick = null, modifier = Modifier.combinedClickable(
                                     onClick = { if (selectionMode) selectedConversationIds = if (selected) selectedConversationIds - conv.id else selectedConversationIds + conv.id else onOpenConversation(conv) },
                                     onLongClick = { selectedConversationIds = selectedConversationIds + conv.id }
                                 )) {
@@ -292,7 +269,9 @@ fun MessagingInboxScreen(
                                                 Text(
                                                     displayName,
                                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = cs.onSurface
+                                                    color = cs.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                                 )
                                                 Text(
                                                     text = if (isGroupConversation) {
@@ -347,7 +326,12 @@ fun MessagingInboxScreen(
         AlertDialog(
             onDismissRequest = { showNewChat = false },
             containerColor = cs.surface,
-            title = { Text("Message an Approved Member", color = cs.onSurface) },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = if (dark) EmpyrGoldBright else cs.primary, modifier = Modifier.size(19.dp))
+                    Text("Message an Approved Member", color = cs.onSurface, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), maxLines = 1, softWrap = false)
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -358,11 +342,11 @@ fun MessagingInboxScreen(
                                 "Search by Empyr Name",
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
-                                fontSize = 11.sp
+                                fontSize = 13.sp
                             )
                         },
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                         shape = RoundedCornerShape(9.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = cs.surface,
@@ -373,7 +357,7 @@ fun MessagingInboxScreen(
                             unfocusedTextColor = cs.onSurface,
                             cursorColor = EmpyrGoldBright
                         ),
-                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                     )
                     if (candidates.isEmpty()) {
                         Text(
@@ -504,7 +488,8 @@ fun ChatDetailScreen(
     var showEditGroup by remember { mutableStateOf(false) }
     var showAddMembers by remember { mutableStateOf(false) }
     var showManageMembers by remember { mutableStateOf(false) }
-    var memberPendingRemoval by remember { mutableStateOf<DirectoryMember?>(null) }
+    var selectedMemberRemovalUids by remember { mutableStateOf(setOf<String>()) }
+    var confirmBulkMemberRemoval by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val visibleMessages = remember(messages) {
         messages.filterIndexed { index, message ->
@@ -574,7 +559,7 @@ fun ChatDetailScreen(
                     Text("Add members")
                 }
                 TextButton(
-                    onClick = { showManageMembers = true },
+                    onClick = { selectedMemberRemovalUids = emptySet(); showManageMembers = true },
                     modifier = Modifier.weight(1f).testTag("chat_remove_members_action")
                 ) {
                     Icon(Icons.Default.DeleteOutline, contentDescription = null)
@@ -719,7 +704,9 @@ fun ChatDetailScreen(
                                                     )
                                                 },
                                             shape = RoundedCornerShape(14.dp),
-                                            color = if (mine) EmpyrGold else cs.surfaceVariant
+                                            color = if (mine) EmpyrGold else cs.surface,
+                                            border = BorderStroke(1.dp, if (mine) EmpyrGoldBright.copy(alpha = 0.72f) else cs.outlineVariant.copy(alpha = 0.72f)),
+                                            shadowElevation = if (mine) 2.dp else 1.dp
                                         ) {
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 if (!msg.replyToMessageId.isNullOrBlank()) {
@@ -758,7 +745,9 @@ fun ChatDetailScreen(
                                                 onLongClick = { if (mine) selectedMessage = msg }
                                             ),
                                             shape = RoundedCornerShape(14.dp),
-                                            color = if (mine) EmpyrGold else cs.surfaceVariant
+                                            color = if (mine) EmpyrGold else cs.surface,
+                                            border = BorderStroke(1.dp, if (mine) EmpyrGoldBright.copy(alpha = 0.72f) else cs.outlineVariant.copy(alpha = 0.72f)),
+                                            shadowElevation = if (mine) 2.dp else 1.dp
                                         ) {
                                             Text(
                                                 text = msg.body,
@@ -1043,70 +1032,69 @@ fun ChatDetailScreen(
             AlertDialog(
                 onDismissRequest = { showManageMembers = false },
                 containerColor = cs.surface,
-                title = { Text("Group Members", color = cs.onSurface) },
+                title = { Text("Remove Group Members", color = cs.onSurface) },
                 text = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            "Remove a member from this group. Their account and other conversations will remain unchanged.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant
-                        )
+                    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Select one or more members to remove. Their accounts and other conversations will remain unchanged.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         if (currentMembers.isEmpty()) {
                             Text("No other members in this group.", color = cs.onSurfaceVariant)
                         } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${selectedMemberRemovalUids.size} selected", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    selectedMemberRemovalUids = if (selectedMemberRemovalUids.size == currentMembers.size) emptySet() else currentMembers.map { it.ownerUid }.toSet()
+                                }) { Text(if (selectedMemberRemovalUids.size == currentMembers.size) "Clear all" else "Select all") }
+                            }
                             currentMembers.forEach { member ->
+                                val selected = member.ownerUid in selectedMemberRemovalUids
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        selectedMemberRemovalUids = if (selected) selectedMemberRemovalUids - member.ownerUid else selectedMemberRemovalUids + member.ownerUid
+                                    },
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    MemberAvatarBadge(
-                                        initials = member.avatarInitials,
-                                        size = 34.dp,
-                                        photoData = member.photoData
+                                    Checkbox(
+                                        checked = selected,
+                                        onCheckedChange = { checked ->
+                                            selectedMemberRemovalUids = if (checked) selectedMemberRemovalUids + member.ownerUid else selectedMemberRemovalUids - member.ownerUid
+                                        }
                                     )
+                                    MemberAvatarBadge(initials = member.avatarInitials, size = 34.dp, photoData = member.photoData)
                                     Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        member.publicScreenName,
-                                        color = cs.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(onClick = { memberPendingRemoval = member }) {
-                                        Text("Remove")
-                                    }
+                                    Text(member.publicScreenName, color = cs.onSurface, modifier = Modifier.weight(1f), maxLines = 1)
                                 }
                             }
                         }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showManageMembers = false }) { Text("Done") }
+                    TextButton(enabled = selectedMemberRemovalUids.isNotEmpty(), onClick = { confirmBulkMemberRemoval = true }) {
+                        Text("Remove ${selectedMemberRemovalUids.size}")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showManageMembers = false; selectedMemberRemovalUids = emptySet() }) { Text("Done") }
                 }
             )
         }
 
-        memberPendingRemoval?.let { member ->
+        if (confirmBulkMemberRemoval) {
             AlertDialog(
-                onDismissRequest = { memberPendingRemoval = null },
+                onDismissRequest = { confirmBulkMemberRemoval = false },
                 containerColor = cs.surface,
-                title = { Text("Remove group member?", color = cs.onSurface) },
+                title = { Text("Remove ${selectedMemberRemovalUids.size} members?", color = cs.onSurface) },
                 text = {
-                    Text(
-                        "Remove ${member.publicScreenName} from this group? Their account will not be deleted.",
-                        color = cs.onSurfaceVariant
-                    )
+                    Text("These members will be removed from this group only. Their EMPYR accounts and other conversations will remain unchanged.", color = cs.onSurfaceVariant)
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        memberPendingRemoval = null
-                        onRemoveGroupMember(conversation.id, member.ownerUid)
-                    }) { Text("Remove") }
+                        selectedMemberRemovalUids.forEach { uid -> onRemoveGroupMember(conversation.id, uid) }
+                        selectedMemberRemovalUids = emptySet()
+                        confirmBulkMemberRemoval = false
+                        showManageMembers = false
+                    }) { Text("Remove", color = cs.error) }
                 },
-                dismissButton = {
-                    TextButton(onClick = { memberPendingRemoval = null }) { Text("Cancel") }
-                }
+                dismissButton = { TextButton(onClick = { confirmBulkMemberRemoval = false }) { Text("Cancel") } }
             )
         }
 
