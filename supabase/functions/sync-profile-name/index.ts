@@ -56,6 +56,7 @@ Deno.serve(async (req: Request) => {
     const displayName = cleanString(body.displayName, 100, "Display name", 2);
     const screenName = cleanString(body.empyrScreenName ?? body.screenName, 100, "EMPYR Screen Name", 2);
     const fullName = cleanString(body.fullName, 100, "Full name", 0);
+    const username = cleanString(body.username, 40, "Username", 3);
     const bio = cleanString(body.bio, 500, "Bio", 0);
     const phone = cleanString(body.phone, 40, "Phone", 0);
     const position = cleanString(body.position, 100, "Position", 0);
@@ -66,6 +67,7 @@ Deno.serve(async (req: Request) => {
     if (displayName !== undefined) profile.displayName = displayName;
     if (screenName !== undefined) profile.empyrScreenName = screenName;
     if (fullName !== undefined) profile.fullName = fullName;
+    if (username !== undefined) profile.username = username;
     if (bio !== undefined) profile.bio = bio;
     if (phone !== undefined) profile.phone = phone;
     if (position !== undefined) profile.position = position;
@@ -102,7 +104,6 @@ Deno.serve(async (req: Request) => {
     if (effectiveName) {
       profile.displayName = effectiveName;
       profile.empyrScreenName = effectiveName;
-      profile.fullName = effectiveName;
       profile.avatarInitials = initialsFor(effectiveName);
     }
     if (Object.keys(profile).length === 0) return json({ error: "No editable profile fields were supplied" }, 400);
