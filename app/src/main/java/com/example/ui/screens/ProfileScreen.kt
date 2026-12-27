@@ -710,7 +710,7 @@ private fun NameChangeRequestsDialog(
                                         Text(
                                             request.field.replace('_', ' '),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = EmpyrGoldBright
+                                            color = empyrGoldTextColor()
                                         )
                                         Text("Current: ${request.currentValue}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                                         Text("Requested: ${request.requestedValue}", style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
@@ -719,7 +719,7 @@ private fun NameChangeRequestsDialog(
                                                 Text("REJECT", color = EmpyrUrgent)
                                             }
                                             TextButton(onClick = { onReview(request, true) }) {
-                                                Text("APPROVE", color = EmpyrGoldBright)
+                                                Text("APPROVE", color = empyrGoldTextColor())
                                             }
                                         }
                                     }
@@ -731,7 +731,7 @@ private fun NameChangeRequestsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("CLOSE", color = EmpyrGoldBright) }
+            TextButton(onClick = onDismiss) { Text("CLOSE", color = empyrGoldTextColor()) }
         }
     )
 }
