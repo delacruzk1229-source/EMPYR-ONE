@@ -367,13 +367,13 @@ fun ProfileScreen(
                                 Spacer(Modifier.height(6.dp))
                                 DetailInfoRow("Full Name", (profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName).formalDisplayText())
                                 DetailInfoRow("EMPYR Screen Name", profile.publicScreenName.formalDisplayText())
-                                DetailInfoRow("Username", profile.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Not set")
+                                DetailInfoRow("Username", profile.username?.takeIf { it.isNotBlank() }?.lowercase()?.let { "@$it" } ?: "Not set")
                                 DetailInfoRow("Member ID", profile.memberId)
                                 DetailInfoRow("Position", profile.position.formalDisplayText())
                                 DetailInfoRow("Starship", OFFICIAL_STARSHIP_NAME)
                                 DetailInfoRow("Tier", profile.tier.formalDisplayText())
                                 DetailInfoRow("Status", profile.membershipStatus.formalDisplayText())
-                                DetailInfoRow("Email", profile.email ?: "Not provided")
+                                DetailInfoRow("Email", profile.email?.lowercase() ?: "Not provided")
                                 DetailInfoRow("Phone", profile.phone?.takeIf { it.isNotBlank() } ?: "Not provided")
                                 val bdayText = if (profile.birthdayMonth != null && profile.birthdayDay != null) {
                                     val monthName = runCatching {
@@ -385,7 +385,7 @@ fun ProfileScreen(
                                 Spacer(Modifier.height(10.dp))
                                 GoldHairlineDivider()
                                 Spacer(Modifier.height(10.dp))
-                                Text("BIO", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGold else cs.primary)
+                                Text("Bio", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGold else cs.primary)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     profile.bio.ifBlank { "Add a short bio to personalize your profile." },
