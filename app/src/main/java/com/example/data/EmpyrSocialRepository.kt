@@ -349,6 +349,17 @@ class EmpyrSocialRepository(
                     )
                 ).await()
             }
+            // The Profile screen reads birthday fields from users/{uid}, not only birthdays/{uid}.
+            // Keep the canonical member profile in sync so the saved birthday appears immediately.
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "birthdayMonth" to month.coerceIn(1L, 12L),
+                    "birthdayDay" to day.coerceIn(1L, 31L),
+                    "hideBirthday" to hidden,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
             val sync = SupabaseProfileSync.sync(
                 auth,
                 JSONObject()
