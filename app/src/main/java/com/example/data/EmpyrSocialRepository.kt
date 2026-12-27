@@ -906,6 +906,7 @@ class EmpyrSocialRepository(
             return Result.failure(IllegalArgumentException("Image is too large. Please choose a smaller image."))
         }
         return try {
+            ensureConversationDocument(conv)
             val msgId = "msg_${shortId()}"
             SupabaseRestClient(auth).rpc(
                 "send_empyr_message",
