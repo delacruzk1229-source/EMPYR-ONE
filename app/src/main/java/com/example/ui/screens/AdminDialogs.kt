@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -339,7 +340,8 @@ fun CreateEventDialog(
 ) {
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var dateLabel by remember { mutableStateOf("Jun 12, 2027") }
+    var selectedDateMillis by remember { mutableStateOf(empyrDateMillis(2027, 6, 12)) }
+    val dateLabel = selectedDateMillis?.let(::empyrFormatDate).orEmpty()
     var timeLabel by remember { mutableStateOf("18:30 CET") }
     var location by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("SUMMIT") }
@@ -359,7 +361,13 @@ fun CreateEventDialog(
                 OutlinedTextField(title, { title = it }, label = { Text("Event Title") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(location, { location = it }, label = { Text("Venue / Location") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(dateLabel, { dateLabel = it }, label = { Text("Date") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
+                    EmpyrCalendarDateField(
+                        value = dateLabel,
+                        initialDateMillis = selectedDateMillis,
+                        label = "Date",
+                        onDateSelected = { selectedDateMillis = it },
+                        modifier = Modifier.weight(1f)
+                    )
                     OutlinedTextField(timeLabel, { timeLabel = it }, label = { Text("Time") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -373,7 +381,7 @@ fun CreateEventDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = title.trim().length >= 2 && location.isNotBlank() && dateLabel.isNotBlank(),
+                enabled = title.trim().length >= 2 && location.isNotBlank() && selectedDateMillis != null,
                 onClick = { onCreate(title, description, dateLabel, timeLabel, location, category, starshipId, capacity.toLongOrNull() ?: 100L, dressCode) }
             ) { Text("CREATE", color = EmpyrGoldBright) }
         },
