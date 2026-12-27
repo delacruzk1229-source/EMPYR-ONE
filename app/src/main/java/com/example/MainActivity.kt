@@ -95,9 +95,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // The explicit launch trigger covers the first frame even if ON_RESUME was missed.
+            // Check on launch, then periodically while the app remains open.
+            // The cooldown prevents duplicate checks when the lifecycle also resumes.
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 startUpdateCheck()
+                while (true) {
+                    delay(UPDATE_CHECK_INTERVAL_MS)
+                    startUpdateCheck()
+                }
             }
 
             // Also check again when the user returns to the foreground, respecting the cooldown.
@@ -275,6 +280,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val PREFS_NAME = "empyr_prefs"
         const val KEY_THEME_MODE = "theme_mode"
-        private const val UPDATE_CHECK_COOLDOWN_MS = 15 * 60 * 1_000L
+        private const val UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1_000L
+        private const val UPDATE_CHECK_COOLDOWN_MS = UPDATE_CHECK_INTERVAL_MS
     }
 }
