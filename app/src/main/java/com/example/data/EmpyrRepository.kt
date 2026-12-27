@@ -548,92 +548,18 @@ class EmpyrRepository(
         approve: Boolean,
         reviewerName: String
     ): Result<Unit> {
-        val reviewerUid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        if (auth.currentUser?.uid.isNullOrBlank()) {
+            return Result.failure(IllegalStateException("Not signed in"))
+        }
         if (request.id.isBlank() || request.requesterUid.isBlank()) {
             return Result.failure(IllegalArgumentException("Invalid name change request."))
         }
-        return try {
-            val requestRef = db.collection("nameChangeRequests").document(request.id)
-            val freshRequest = requestRef.get().await()
-            require(freshRequest.exists() && freshRequest.getString("status") == "PENDING") {
-                "This request has already been reviewed."
-            }
-            val field = freshRequest.getString("field").orEmpty()
-            val requestedValue = freshRequest.getString("requestedValue").orEmpty().trim().take(100)
-            require(field in setOf("FULL_NAME", "EMPYR_SCREEN_NAME") && requestedValue.length >= 2) {
-                "This name change request is invalid."
-            }
-
-            val batch = db.batch()
-            val userRef = db.collection("users").document(request.requesterUid)
-            if (approve) {
-                val target = userRef.get().await()
-                require(target.exists()) { "The member profile no longer exists." }
-                if (field == "FULL_NAME") {
-                    require(target.getBoolean("fullNameEditUsed") != true) {
-                        "The member has already used their one-time Full Name edit."
-                    }
-                    batch.update(userRef, mapOf(
-                        "fullName" to requestedValue,
-                        "fullNameEditUsed" to true,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    ))
-                } else {
-                    batch.update(userRef, mapOf(
-                        "empyrScreenName" to requestedValue,
-                        "displayName" to requestedValue,
-                        "avatarInitials" to computeInitials(requestedValue),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    ))
-                }
-            }
-            batch.update(requestRef, mapOf(
-                "status" to if (approve) "APPROVED" else "REJECTED",
-                "reviewerUid" to reviewerUid,
-                "reviewerName" to reviewerName.take(100),
-                "updatedAt" to FieldValue.serverTimestamp()
-            ))
-            batch.commit().await()
-
-            if (approve) {
-                runCatching {
-                    val directory = db.collection("directory").whereEqualTo("ownerUid", request.requesterUid).get().await()
-                    directory.documents.forEach { doc ->
-                        val updates = if (field == "FULL_NAME") {
-                            mapOf("fullName" to requestedValue, "updatedAt" to FieldValue.serverTimestamp())
-                        } else {
-                            mapOf(
-                                "empyrScreenName" to requestedValue,
-                                "avatarInitials" to computeInitials(requestedValue),
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
-                        }
-                        doc.reference.update(updates).await()
-                    }
-                }
-                if (field == "EMPYR_SCREEN_NAME") {
-                    runCatching {
-                        db.collection("verificationTokens").whereEqualTo("userId", request.requesterUid).get().await()
-                            .documents.forEach { it.reference.update("empyrScreenName", requestedValue).await() }
-                    }
-                }
-                val syncPayload = if (field == "FULL_NAME") {
-                    JSONObject().put("fullName", requestedValue)
-                } else {
-                    JSONObject().put("empyrScreenName", requestedValue)
-                        .put("displayName", requestedValue)
-                        .put("avatarInitials", computeInitials(requestedValue))
-                }
-                val sync = syncEditableProfile(syncPayload)
-                if (sync.isFailure) Log.w("EmpyrRepository", "Approved name change saved; Supabase mirror sync pending", sync.exceptionOrNull())
-            }
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, "nameChangeRequests/${request.id}")
-            Result.failure(e)
-        }
+        return SupabaseProfileSync.reviewNameChange(
+            auth = auth,
+            requestId = request.id,
+            approve = approve,
+            reviewerName = reviewerName
+        )
     }
 
     suspend fun updateOwnProfile(
