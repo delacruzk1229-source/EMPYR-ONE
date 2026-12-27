@@ -721,102 +721,38 @@ class EmpyrRepository(
 
     suspend fun rsvpToEvent(event: EmpyrEvent, memberName: String, memberId: String): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val regId = "${event.id}_$uid"
-        val regPath = "eventRegistrations/$regId"
         return try {
             require(event.id.isNotBlank()) { "Event ID missing." }
-            val regRef = db.collection("eventRegistrations").document(regId)
-            val existing = regRef.get().await()
-            if (existing.exists()) {
-                val prevStatus = existing.getString("attendanceStatus")
-                regRef.update(
-                    mapOf(
-                        "attendanceStatus" to "REGISTERED",
-                        "memberName" to memberName.take(100),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-                if (prevStatus == "CANCELLED") {
-                    db.collection("events").document(event.id).update(
-                        mapOf(
-                            "registeredCount" to event.registeredCount + 1L,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                }
-            } else {
-                val payload = mapOf(
-                    "userId" to uid,
-                    "eventId" to event.id,
-                    "eventTitle" to event.title.take(160),
-                    "memberName" to memberName.take(100),
-                    "memberId" to memberId.take(40),
-                    "attendanceStatus" to "REGISTERED",
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                regRef.set(payload).await()
-                db.collection("events").document(event.id).update(
-                    mapOf(
-                        "registeredCount" to event.registeredCount + 1L,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
+            val client = SupabaseRestClient(auth)
+            val existing = client.select("event_registrations", mapOf("id" to "eq.${event.id}_$uid", "user_id" to "eq.$uid"), limit = 1)
+            val p = existing.optJSONObject(0)?.let(::rowPayload) ?: JSONObject()
+            p.put("eventTitle", event.title.take(160)).put("memberName", memberName.trim().take(100)).put("memberId", memberId.trim().take(40))
+            client.upsert("event_registrations",
+                JSONObject().put("id", "${event.id}_$uid").put("user_id", uid).put("event_id", event.id)
+                    .put("attendance_status", "REGISTERED").put("payload", p)
+                    .put("updated_at", java.time.Instant.now().toString()), onConflict = "id")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, regPath)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun checkInEvent(registration: EventRegistration): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val path = "eventRegistrations/${registration.id}"
+        requireUserId()
         return try {
-            db.collection("eventRegistrations").document(registration.id).update(
-                mapOf(
-                    "attendanceStatus" to "CHECKED_IN",
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val updated = SupabaseRestClient(auth).update("event_registrations", mapOf("id" to "eq.${registration.id}"),
+                JSONObject().put("attendance_status", "CHECKED_IN").put("updated_at", java.time.Instant.now().toString()))
+            if (updated.length() == 0) throw IllegalStateException("Registration not found or permission denied.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun cancelEventRsvp(event: EmpyrEvent, registration: EventRegistration): Result<Unit> {
-        val path = "eventRegistrations/${registration.id}"
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         return try {
-            db.collection("eventRegistrations").document(registration.id).update(
-                mapOf(
-                    "attendanceStatus" to "CANCELLED",
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            if (event.registeredCount > 0L) {
-                db.collection("events").document(event.id).update(
-                    mapOf(
-                        "registeredCount" to (event.registeredCount - 1L).coerceAtLeast(0L),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
+            val updated = SupabaseRestClient(auth).update("event_registrations",
+                mapOf("id" to "eq.${registration.id}", "user_id" to "eq.$uid"),
+                JSONObject().put("attendance_status", "CANCELLED").put("updated_at", java.time.Instant.now().toString()))
+            if (updated.length() == 0) throw IllegalStateException("Registration not found or permission denied.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     // --- ADMIN OPERATIONS ---
 
     suspend fun seedSampleDataIfNeeded(adminName: String, force: Boolean = false): Result<Int> {
@@ -1077,129 +1013,63 @@ class EmpyrRepository(
     }
 
     suspend fun createEvent(
-        title: String,
-        description: String,
-        dateLabel: String,
-        timeLabel: String,
-        location: String,
-        category: String,
-        starshipId: String,
-        capacity: Long,
-        dressCode: String,
-        adminName: String,
-        photoUrl: String = ""
+        title: String, description: String, dateLabel: String, timeLabel: String, location: String,
+        category: String, starshipId: String, capacity: Long, dressCode: String, adminName: String, photoUrl: String = ""
     ): Result<Unit> {
-        val uid = requireUserId()
         val id = "evt_${shortId()}"
-        val path = "events/$id"
         return try {
             require(title.trim().length >= 2) { "Event title is required." }
             require(dateLabel.trim().isNotEmpty()) { "Event date is required." }
             require(location.trim().isNotEmpty()) { "Location is required." }
-            db.collection("events").document(id).set(
-                mapOf(
-                    "title" to title.trim().take(160),
-                    "description" to description.trim().take(2000),
-                    "dateLabel" to dateLabel.trim().take(80),
-                    "timeLabel" to timeLabel.trim().take(60),
-                    "location" to location.trim().take(160),
-                    "category" to category,
-                    "starshipId" to starshipId.take(128),
-                    "capacity" to capacity.coerceIn(1L, 50000L),
-                    "registeredCount" to 0L,
-                    "dressCode" to dressCode.trim().ifBlank { "Business Formal" }.take(80),
-                    "photoUrl" to photoUrl.take(1000),
-                    "status" to "UPCOMING",
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            SupabaseRestClient(auth).insert("events",
+                JSONObject().put("id", id).put("starship_id", starshipId.take(128))
+                    .put("capacity", capacity.coerceIn(1L, 50000L).toInt()).put("registered_count", 0).put("status", "UPCOMING")
+                    .put("payload", JSONObject().put("title", title.trim().take(160))
+                        .put("description", description.trim().take(2000)).put("dateLabel", dateLabel.trim().take(80))
+                        .put("timeLabel", timeLabel.trim().take(60)).put("location", location.trim().take(160))
+                        .put("category", category).put("dressCode", dressCode.trim().ifBlank { "Business Formal" }.take(80))
+                        .put("photoUrl", photoUrl.take(1000))))
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun updateEvent(
-        event: EmpyrEvent,
-        title: String,
-        description: String,
-        dateLabel: String,
-        timeLabel: String,
-        location: String,
-        category: String,
-        capacity: Long,
-        dressCode: String,
-        photoUrl: String
+        event: EmpyrEvent, title: String, description: String, dateLabel: String, timeLabel: String,
+        location: String, category: String, capacity: Long, dressCode: String, photoUrl: String
     ): Result<Unit> {
-        val path = "events/${event.id}"
         return try {
             require(title.trim().length >= 2) { "Event title is required." }
             require(dateLabel.trim().isNotEmpty()) { "Event date is required." }
             require(location.trim().isNotEmpty()) { "Location is required." }
-            db.collection("events").document(event.id).update(
-                mapOf(
-                    "title" to title.trim().take(160),
-                    "description" to description.trim().take(2000),
-                    "dateLabel" to dateLabel.trim().take(80),
-                    "timeLabel" to timeLabel.trim().take(60),
-                    "location" to location.trim().take(160),
-                    "category" to category,
-                    "capacity" to capacity.coerceIn(event.registeredCount.coerceAtLeast(1L), 50000L),
-                    "dressCode" to dressCode.trim().ifBlank { "Business Formal" }.take(80),
-                    "photoUrl" to photoUrl.take(1000),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val client = SupabaseRestClient(auth)
+            val row = client.select("events", mapOf("id" to "eq.${event.id}"), limit = 1).optJSONObject(0)
+                ?: throw IllegalStateException("Event not found.")
+            val p = rowPayload(row).put("title", title.trim().take(160)).put("description", description.trim().take(2000))
+                .put("dateLabel", dateLabel.trim().take(80)).put("timeLabel", timeLabel.trim().take(60))
+                .put("location", location.trim().take(160)).put("category", category)
+                .put("dressCode", dressCode.trim().ifBlank { "Business Formal" }.take(80)).put("photoUrl", photoUrl.take(1000))
+            val updated = client.update("events", mapOf("id" to "eq.${event.id}"),
+                JSONObject().put("payload", p).put("capacity", capacity.coerceIn(event.registeredCount.coerceAtLeast(1L),50000L).toInt())
+                    .put("updated_at", java.time.Instant.now().toString()))
+            if (updated.length() == 0) throw IllegalStateException("Event could not be updated.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun deleteEvent(event: EmpyrEvent): Result<Unit> {
-        val path = "events/${event.id}"
         return try {
-            val registrations = db.collection("eventRegistrations")
-                .whereEqualTo("eventId", event.id).get().await()
-            registrations.documents.chunked(400).forEach { chunk ->
-                db.runBatch { batch -> chunk.forEach { batch.delete(it.reference) } }.await()
-            }
-            db.collection("events").document(event.id).delete().await()
+            val deleted = SupabaseRestClient(auth).delete("events", mapOf("id" to "eq.${event.id}"))
+            if (deleted.length() == 0) throw IllegalStateException("Event not found or permission denied.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun updateEventStatus(event: EmpyrEvent, status: String, adminName: String): Result<Unit> {
-        val uid = requireUserId()
-        val path = "events/${event.id}"
+        requireUserId()
         return try {
-            db.collection("events").document(event.id).update(
-                mapOf(
-                    "status" to status,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val updated = SupabaseRestClient(auth).update("events", mapOf("id" to "eq.${event.id}"),
+                JSONObject().put("status", status).put("updated_at", java.time.Instant.now().toString()))
+            if (updated.length() == 0) throw IllegalStateException("Event could not be updated.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun updateRecognition(record: Recognition, recipientName: String, recipientMemberId: String, starshipName: String, awardTitle: String, category: String, citation: String, seasonLabel: String): Result<Unit> {
         val path = "recognitions/${record.id}"
         return try {
