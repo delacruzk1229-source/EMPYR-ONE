@@ -167,10 +167,13 @@ fun AdminConsoleScreen(
                     OutlinedGoldButton(text = "Broadcast", icon = Icons.Default.Add, onClick = { showPublishAnnouncement = true }, modifier = Modifier.fillMaxWidth())
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedGoldButton(text = "New Starship", icon = Icons.Default.Add, onClick = { showCreateStarship = true }, modifier = Modifier.weight(1f))
                     OutlinedGoldButton(text = "New Event", icon = Icons.Default.Add, onClick = { showCreateEvent = true }, modifier = Modifier.weight(1f))
-                    OutlinedGoldButton(text = "Recognition", icon = Icons.Default.Add, onClick = { showCreateRecognition = true }, modifier = Modifier.weight(1f))
                 }
-                OutlinedGoldButton(text = "Publish Resource", icon = Icons.Default.Add, onClick = { showCreateResource = true }, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedGoldButton(text = "Recognition", icon = Icons.Default.Add, onClick = { showCreateRecognition = true }, modifier = Modifier.weight(1f))
+                    OutlinedGoldButton(text = "Publish Resource", icon = Icons.Default.Add, onClick = { showCreateResource = true }, modifier = Modifier.weight(1f))
+                }
             }
         }
 
