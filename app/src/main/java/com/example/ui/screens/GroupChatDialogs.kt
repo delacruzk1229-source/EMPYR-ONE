@@ -173,7 +173,7 @@ fun CreateGroupChatDialog(
                 Text(
                     text = "Live Preview",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = EmpyrGoldBright
+                    color = empyrGoldTextColor()
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MemberAvatarBadge(
@@ -208,7 +208,7 @@ fun CreateGroupChatDialog(
                 Text(
                     text = "Members (${selectedUids.size} selected)",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = EmpyrGoldBright
+                    color = empyrGoldTextColor()
                 )
 
                 if (eligibleMembers.isEmpty()) {
@@ -369,7 +369,7 @@ fun EditGroupChatDialog(
                 Text(
                     text = "Participants (${conversation.participantUids.size})",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = EmpyrGoldBright
+                    color = empyrGoldTextColor()
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     conversation.participantUids.forEach { uid ->
