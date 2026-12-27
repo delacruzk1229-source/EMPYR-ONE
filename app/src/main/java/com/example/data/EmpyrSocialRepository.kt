@@ -628,11 +628,30 @@ class EmpyrSocialRepository(
     suspend fun deleteCommunityPost(postId: String): Result<Unit> {
         val uid = requireUserId()
         return try {
-            val deleted = SupabaseRestClient(auth).delete(
+            val client = SupabaseRestClient(auth)
+            val rows = client.select(
+                "community_posts",
+                mapOf("id" to "eq.$postId", "author_uid" to "eq.$uid"),
+                limit = 1
+            )
+            val row = rows.optJSONObject(0)
+                ?: throw IllegalStateException("You can only delete your own post.")
+            val payload = row.optJSONObject("payload") ?: JSONObject()
+            val imageIds = payload.optJSONArray("imageIds") ?: org.json.JSONArray()
+            for (index in 0 until imageIds.length()) {
+                val imageId = imageIds.optString(index)
+                if (imageId.isNotBlank()) {
+                    client.delete(
+                        "community_images",
+                        mapOf("id" to "eq.$imageId", "owner_uid" to "eq.$uid")
+                    )
+                }
+            }
+            val deleted = client.delete(
                 "community_posts",
                 mapOf("id" to "eq.$postId", "author_uid" to "eq.$uid")
             )
-            if (deleted.length() == 0) throw IllegalStateException("You can only delete your own post.")
+            if (deleted.length() == 0) throw IllegalStateException("The post could not be deleted.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
