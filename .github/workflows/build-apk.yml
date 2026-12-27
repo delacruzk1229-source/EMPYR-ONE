@@ -17,6 +17,7 @@ on:
       - fix/free-plan-admin-member-removal
       - fix/profile-name-sync-everywhere
       - empyr-ui-polish-20261227
+      - supabase-android-migration
   workflow_dispatch:
 
 permissions:
