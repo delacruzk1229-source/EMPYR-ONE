@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.empyrBaseGoldTextColor
+
 import com.example.ui.theme.empyrGoldTextColor
 import com.example.ui.theme.empyrPrimaryTextColor
 import com.example.ui.theme.empyrIvoryTextColor
