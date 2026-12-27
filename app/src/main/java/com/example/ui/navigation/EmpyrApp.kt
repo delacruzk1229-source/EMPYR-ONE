@@ -320,7 +320,7 @@ private fun AuthenticatedEmpyrShell(
     LaunchedEffect(currentUserId, postLoginStep) {
         if (postLoginStep == PostLoginStep.READY) {
             EmpyrNotificationHelper.ensureChannels(context)
-            EmpyrNotificationHelper.syncFcmToken(context, databaseId, currentUserId)
+            EmpyrNotificationHelper.syncFcmToken(context, currentUserId)
             if (!askedNotificationPermission &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !EmpyrNotificationHelper.hasNotificationPermission(context)
