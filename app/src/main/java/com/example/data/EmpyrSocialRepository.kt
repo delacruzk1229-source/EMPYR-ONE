@@ -716,15 +716,9 @@ class EmpyrSocialRepository(
         require(conv.participantUids.size == 2 && uid in conv.participantUids) {
             "A valid direct conversation is required."
         }
-        val result = client.rpc(
-            "ensure_empyr_direct_conversation",
-            JSONObject()
-                .put("p_conversation_id", conv.id)
-                .put("p_participant_uids", org.json.JSONArray(conv.participantUids.distinct()))
-        )
-        if (!result.optBoolean("ok")) {
-            throw IllegalStateException("Supabase did not confirm direct conversation setup.")
-        }
+        SupabaseProfileSync.ensureDirectConversation(
+            auth, conv.id, conv.participantUids.distinct()
+        ).getOrThrow()
     }
     @Suppress("UNUSED_PARAMETER")
     suspend fun createGroupConversation(
@@ -739,17 +733,9 @@ class EmpyrSocialRepository(
         if (uids.size < 2) return Result.failure(IllegalArgumentException("Select at least one member for the group chat."))
         val convId = "grp_${shortId()}"
         return try {
-            val result = SupabaseRestClient(auth).rpc(
-                "create_empyr_group_conversation",
-                JSONObject()
-                    .put("p_conversation_id", convId)
-                    .put("p_group_name", cleanName)
-                    .put("p_group_photo_data", groupPhotoBase64 ?: JSONObject.NULL)
-                    .put("p_member_uids", org.json.JSONArray(uids))
-            )
-            if (!result.optBoolean("ok")) {
-                throw IllegalStateException("Supabase did not confirm group creation.")
-            }
+            SupabaseProfileSync.createGroupConversation(
+                auth, convId, cleanName, groupPhotoBase64, uids
+            ).getOrThrow()
             Result.success(convId)
         } catch (e: CancellationException) {
             throw e
