@@ -757,6 +757,44 @@ class EmpyrViewModel(
         }
     }
 
+    fun adminUpdateAnnouncement(record: Announcement, title: String, body: String, category: String, priority: String, pinned: Boolean, status: String) {
+        runAction("Announcement updated.") {
+            repository.updateAnnouncement(record.id, title, body, category, priority, pinned, status)
+        }
+    }
+
+    fun adminUpdateEvent(event: EmpyrEvent, title: String, description: String, dateLabel: String, timeLabel: String, location: String, category: String, capacity: Long, dressCode: String, photoUrl: String) {
+        runAction("Event updated.") {
+            repository.updateEvent(event, title, description, dateLabel, timeLabel, location, category, capacity, dressCode, photoUrl)
+        }
+    }
+
+    fun adminDeleteEvent(event: EmpyrEvent) {
+        runAction("Event and its registrations deleted.") {
+            repository.deleteEvent(event)
+        }
+    }
+
+    fun adminUpdateRecognition(record: Recognition, recipientName: String, memberId: String, starshipName: String, awardTitle: String, category: String, citation: String, season: String) {
+        runAction("Recognition updated.") {
+            repository.updateRecognition(record, recipientName, memberId, starshipName, awardTitle, category, citation, season)
+        }
+    }
+
+    fun adminDeleteRecognition(record: Recognition) {
+        runAction("Recognition deleted.") { repository.deleteRecognition(record) }
+    }
+
+    fun adminUpdateResource(record: ResourceDocument, title: String, description: String, category: String, fileType: String, size: String, version: String, referenceCode: String, url: String) {
+        runAction("Official resource updated.") {
+            repository.updateResource(record, title, description, category, fileType, size, version, referenceCode, url)
+        }
+    }
+
+    fun adminDeleteResource(record: ResourceDocument) {
+        runAction("Official resource deleted.") { repository.deleteResource(record) }
+    }
+
     fun adminCreateEvent(
         title: String,
         description: String,
