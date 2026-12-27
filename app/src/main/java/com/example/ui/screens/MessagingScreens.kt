@@ -823,7 +823,7 @@ fun ChatDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 760.dp)
-                        .background(Color.Black)
+                        .background(Color.Transparent)
                         .pointerInput(viewingImageIndex, viewingImageGroup, zoomScale) {
                             detectHorizontalDragGestures(
                                 onDragStart = { horizontalDrag = 0f },
