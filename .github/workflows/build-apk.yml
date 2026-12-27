@@ -114,6 +114,15 @@ jobs:
             cp .env.example .env
           fi
 
+      - name: Run Android unit tests
+        run: |
+          if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            ./gradlew :app:testDebugUnitTest --no-daemon
+          else
+            gradle :app:testDebugUnitTest --no-daemon
+          fi
+
       - name: Build EMPYR CONNECT APK
         env:
           APP_VERSION_CODE: ${{ github.run_number }}
