@@ -78,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -119,6 +120,7 @@ fun MessagingInboxScreen(
     currentUserId: String,
     conversationsState: UiState<List<Conversation>>,
     directoryMembers: List<DirectoryMember>,
+    observeMessages: (String) -> Flow<List<ChatMessage>>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onStartChatWithMember: (DirectoryMember) -> Unit,
@@ -243,6 +245,8 @@ fun MessagingInboxScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(visibleConversations, key = { it.id }) { conv ->
+                                val conversationMessages by observeMessages(conv.id).collectAsStateWithLifecycle(initialValue = emptyList())
+                                val latestMessage = conversationMessages.lastOrNull()
                                 val otherUid = conv.participantUids.firstOrNull { it != currentUserId }.orEmpty()
                                 val isGroupConversation = conv.isGroup || conv.id.startsWith("grp_") || !conv.groupName.isNullOrBlank()
                                 val displayName = if (isGroupConversation) {
@@ -294,10 +298,11 @@ fun MessagingInboxScreen(
                                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                                 )
                                                 val previewText = when {
-                                                    conv.lastMessage.equals("Photo", ignoreCase = true) ->
-                                                        if (conv.lastSenderUid == currentUserId) "You sent a photo" else "You received a photo"
-                                                    conv.lastMessage.isBlank() -> "No messages yet"
-                                                    else -> conv.lastMessage
+                                                    latestMessage == null -> "No messages yet"
+                                                    !latestMessage.imageBase64.isNullOrBlank() || latestMessage.body.equals("Photo", ignoreCase = true) ->
+                                                        if (latestMessage.senderUid == currentUserId) "You sent a photo" else "You received a photo"
+                                                    latestMessage.body.isNotBlank() -> latestMessage.body
+                                                    else -> "No messages yet"
                                                 }
                                                 Text(
                                                     text = if (isGroupConversation) "${conv.participantUids.size} members • $previewText" else previewText,
@@ -531,6 +536,13 @@ fun ChatDetailScreen(
     val visibleMessages = remember(messages) {
         messages.filterIndexed { index, message ->
             message.imageGroupId.isNullOrBlank() || index == 0 || messages[index - 1].imageGroupId != message.imageGroupId
+        }
+    }
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+
+    LaunchedEffect(imeBottom, visibleMessages.size) {
+        if (imeBottom > 0 && visibleMessages.isNotEmpty()) {
+            listState.animateScrollToItem(visibleMessages.lastIndex)
         }
     }
 
