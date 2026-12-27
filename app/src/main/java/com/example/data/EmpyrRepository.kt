@@ -1025,92 +1025,55 @@ class EmpyrRepository(
     }
 
     suspend fun publishAnnouncement(
-        title: String,
-        body: String,
-        category: String,
-        priority: String,
-        pinned: Boolean,
-        status: String,
-        authorName: String,
-        authorRole: String,
-        publishedLabel: String
+        title: String, body: String, category: String, priority: String, pinned: Boolean,
+        status: String, authorName: String, authorRole: String, publishedLabel: String
     ): Result<Unit> {
         val uid = requireUserId()
         val id = "ann_${shortId()}"
-        val path = "announcements/$id"
         return try {
             require(title.trim().length >= 2) { "Title must be at least 2 characters." }
             require(body.trim().length >= 5) { "Announcement message must be at least 5 characters." }
-            db.collection("announcements").document(id).set(
-                mapOf(
-                    "title" to title.trim().take(160),
-                    "body" to body.trim().take(4000),
-                    "category" to category,
-                    "priority" to priority,
-                    "authorName" to authorName.take(100),
-                    "authorRole" to authorRole.take(100),
-                    "authorUid" to uid,
-                    "status" to status,
-                    "pinned" to pinned,
-                    "publishedLabel" to publishedLabel.take(60),
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            SupabaseRestClient(auth).insert(
+                "announcements",
+                JSONObject().put("id", id).put("author_uid", uid).put("status", status)
+                    .put("pinned", pinned)
+                    .put("payload", JSONObject()
+                        .put("title", title.trim().take(160)).put("body", body.trim().take(4000))
+                        .put("category", category).put("priority", priority)
+                        .put("authorName", authorName.trim().take(100)).put("authorRole", authorRole.trim().take(100))
+                        .put("publishedLabel", publishedLabel.take(60)))
+            )
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
 
     suspend fun updateAnnouncement(
-        id: String,
-        title: String,
-        body: String,
-        category: String,
-        priority: String,
-        pinned: Boolean,
-        status: String
+        id: String, title: String, body: String, category: String, priority: String, pinned: Boolean, status: String
     ): Result<Unit> {
-        val path = "announcements/$id"
         return try {
             require(title.trim().length >= 2) { "Title must be at least 2 characters." }
             require(body.trim().length >= 5) { "Announcement message must be at least 5 characters." }
-            db.collection("announcements").document(id).update(
-                mapOf(
-                    "title" to title.trim().take(160),
-                    "body" to body.trim().take(4000),
-                    "category" to category,
-                    "priority" to priority,
-                    "pinned" to pinned,
-                    "status" to status,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val client = SupabaseRestClient(auth)
+            val rows = client.select("announcements", mapOf("id" to "eq.$id"), limit = 1)
+            val row = rows.optJSONObject(0) ?: throw IllegalStateException("Announcement not found.")
+            val p = rowPayload(row)
+                .put("title", title.trim().take(160)).put("body", body.trim().take(4000))
+                .put("category", category).put("priority", priority)
+            val updated = client.update("announcements", mapOf("id" to "eq.$id"),
+                JSONObject().put("payload", p).put("pinned", pinned).put("status", status)
+                    .put("updated_at", java.time.Instant.now().toString()))
+            if (updated.length() == 0) throw IllegalStateException("Announcement could not be updated.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
 
     suspend fun deleteAnnouncement(id: String, title: String, adminName: String): Result<Unit> {
-        val uid = requireUserId()
-        val path = "announcements/$id"
+        requireUserId()
         return try {
-            db.collection("announcements").document(id).delete().await()
+            val deleted = SupabaseRestClient(auth).delete("announcements", mapOf("id" to "eq.$id"))
+            if (deleted.length() == 0) throw IllegalStateException("Announcement not found or permission denied.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
 
     suspend fun createEvent(
