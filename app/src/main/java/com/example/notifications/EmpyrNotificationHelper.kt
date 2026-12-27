@@ -13,10 +13,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
-import com.example.R
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
+import com.example.data.SupabaseRestClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 import com.google.firebase.messaging.FirebaseMessaging
 import java.security.MessageDigest
 
@@ -90,46 +93,43 @@ object EmpyrNotificationHelper {
         }
     }
 
-    fun syncFcmToken(context: Context, databaseId: String, uid: String) {
+    fun syncFcmToken(context: Context, uid: String) {
         if (uid.isBlank()) return
         ensureChannels(context)
         FirebaseMessaging.getInstance().token
             .addOnSuccessListener { token ->
-                if (!token.isNullOrBlank()) {
-                    persistToken(databaseId, uid, token)
-                }
+                if (!token.isNullOrBlank()) persistToken(uid, token)
             }
             .addOnFailureListener { e ->
                 Log.w(TAG, "Failed to retrieve FCM token: ${e.message}")
             }
     }
 
-    fun persistToken(databaseId: String, uid: String, token: String) {
+    fun persistToken(uid: String, token: String) {
         if (uid.isBlank() || token.isBlank()) return
-        try {
-            val tokenId = hashTokenId(token)
-            val db = FirebaseFirestore.getInstance(databaseId)
-            db.collection("users").document(uid)
-                .collection("fcmTokens").document(tokenId)
-                .set(
-                    mapOf(
-                        "token" to token,
-                        "platform" to "android",
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
+        val tokenId = hashTokenId(token)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                SupabaseRestClient(FirebaseAuth.getInstance()).upsert(
+                    "user_fcm_tokens",
+                    JSONObject()
+                        .put("id", tokenId)
+                        .put("user_id", uid)
+                        .put("platform", "ANDROID")
+                        .put("token", token)
+                        .put("payload", JSONObject().put("platform", "android"))
+                        .put("updated_at", java.time.Instant.now().toString()),
+                    onConflict = "id"
                 )
-                .addOnFailureListener { e ->
-                    Log.w(TAG, "Failed to persist FCM token: ${e.message}")
-                }
-        } catch (e: Exception) {
-            Log.w(TAG, "Error saving FCM token: ${e.message}")
+            }.onFailure { e ->
+                Log.w(TAG, "Failed to persist FCM token to Supabase: ${e.message}")
+            }
         }
     }
 
     fun persistTokenForCurrentUser(context: Context, token: String) {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
-        val databaseId = context.getString(R.string.firestore_database_id)
-        persistToken(databaseId, uid, token)
+        persistToken(uid, token)
     }
 
     private fun hashTokenId(token: String): String {
