@@ -741,6 +741,7 @@ class EmpyrSocialRepository(
             throw e
         }
     }
+    @Suppress("UNUSED_PARAMETER")
     suspend fun createGroupConversation(
         myUid: String, myScreenName: String, myInitials: String, groupName: String,
         groupPhotoBase64: String?, members: List<DirectoryMember>, myPhotoData: String? = null
@@ -748,47 +749,28 @@ class EmpyrSocialRepository(
         if (myUid != auth.currentUser?.uid) return Result.failure(IllegalStateException("Please sign in again."))
         val cleanName = groupName.trim().take(60)
         if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Please enter a group chat name."))
-        val distinctMembers = members.filter { it.ownerUid.isNotBlank() && it.ownerUid != myUid }.distinctBy { it.ownerUid }
-        if (distinctMembers.isEmpty()) return Result.failure(IllegalArgumentException("Select at least one member for the group chat."))
-        val uids = (listOf(myUid) + distinctMembers.map { it.ownerUid }).distinct().sorted()
-        val names = mutableMapOf(myUid to myScreenName.take(100))
-        val initials = mutableMapOf(myUid to myInitials.take(4))
-        val photos = mutableMapOf<String, String>(myUid to myPhotoData.orEmpty())
-        distinctMembers.forEach { member ->
-            names[member.ownerUid] = member.publicScreenName.take(100)
-            initials[member.ownerUid] = member.avatarInitials.ifBlank { "EM" }.take(4)
-            photos[member.ownerUid] = member.photoData.orEmpty()
-        }
+        val uids = (listOf(myUid) + members.map { it.ownerUid }.filter { it.isNotBlank() && it != myUid })
+            .distinct().sorted()
+        if (uids.size < 2) return Result.failure(IllegalArgumentException("Select at least one member for the group chat."))
         val convId = "grp_${shortId()}"
         return try {
-            val client = SupabaseRestClient(auth)
-            val payload = JSONObject()
-                .put("isGroup", true).put("groupName", cleanName)
-                .put("groupPhotoData", groupPhotoBase64 ?: JSONObject.NULL)
-                .put("createdByUid", myUid).put("participantUids", org.json.JSONArray(uids))
-                .put("participantNames", JSONObject(names)).put("participantInitials", JSONObject(initials))
-                .put("participantPhotos", JSONObject(photos))
-                .put("lastMessage", "$myScreenName created the group \"$cleanName\"")
-                .put("lastSenderUid", myUid).put("unreadCounts", JSONObject(uids.associateWith { 0L }))
-                .put("deletedFor", org.json.JSONArray()).put("archivedFor", org.json.JSONArray()).put("pinnedFor", org.json.JSONArray())
-            client.insert("conversations", JSONObject().put("id", convId).put("is_group", true)
-                .put("created_by_uid", myUid).put("payload", payload)
-                .put("last_message_at", java.time.Instant.now().toString()))
-            try {
-                uids.forEach { participantUid ->
-                    client.insert("conversation_participants", JSONObject()
-                        .put("conversation_id", convId).put("user_id", participantUid)
-                        .put("display_name", names[participantUid].orEmpty()).put("initials", initials[participantUid].orEmpty())
-                        .put("photo_data", photos[participantUid].orEmpty()).put("unread_count", 0)
-                        .put("deleted_for", false).put("archived", false).put("pinned", false))
-                }
-            } catch (e: Exception) {
-                runCatching { client.delete("conversation_participants", mapOf("conversation_id" to "eq.$convId")) }
-                runCatching { client.delete("conversations", mapOf("id" to "eq.$convId")) }
-                throw e
+            val result = SupabaseRestClient(auth).rpc(
+                "create_empyr_group_conversation",
+                JSONObject()
+                    .put("p_conversation_id", convId)
+                    .put("p_group_name", cleanName)
+                    .put("p_group_photo_data", groupPhotoBase64 ?: JSONObject.NULL)
+                    .put("p_member_uids", org.json.JSONArray(uids))
+            )
+            if (!result.optBoolean("ok")) {
+                throw IllegalStateException("Supabase did not confirm group creation.")
             }
             Result.success(convId)
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
     suspend fun addGroupMembers(convId: String, members: List<DirectoryMember>): Result<Unit> {
         val uid = requireUserId()
