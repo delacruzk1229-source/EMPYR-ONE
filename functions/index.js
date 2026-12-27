@@ -1,7 +1,6 @@
 const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
-const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 
@@ -50,25 +49,6 @@ async function sendToUserTokens(userId, payload) {
   });
   await Promise.all(removals);
 }
-
-// Assign only the standard Supabase role to the authenticated caller.
-// This never grants EMPYR administrator privileges and preserves other custom claims.
-exports.ensureSupabaseAuthenticatedRole = onCall(
-  { region: "us-central1" },
-  async (request) => {
-    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const auth = getAuth();
-    const uid = request.auth.uid;
-    const user = await auth.getUser(uid);
-    const claims = user.customClaims || {};
-    if (claims.role && claims.role !== "authenticated") {
-      throw new HttpsError("failed-precondition", "Existing role claim requires administrator review.");
-    }
-    if (claims.role === "authenticated") return { updated: false, tokenRefreshRequired: false };
-    await auth.setCustomUserClaims(uid, { ...claims, role: "authenticated" });
-    return { updated: true, tokenRefreshRequired: true };
-  }
-);
 
 // 1. Direct Messages & Group Chats
 exports.onNewChatMessage = onDocumentCreated(
