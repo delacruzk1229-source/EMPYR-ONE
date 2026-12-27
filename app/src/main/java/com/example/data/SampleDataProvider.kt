@@ -1,7 +1,5 @@
 package com.example.data
 
-import com.google.firebase.firestore.FieldValue
-
 object SampleDataProvider {
 
     fun starships(): List<Pair<String, Map<String, Any>>> = listOf(
@@ -17,8 +15,6 @@ object SampleDataProvider {
             "specialty" to "Executive Governance & Diplomacy",
             "headquarters" to "Geneva, Switzerland",
             "status" to "ACTIVE",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "starship_solstice" to mapOf(
             "name" to "Solstice Meridian",
@@ -32,8 +28,6 @@ object SampleDataProvider {
             "specialty" to "Global Ventures & Innovation",
             "headquarters" to "Singapore",
             "status" to "ACTIVE",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "starship_obsidian" to mapOf(
             "name" to "Obsidian Crown",
@@ -47,8 +41,6 @@ object SampleDataProvider {
             "specialty" to "Capital Advisory & Technology",
             "headquarters" to "New York, USA",
             "status" to "ACTIVE",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "starship_helios" to mapOf(
             "name" to "Helios Horizon",
@@ -62,8 +54,6 @@ object SampleDataProvider {
             "specialty" to "Arts, Design & Legacy",
             "headquarters" to "London, United Kingdom",
             "status" to "CHARTERING",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         )
     )
 
@@ -83,8 +73,6 @@ object SampleDataProvider {
             "awardsCount" to 6L,
             "bio" to "Founding commander of Aurelia Vanguard specializing in sovereign institutional strategy and international partnerships.",
             "avatarInitials" to "EV",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "dir_kenji_takahashi" to mapOf(
             "ownerUid" to "",
@@ -101,8 +89,6 @@ object SampleDataProvider {
             "awardsCount" to 5L,
             "bio" to "Architect of the Asia-Pacific venture network connecting emerging innovators with global mentors.",
             "avatarInitials" to "KT",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "dir_marcus_sterling" to mapOf(
             "ownerUid" to "",
@@ -119,8 +105,6 @@ object SampleDataProvider {
             "awardsCount" to 4L,
             "bio" to "Managing partner guiding long-horizon investments and technology governance across EMPYR chapters.",
             "avatarInitials" to "MS",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "dir_camille_laurent" to mapOf(
             "ownerUid" to "",
@@ -137,8 +121,6 @@ object SampleDataProvider {
             "awardsCount" to 3L,
             "bio" to "Creative director and curator leading EMPYR's global architectural and cultural fellowships.",
             "avatarInitials" to "CL",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "dir_isabella_reyes" to mapOf(
             "ownerUid" to "",
@@ -155,8 +137,6 @@ object SampleDataProvider {
             "awardsCount" to 2L,
             "bio" to "Leads international summit hospitality, executive protocols, and diplomatic guest delegations.",
             "avatarInitials" to "IR",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "dir_julian_mercer" to mapOf(
             "ownerUid" to "",
@@ -173,8 +153,6 @@ object SampleDataProvider {
             "awardsCount" to 2L,
             "bio" to "Custodian of the EMPYR International Charter, resolutions, and official organizational records.",
             "avatarInitials" to "JM",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "dir_amara_okonkwo" to mapOf(
             "ownerUid" to "",
@@ -191,8 +169,6 @@ object SampleDataProvider {
             "awardsCount" to 4L,
             "bio" to "Award-winning educator spearheading EMPYR scholarship endowments and leadership residencies.",
             "avatarInitials" to "AO",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "dir_daniel_chen" to mapOf(
             "ownerUid" to "",
@@ -209,8 +185,6 @@ object SampleDataProvider {
             "awardsCount" to 1L,
             "bio" to "Oversees security standards and digital member credentialing across international chapters.",
             "avatarInitials" to "DC",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         )
     )
 
@@ -226,8 +200,6 @@ object SampleDataProvider {
             "status" to "PUBLISHED",
             "pinned" to true,
             "publishedLabel" to "Dec 24, 2026",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "ann_charter_v4" to mapOf(
             "title" to "Ratification of Charter Revision v4.2",
@@ -240,8 +212,6 @@ object SampleDataProvider {
             "status" to "PUBLISHED",
             "pinned" to true,
             "publishedLabel" to "Dec 18, 2026",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "ann_helios_charter" to mapOf(
             "title" to "Starship Helios Horizon Enters Final Charter Phase",
@@ -254,8 +224,6 @@ object SampleDataProvider {
             "status" to "PUBLISHED",
             "pinned" to false,
             "publishedLabel" to "Dec 12, 2026",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "ann_laureates_open" to mapOf(
             "title" to "2027 Honors & Recognition Nominations Now Open",
@@ -268,8 +236,6 @@ object SampleDataProvider {
             "status" to "PUBLISHED",
             "pinned" to false,
             "publishedLabel" to "Dec 04, 2026",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         )
     )
 
@@ -286,8 +252,6 @@ object SampleDataProvider {
             "registeredCount" to 184L,
             "dressCode" to "Black Tie & Gold",
             "status" to "UPCOMING",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "evt_apac_summit" to mapOf(
             "title" to "Solstice Meridian Executive Forum",
@@ -301,8 +265,6 @@ object SampleDataProvider {
             "registeredCount" to 76L,
             "dressCode" to "Executive Formal",
             "status" to "UPCOMING",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "evt_obsidian_briefing" to mapOf(
             "title" to "Q1 Global Strategy & Governance Briefing",
@@ -316,8 +278,6 @@ object SampleDataProvider {
             "registeredCount" to 142L,
             "dressCode" to "Business Attire",
             "status" to "UPCOMING",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "evt_helios_workshop" to mapOf(
             "title" to "Architecture of Legacy Colloquium",
@@ -331,8 +291,6 @@ object SampleDataProvider {
             "registeredCount" to 39L,
             "dressCode" to "Smart Formal",
             "status" to "UPCOMING",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "evt_winter_convocation" to mapOf(
             "title" to "2026 Winter Leadership Convocation",
@@ -346,8 +304,6 @@ object SampleDataProvider {
             "registeredCount" to 168L,
             "dressCode" to "Evening Formal",
             "status" to "COMPLETED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         )
     )
 
@@ -361,8 +317,6 @@ object SampleDataProvider {
             "citation" to "Conferred for extraordinary stewardship in building EMPYR International's foundational European council and mentoring over thirty executive officers.",
             "seasonLabel" to "2026 Honors",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "rec_innovation_vanguard" to mapOf(
             "recipientName" to "Kenji Takahashi",
@@ -373,8 +327,6 @@ object SampleDataProvider {
             "citation" to "Recognized for pioneering cross-regional venture fellowships linking emerging Asia-Pacific founders with global philanthropic patrons.",
             "seasonLabel" to "2026 Honors",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "rec_sovereign_service" to mapOf(
             "recipientName" to "Dr. Amara Okonkwo",
@@ -385,8 +337,6 @@ object SampleDataProvider {
             "citation" to "Awarded for establishing the 2026 International Scholarship Endowment supporting emerging scholars across four continents.",
             "seasonLabel" to "2026 Honors",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "rec_excellence_protocol" to mapOf(
             "recipientName" to "Isabella Reyes",
@@ -397,8 +347,6 @@ object SampleDataProvider {
             "citation" to "Honored for impeccable diplomatic orchestration across three international summits with record member satisfaction.",
             "seasonLabel" to "2026 Honors",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "rec_leadership_pillar" to mapOf(
             "recipientName" to "Marcus Sterling",
@@ -409,8 +357,6 @@ object SampleDataProvider {
             "citation" to "For exemplary governance and capital advisory stewardship expanding the Obsidian Crown fellowship by 40% in twelve months.",
             "seasonLabel" to "2025 Honors",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         )
     )
 
@@ -425,8 +371,6 @@ object SampleDataProvider {
             "referenceCode" to "EMP-GOV-001",
             "downloadUrl" to "https://empyr.international/resources/charter-v4-2.pdf",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "res_protocol_handbook" to mapOf(
             "title" to "Executive Protocol & Conduct Handbook",
@@ -438,8 +382,6 @@ object SampleDataProvider {
             "referenceCode" to "EMP-GDL-014",
             "downloadUrl" to "https://empyr.international/resources/protocol-handbook.pdf",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "res_nomination_form" to mapOf(
             "title" to "2027 Fellowship & Honors Nomination Form",
@@ -451,8 +393,6 @@ object SampleDataProvider {
             "referenceCode" to "EMP-FRM-007",
             "downloadUrl" to "https://empyr.international/resources/nomination-dossier.docx",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "res_annual_report" to mapOf(
             "title" to "2026 Annual Sovereign Report",
@@ -464,8 +404,6 @@ object SampleDataProvider {
             "referenceCode" to "EMP-RPT-026",
             "downloadUrl" to "https://empyr.international/resources/annual-report-2026.pdf",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "res_brand_kit" to mapOf(
             "title" to "Official Brand & Emblem Standards Kit",
@@ -477,8 +415,6 @@ object SampleDataProvider {
             "referenceCode" to "EMP-BRD-003",
             "downloadUrl" to "https://empyr.international/resources/brand-kit.zip",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         ),
         "res_budget_template" to mapOf(
             "title" to "Starship Annual Allocation Worksheet",
@@ -490,8 +426,6 @@ object SampleDataProvider {
             "referenceCode" to "EMP-FIN-011",
             "downloadUrl" to "https://empyr.international/resources/allocation-worksheet.xlsx",
             "status" to "PUBLISHED",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
         )
     )
 }
