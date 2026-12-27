@@ -576,6 +576,37 @@ class EmpyrViewModel(
         }
     }
 
+    fun removeGroupMembers(convId: String, memberUids: List<String>) {
+        if (!canManageGroupChats()) {
+            _statusMessage.tryEmit("Only Admin, Founder, Co-Founder, and Commander can manage group members.")
+            return
+        }
+        val uniqueUids = memberUids.filter { it.isNotBlank() }.distinct()
+        if (uniqueUids.isEmpty()) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            var removedCount = 0
+            var lastError: Throwable? = null
+            try {
+                uniqueUids.forEach { uid ->
+                    socialRepository.removeGroupMember(convId, uid).fold(
+                        onSuccess = { removedCount++ },
+                        onFailure = { lastError = it }
+                    )
+                }
+            } finally {
+                _isBusy.value = false
+            }
+            if (removedCount == uniqueUids.size) {
+                _statusMessage.tryEmit("Removed $removedCount members from the group chat.")
+            } else if (removedCount == 0 && lastError != null) {
+                _statusMessage.tryEmit(friendlyFirestoreMessage(lastError!!))
+            } else {
+                _statusMessage.tryEmit("Removed $removedCount of ${uniqueUids.size} selected members. Please review the group and retry any remaining removals.")
+            }
+        }
+    }
+
     fun updateGroupDetails(convId: String, groupName: String, groupPhotoBase64: String?) {
         runAction("Group chat updated.") {
             socialRepository.updateGroupDetails(convId, groupName, groupPhotoBase64)
