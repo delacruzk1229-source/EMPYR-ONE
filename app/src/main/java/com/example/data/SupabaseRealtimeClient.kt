@@ -105,11 +105,18 @@ internal class SupabaseRealtimeClient(
                 when (message.optString("event")) {
                     "phx_reply" -> {
                         val payload = message.optJSONObject("payload") ?: JSONObject()
-                        if (payload.optString("status") == "ok") {
+                        val status = payload.optString("status")
+                        if (message.optString("ref") == joinRef && status == "ok") {
+                            val confirmed = payload.optJSONObject("response")?.optJSONArray("postgres_changes")
+                            if (confirmed == null || confirmed.length() != subscriptions.size) {
+                                channel.close(IOException("Supabase Realtime did not confirm every requested table subscription."))
+                                return
+                            }
                             channel.trySend(RealtimeSignal.Connected)
                             if (heartbeatJob.get() == null) {
                                 val job = scope.launch {
                                     var ref = 2L
+                                    var activeToken = token
                                     while (isActive) {
                                         delay(20_000L)
                                         if (!webSocket.send(buildHeartbeatMessage(ref++))) {
@@ -117,14 +124,17 @@ internal class SupabaseRealtimeClient(
                                         }
                                         val refreshedToken = auth.currentUser?.getIdToken(false)?.await()?.token
                                             ?: throw IllegalStateException("Firebase session ended.")
-                                        if (!webSocket.send(buildAccessTokenMessage(topic, joinRef, ref++, refreshedToken))) {
-                                            throw IOException("Supabase Realtime token refresh could not be sent.")
+                                        if (refreshedToken != activeToken) {
+                                            if (!webSocket.send(buildAccessTokenMessage(topic, joinRef, ref++, refreshedToken))) {
+                                                throw IOException("Supabase Realtime token refresh could not be sent.")
+                                            }
+                                            activeToken = refreshedToken
                                         }
                                     }
                                 }
                                 if (!heartbeatJob.compareAndSet(null, job)) job.cancel()
                             }
-                        } else if (payload.optString("status") == "error") {
+                        } else if (status == "error") {
                             channel.close(IOException(
                                 payload.optJSONObject("response")?.optString("reason")
                                     ?.takeIf { it.isNotBlank() }
