@@ -89,9 +89,9 @@ fun ManageMemberDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("STANDING", color = EmpyrGoldBright)
+                Text("STANDING", color = empyrGoldTextColor())
                 ChipSelectRow(statuses, status) { status = it }
-                Text("TIER", color = EmpyrGoldBright)
+                Text("TIER", color = empyrGoldTextColor())
                 ChipSelectRow(tiers, tier) {
                     tier = it
                     if (it == "ADMIN" && !isFounderAdmin) {
@@ -99,7 +99,7 @@ fun ManageMemberDialog(
                         if (status == "PENDING") status = "ACTIVE"
                     }
                 }
-                Text("ADMIN ACCESS", color = EmpyrGoldBright)
+                Text("ADMIN ACCESS", color = empyrGoldTextColor())
                 if (isFounderAdmin) {
                     Text(
                         "Primary administrator account (always ADMIN).",
@@ -115,12 +115,12 @@ fun ManageMemberDialog(
                     if (role == "ADMIN") {
                         Text(
                             "Full Admin Console access: approve members, manage posts, broadcasts, events & portal.",
-                            color = EmpyrGoldBright
+                            color = empyrGoldTextColor()
                         )
                     }
                 }
                 if (starships.isNotEmpty()) {
-                    Text("STARSHIP", color = EmpyrGoldBright)
+                    Text("STARSHIP", color = empyrGoldTextColor())
                     ChipSelectRow(
                         options = starships.map { it.id },
                         selected = selectedShipId,
@@ -155,7 +155,7 @@ fun ManageMemberDialog(
             ) {
                 Text(
                     if (status == "SUSPENDED" && member.membershipStatus != "SUSPENDED") "CONTINUE TO SUSPEND" else "SAVE",
-                    color = EmpyrGoldBright
+                    color = empyrGoldTextColor()
                 )
             }
         },
@@ -186,7 +186,7 @@ fun ManageMemberDialog(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmation = false }) {
-                    Text("CANCEL", color = EmpyrGoldBright)
+                    Text("CANCEL", color = empyrGoldTextColor())
                 }
             }
         )
@@ -213,7 +213,7 @@ fun ManageMemberDialog(
             },
             dismissButton = {
                 TextButton(onClick = { showSuspendConfirmation = false }) {
-                    Text("KEEP MEMBER ACTIVE", color = EmpyrGoldBright)
+                    Text("KEEP MEMBER ACTIVE", color = empyrGoldTextColor())
                 }
             }
         )
@@ -263,7 +263,7 @@ fun EditStarshipDialog(
                 OutlinedTextField(motto, { motto = it }, label = { Text("Motto") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(memberCount, { memberCount = it.filter(Char::isDigit) }, label = { Text("Member Strength") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(description, { description = it }, label = { Text("Description") }, maxLines = 3, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
-                Text("STATUS", color = EmpyrGoldBright)
+                Text("STATUS", color = empyrGoldTextColor())
                 ChipSelectRow(listOf("ACTIVE", "CHARTERING", "ARCHIVED"), status) { status = it }
             }
         },
@@ -278,7 +278,7 @@ fun EditStarshipDialog(
                         foundedYear.toLongOrNull() ?: 2026L
                     )
                 }
-            ) { Text("SAVE", color = EmpyrGoldBright) }
+            ) { Text("SAVE", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
     )
@@ -307,11 +307,11 @@ fun PublishAnnouncementDialog(
             ) {
                 OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(body, { body = it }, label = { Text("Message Body") }, maxLines = 4, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
-                Text("CATEGORY", color = EmpyrGoldBright)
+                Text("CATEGORY", color = empyrGoldTextColor())
                 ChipSelectRow(listOf("EXECUTIVE", "STARSHIP", "EVENT", "POLICY", "RECOGNITION"), category) { category = it }
-                Text("PRIORITY", color = EmpyrGoldBright)
+                Text("PRIORITY", color = empyrGoldTextColor())
                 ChipSelectRow(listOf("STANDARD", "IMPORTANT", "URGENT"), priority) { priority = it }
-                Text("VISIBILITY", color = EmpyrGoldBright)
+                Text("VISIBILITY", color = empyrGoldTextColor())
                 ChipSelectRow(listOf("PUBLISHED", "DRAFT"), status) { status = it }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -331,7 +331,7 @@ fun PublishAnnouncementDialog(
             TextButton(
                 enabled = title.trim().length >= 2 && body.trim().length >= 5,
                 onClick = { onPublish(title, body, category, priority, pinned, status) }
-            ) { Text("PUBLISH", color = EmpyrGoldBright) }
+            ) { Text("PUBLISH", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
     )
@@ -380,7 +380,7 @@ fun CreateEventDialog(
                     OutlinedTextField(dressCode, { dressCode = it }, label = { Text("Dress Code") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(description, { description = it }, label = { Text("Description") }, maxLines = 3, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
-                Text("CATEGORY", color = EmpyrGoldBright)
+                Text("CATEGORY", color = empyrGoldTextColor())
                 ChipSelectRow(listOf("SUMMIT", "GALA", "BRIEFING", "WORKSHOP", "FELLOWSHIP"), category) { category = it }
             }
         },
@@ -388,7 +388,7 @@ fun CreateEventDialog(
             TextButton(
                 enabled = title.trim().length >= 2 && location.isNotBlank() && selectedDateMillis != null,
                 onClick = { onCreate(title, description, dateLabel, timeLabel, location, category, starshipId, capacity.toLongOrNull() ?: 100L, dressCode) }
-            ) { Text("CREATE", color = EmpyrGoldBright) }
+            ) { Text("CREATE", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
     )
@@ -423,7 +423,7 @@ fun CreateRecognitionDialog(
                 OutlinedTextField(shipName, { shipName = it }, label = { Text("Starship") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(season, { season = it }, label = { Text("Season") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(citation, { citation = it }, label = { Text("Citation") }, maxLines = 3, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
-                Text("CATEGORY", color = EmpyrGoldBright)
+                Text("CATEGORY", color = empyrGoldTextColor())
                 ChipSelectRow(listOf("LEADERSHIP", "EXCELLENCE", "INNOVATION", "SERVICE", "LEGACY"), category) { category = it }
             }
         },
@@ -431,7 +431,7 @@ fun CreateRecognitionDialog(
             TextButton(
                 enabled = awardTitle.trim().length >= 2 && recipient.isNotBlank(),
                 onClick = { onCreate(recipient, memberId, shipName, awardTitle, category, citation, season) }
-            ) { Text("CONFER", color = EmpyrGoldBright) }
+            ) { Text("CONFER", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
     )
@@ -468,9 +468,9 @@ fun CreateResourceDialog(
                 }
                 OutlinedTextField(url, { url = it }, label = { Text("Download URL") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(description, { description = it }, label = { Text("Summary") }, maxLines = 3, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
-                Text("CATEGORY", color = EmpyrGoldBright)
+                Text("CATEGORY", color = empyrGoldTextColor())
                 ChipSelectRow(listOf("CHARTER", "GUIDELINES", "FORMS", "REPORTS", "BRANDING"), category) { category = it }
-                Text("TYPE", color = EmpyrGoldBright)
+                Text("TYPE", color = empyrGoldTextColor())
                 ChipSelectRow(listOf("PDF", "DOCX", "XLSX", "KIT"), fileType) { fileType = it }
             }
         },
@@ -478,7 +478,7 @@ fun CreateResourceDialog(
             TextButton(
                 enabled = title.trim().length >= 2,
                 onClick = { onCreate(title, description, category, fileType, size, version, refCode, url) }
-            ) { Text("PUBLISH", color = EmpyrGoldBright) }
+            ) { Text("PUBLISH", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
     )
@@ -514,9 +514,9 @@ private fun ChipSelectRow(
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = EmpyrObsidian,
-                            labelColor = EmpyrGraySecondary,
+                            labelColor = empyrSecondaryTextColor(),
                             selectedContainerColor = EmpyrGoldContainer,
-                            selectedLabelColor = EmpyrGoldBright
+                            selectedLabelColor = empyrGoldTextColor()
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
