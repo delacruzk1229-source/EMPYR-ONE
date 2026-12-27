@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           if [ -n "${FIREBASE_TOKEN}" ]; then
             npx --yes firebase-tools@latest deploy \
-              --only functions:syncMemberNameAcrossApp \
+              --only functions:syncMemberNameAcrossApp,functions:ensureSupabaseAuthenticatedRole \
               --project gen-lang-client-0921431379 \
               --token "${FIREBASE_TOKEN}"
           elif [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON}" ] || [ -n "${FIREBASE_SERVICE_ACCOUNT}" ]; then
