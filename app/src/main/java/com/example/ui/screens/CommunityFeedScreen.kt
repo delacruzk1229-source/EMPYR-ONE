@@ -202,14 +202,23 @@ fun CommunityFeedScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf("LATEST" to "Latest", "MOST_LIKED" to "Most Liked", "MINE" to "My Posts").forEach { (id, label) ->
                 FilterChip(
+                    modifier = Modifier.weight(1f),
                     selected = filter == id,
                     onClick = { filter = id },
-                    label = { Text(label) }
+                    label = {
+                        Text(
+                            text = label,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 )
             }
         }
