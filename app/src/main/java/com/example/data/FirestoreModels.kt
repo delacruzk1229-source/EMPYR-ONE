@@ -373,6 +373,10 @@ data class ChatMessage(
     val body: String = "",
     val imageBase64: String? = null,
     val imageGroupId: String? = null,
+    val replyToMessageId: String? = null,
+    val replyToSenderUid: String? = null,
+    val replyToSenderScreenName: String? = null,
+    val replyToBody: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     val editedAt: Timestamp? = null
 )
