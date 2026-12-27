@@ -133,21 +133,21 @@ class EmpyrSocialRepository(
 
     suspend fun saveMood(mood: String): Result<Unit> {
         val uid = requireUserId()
-        val id = "mood_${shortId()}"
-        val path = "users/$uid/moods/$id"
         return try {
-            db.collection("users").document(uid).collection("moods").document(id).set(
-                mapOf(
-                    "userId" to uid,
-                    "mood" to mood.take(40),
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            require(mood.isNotBlank()) { "Please choose a mood first." }
+            val client = SupabaseRestClient(auth)
+            client.insert(
+                "user_moods",
+                JSONObject()
+                    .put("id", "mood_${shortId()}")
+                    .put("user_id", uid)
+                    .put("mood", mood.trim().take(40))
+                    .put("payload", JSONObject().put("userId", uid).put("mood", mood.trim().take(40)))
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
     }
@@ -155,53 +155,76 @@ class EmpyrSocialRepository(
     // --- PREFERENCES (THEME, TIME ZONE, NOTIFICATIONS) ---
 
     fun observePreferences(uid: String): Flow<UserPreferences?> = flow {
-        val path = "users/$uid/preferences/main"
-        emitAll(
-            db.collection("users").document(uid).collection("preferences").document("main")
-                .snapshots()
-                .map { snap ->
-                    if (snap.exists()) snap.toObject(UserPreferences::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                    else null
-                }
-                .logErrors(OperationType.GET, path, uid)
-        )
+        val ownerUid = requireUserId()
+        require(ownerUid == uid) { "You can only view your own preferences." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val rows = client.select("user_preferences", mapOf("user_id" to "eq.$uid"), limit = 1)
+            val row = rows.optJSONObject(0)
+            val payload = row?.optJSONObject("payload")
+            emit(
+                if (row == null) null else UserPreferences(
+                    id = "main",
+                    userId = uid,
+                    themeMode = row.optString("theme_mode", payload?.optString("themeMode", "DARK") ?: "DARK"),
+                    timeZoneId = row.optString("time_zone_id", payload?.optString("timeZoneId", "UTC") ?: "UTC"),
+                    country = row.optString("country", payload?.optString("country", "International") ?: "International"),
+                    notificationsEnabled = payload?.optBoolean("notificationsEnabled", true) ?: true,
+                    messageNotifications = payload?.optBoolean("messageNotifications", true) ?: true,
+                    announcementNotifications = payload?.optBoolean("announcementNotifications", true) ?: true,
+                    birthdayNotifications = payload?.optBoolean("birthdayNotifications", true) ?: true,
+                    eventNotifications = payload?.optBoolean("eventNotifications", true) ?: true,
+                    calendarNotifications = payload?.optBoolean("calendarNotifications", true) ?: true,
+                    calendarReminderMinutes = payload?.optLong("calendarReminderMinutes", 30L) ?: 30L,
+                    lastDailyCheckInDate = payload?.optString("lastDailyCheckInDate")?.takeIf { it.isNotBlank() },
+                    lastDailyMood = payload?.optString("lastDailyMood")?.takeIf { it.isNotBlank() },
+                    updatedAt = row.optString("updated_at").takeIf { it.isNotBlank() }?.let {
+                        runCatching { com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(it))) }.getOrNull()
+                    }
+                )
+            )
+            kotlinx.coroutines.delay(15_000)
+        }
     }
 
     suspend fun savePreferences(prefs: UserPreferences): Result<Unit> {
         val uid = requireUserId()
-        val path = "users/$uid/preferences/main"
         return try {
-            val payload = mutableMapOf<String, Any?>(
-                "userId" to uid,
-                "themeMode" to if (prefs.themeMode == "LIGHT") "LIGHT" else "DARK",
-                "timeZoneId" to prefs.timeZoneId.ifBlank { "UTC" }.take(64),
-                "country" to prefs.country.ifBlank { "International" }.take(80),
-                "notificationsEnabled" to prefs.notificationsEnabled,
-                "messageNotifications" to prefs.messageNotifications,
-                "announcementNotifications" to prefs.announcementNotifications,
-                "birthdayNotifications" to prefs.birthdayNotifications,
-                "eventNotifications" to prefs.eventNotifications,
-                "calendarNotifications" to prefs.calendarNotifications,
-                "calendarReminderMinutes" to prefs.calendarReminderMinutes.coerceIn(5L, 1440L),
-                "updatedAt" to FieldValue.serverTimestamp()
+            val theme = if (prefs.themeMode == "LIGHT") "LIGHT" else "DARK"
+            val timeZone = prefs.timeZoneId.ifBlank { "UTC" }.take(64)
+            val country = prefs.country.ifBlank { "International" }.take(80)
+            val payload = JSONObject()
+                .put("notificationsEnabled", prefs.notificationsEnabled)
+                .put("messageNotifications", prefs.messageNotifications)
+                .put("announcementNotifications", prefs.announcementNotifications)
+                .put("birthdayNotifications", prefs.birthdayNotifications)
+                .put("eventNotifications", prefs.eventNotifications)
+                .put("calendarNotifications", prefs.calendarNotifications)
+                .put("calendarReminderMinutes", prefs.calendarReminderMinutes.coerceIn(5L, 1440L))
+            prefs.lastDailyCheckInDate?.let { payload.put("lastDailyCheckInDate", it.take(10)) }
+            prefs.lastDailyMood?.let { payload.put("lastDailyMood", it.take(40)) }
+            SupabaseRestClient(auth).upsert(
+                "user_preferences",
+                JSONObject()
+                    .put("user_id", uid)
+                    .put("theme_mode", theme)
+                    .put("time_zone_id", timeZone)
+                    .put("country", country)
+                    .put("payload", payload),
+                onConflict = "user_id"
             )
-            prefs.lastDailyCheckInDate?.let { payload["lastDailyCheckInDate"] = it.take(10) }
-            prefs.lastDailyMood?.let { payload["lastDailyMood"] = it.take(40) }
-            db.collection("users").document(uid).collection("preferences").document("main")
-                .set(payload, SetOptions.merge()).await()
             val sync = SupabaseProfileSync.sync(
                 auth,
                 JSONObject()
-                    .put("themeMode", if (prefs.themeMode == "LIGHT") "LIGHT" else "DARK")
-                    .put("timeZoneId", prefs.timeZoneId.ifBlank { "UTC" }.take(64))
-                    .put("country", prefs.country.ifBlank { "International" }.take(80))
+                    .put("themeMode", theme)
+                    .put("timeZoneId", timeZone)
+                    .put("country", country)
             )
             if (sync.isFailure) return Result.failure(sync.exceptionOrNull()!!)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
