@@ -387,6 +387,7 @@ fun DashboardScreen(
                 item {
                     EmpyrSurfaceCard(
                         featured = false,
+                        goldAccent = true,
                         onClick = onOpenAdmin,
                         modifier = Modifier.testTag("dashboard_admin_card")
                     ) {
