@@ -131,9 +131,9 @@ fun EventsScreen(
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = EmpyrCard,
-                        labelColor = EmpyrGraySecondary,
+                        labelColor = empyrSecondaryTextColor(),
                         selectedContainerColor = EmpyrGoldContainer,
-                        selectedLabelColor = EmpyrGoldBright
+                        selectedLabelColor = empyrGoldTextColor()
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
@@ -186,8 +186,8 @@ fun EventsScreen(
                                             .padding(16.dp)
                                     ) {
                                         Column(modifier = Modifier.align(Alignment.BottomStart)) {
-                                            Text("GLOBAL CONVOCATIONS", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp), color = EmpyrGoldBright)
-                                            Text("Confirm your seat & digital check-in pass", style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
+                                            Text("GLOBAL CONVOCATIONS", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp), color = empyrGoldTextColor())
+                                            Text("Confirm your seat & digital check-in pass", style = MaterialTheme.typography.titleMedium, color = empyrPrimaryTextColor())
                                         }
                                     }
                                 }
@@ -220,28 +220,28 @@ fun EventsScreen(
                                     }
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                Text(event.title, style = MaterialTheme.typography.titleLarge, color = EmpyrWhite)
+                                Text(event.title, style = MaterialTheme.typography.titleLarge, color = empyrPrimaryTextColor())
                                 Spacer(Modifier.height(6.dp))
-                                Text(event.description, style = MaterialTheme.typography.bodyMedium, color = EmpyrGraySecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                Text(event.description, style = MaterialTheme.typography.bodyMedium, color = empyrSecondaryTextColor(), maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(10.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("${formatEventDateLabel(event.dateLabel)} • ${event.timeLabel}", style = MaterialTheme.typography.titleSmall, color = EmpyrIvory)
+                                    Text("${formatEventDateLabel(event.dateLabel)} • ${event.timeLabel}", style = MaterialTheme.typography.titleSmall, color = empyrIvoryTextColor())
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(event.location, style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+                                    Text(event.location, style = MaterialTheme.typography.bodySmall, color = empyrSecondaryTextColor())
                                 }
                                 Spacer(Modifier.height(12.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("${event.registeredCount} / ${event.capacity} ${if (event.capacity == 1L) "Seat" else "Seats"} Confirmed", style = MaterialTheme.typography.labelSmall, color = EmpyrIvory)
-                                    Text(event.dressCode, style = MaterialTheme.typography.labelSmall, color = EmpyrGoldBright)
+                                    Text("${event.registeredCount} / ${event.capacity} ${if (event.capacity == 1L) "Seat" else "Seats"} Confirmed", style = MaterialTheme.typography.labelSmall, color = empyrIvoryTextColor())
+                                    Text(event.dressCode, style = MaterialTheme.typography.labelSmall, color = empyrGoldTextColor())
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 LinearProgressIndicator(
