@@ -358,7 +358,7 @@ class EmpyrRepository(
                     require(birthdayYear in 1900L..currentYear) { "Birthday year is invalid." }
                 }
                 val maxDay = when (month) {
-                    2L -> if (birthdayYear != null && java.util.GregorianCalendar.isLeapYear(birthdayYear.toInt())) 29L else 28L
+                    2L -> if (birthdayYear == null || java.util.GregorianCalendar.isLeapYear(birthdayYear.toInt())) 29L else 28L
                     4L, 6L, 9L, 11L -> 30L
                     else -> 31L
                 }
