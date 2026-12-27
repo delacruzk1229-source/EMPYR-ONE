@@ -57,183 +57,83 @@ class EmpyrRepository(
             throw error
         }
 
-    // --- STREAMS ---
+    // --- SUPABASE DATA STREAMS ---
+    // Firebase remains the identity provider. Supabase RLS is the authorization boundary.
+    // These flows currently poll; native Supabase Realtime subscriptions are a separate remaining task.
+    private fun rowTimestamp(row: JSONObject, key: String): com.google.firebase.Timestamp? =
+        runCatching {
+            val raw = row.optString(key).takeIf { it.isNotBlank() } ?: return null
+            com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(raw)))
+        }.getOrNull()
+
+    private fun rowPayload(row: JSONObject): JSONObject = row.optJSONObject("payload") ?: JSONObject()
+
+    private fun profileFromRow(row: JSONObject): UserProfile {
+        val p = rowPayload(row)
+        val uid = row.optString("user_id")
+        return UserProfile(
+            id = uid, userId = uid, displayName = p.optString("displayName"),
+            fullName = p.optString("fullName").takeIf { it.isNotBlank() },
+            fullNameEditUsed = p.optBoolean("fullNameEditUsed", false),
+            empyrScreenName = p.optString("empyrScreenName").takeIf { it.isNotBlank() },
+            username = p.optString("username").takeIf { it.isNotBlank() },
+            memberId = p.optString("memberId", "EMP-2026-0000"),
+            role = row.optString("role", "MEMBER"),
+            membershipStatus = row.optString("membership_status", "PENDING"),
+            tier = row.optString("tier", "APPLICANT"),
+            starshipId = p.optString("starshipId", OFFICIAL_STARSHIP_ID),
+            starshipName = p.optString("starshipName", OFFICIAL_STARSHIP_NAME),
+            position = p.optString("position", "Member Candidate"), bio = p.optString("bio"),
+            joinedYear = p.optLong("joinedYear", 2026L), avatarInitials = p.optString("avatarInitials", "EM"),
+            photoData = p.optString("photoData").takeIf { it.isNotBlank() },
+            email = p.optString("email").takeIf { it.isNotBlank() },
+            phone = p.optString("phone").takeIf { it.isNotBlank() },
+            birthdayMonth = if (p.has("birthdayMonth")) p.optLong("birthdayMonth") else null,
+            birthdayDay = if (p.has("birthdayDay")) p.optLong("birthdayDay") else null,
+            birthdayYear = if (p.has("birthdayYear")) p.optLong("birthdayYear") else null,
+            hideBirthday = if (p.has("hideBirthday")) p.optBoolean("hideBirthday") else null,
+            themeMode = p.optString("themeMode").takeIf { it.isNotBlank() },
+            timeZoneId = p.optString("timeZoneId").takeIf { it.isNotBlank() },
+            country = p.optString("country").takeIf { it.isNotBlank() },
+            verificationToken = p.optString("verificationToken").takeIf { it.isNotBlank() },
+            profileCompleted = if (p.has("profileCompleted")) p.optBoolean("profileCompleted") else null,
+            createdAt = rowTimestamp(row, "created_at"), updatedAt = rowTimestamp(row, "updated_at")
+        )
+    }
 
     fun observeCurrentUserProfile(uid: String): Flow<UserProfile?> = flow {
-        val path = "users/$uid"
-        emitAll(
-            db.collection("users").document(uid)
-                .snapshots()
-                .map { snap ->
-                    if (snap.exists()) {
-                        snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                    } else null
-                }
-                .logFirestoreErrors(OperationType.GET, path, uid)
-        )
+        require(requireUserId() == uid) { "Please sign in to view your profile." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val rows = client.select("member_profiles", mapOf("user_id" to "eq.$uid"), limit = 1)
+            emit(rows.optJSONObject(0)?.let(::profileFromRow))
+            kotlinx.coroutines.delay(15_000)
+        }
     }
 
     fun observeIsAdminDoc(uid: String): Flow<Boolean> = flow {
-        val path = "admins/$uid"
-        emitAll(
-            db.collection("admins").document(uid)
-                .snapshots()
-                .map { it.exists() }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    emit(false)
-                }
-        )
+        require(requireUserId() == uid) { "Please sign in to verify administrator access." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            emit(client.select("admins", mapOf("user_id" to "eq.$uid"), limit = 1).length() > 0)
+            kotlinx.coroutines.delay(15_000)
+        }
     }
 
     fun observeAllUsers(uid: String): Flow<List<UserProfile>> = flow {
-        val path = "users"
-        emitAll(
-            db.collection("users")
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.displayName.lowercase() }
+        require(requireUserId() == uid) { "Please sign in to view members." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val rows = client.select("member_profiles", order = "updated_at.desc", limit = 1000)
+            val users = buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    if (row.optString("user_id").isNotBlank()) add(profileFromRow(row))
                 }
-                .logFirestoreErrors(OperationType.LIST, path, uid)
-        )
-    }
-
-    fun observeDirectory(uid: String, asAdmin: Boolean): Flow<List<DirectoryMember>> = flow {
-        val path = "directory"
-        val query = if (asAdmin) {
-            db.collection("directory")
-        } else {
-            db.collection("directory").whereEqualTo("directoryStatus", "PUBLISHED")
+            }.sortedBy { it.displayName.lowercase() }
+            emit(users)
+            kotlinx.coroutines.delay(15_000)
         }
-        emitAll(
-            query.snapshots()
-                .map { snap ->
-                    snap.toObjects(DirectoryMember::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.fullName.lowercase() }
-                }
-                .logFirestoreErrors(OperationType.LIST, path, uid)
-        )
-    }
-
-    fun observeStarships(uid: String, asAdmin: Boolean): Flow<List<Starship>> = flow {
-        val path = "starships"
-        val query = if (asAdmin) {
-            db.collection("starships")
-        } else {
-            db.collection("starships").whereIn("status", listOf("ACTIVE", "CHARTERING"))
-        }
-        emitAll(
-            query.snapshots()
-                .map { snap ->
-                    snap.toObjects(Starship::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.code }
-                }
-                .logFirestoreErrors(OperationType.LIST, path, uid)
-        )
-    }
-
-    fun observeAnnouncements(uid: String, asAdmin: Boolean): Flow<List<Announcement>> = flow {
-        val path = "announcements"
-        val query = if (asAdmin) {
-            db.collection("announcements")
-        } else {
-            db.collection("announcements").whereEqualTo("status", "PUBLISHED")
-        }
-        emitAll(
-            query.snapshots()
-                .map { snap ->
-                    snap.toObjects(Announcement::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedWith(
-                            compareByDescending<Announcement> { it.pinned }
-                                .thenByDescending { it.createdAt?.seconds ?: 0L }
-                        )
-                }
-                .logFirestoreErrors(OperationType.LIST, path, uid)
-        )
-    }
-
-    fun observeEvents(uid: String, asAdmin: Boolean): Flow<List<EmpyrEvent>> = flow {
-        val path = "events"
-        val query = if (asAdmin) {
-            db.collection("events")
-        } else {
-            db.collection("events").whereIn("status", listOf("UPCOMING", "COMPLETED"))
-        }
-        emitAll(
-            query.snapshots()
-                .map { snap ->
-                    snap.toObjects(EmpyrEvent::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedWith(
-                            compareBy<EmpyrEvent> { if (it.status == "UPCOMING") 0 else 1 }
-                                .thenBy { it.dateLabel }
-                        )
-                }
-                .logFirestoreErrors(OperationType.LIST, path, uid)
-        )
-    }
-
-    fun observeUserRegistrations(uid: String): Flow<List<EventRegistration>> = flow {
-        val path = "eventRegistrations"
-        emitAll(
-            db.collection("eventRegistrations")
-                .whereEqualTo("userId", uid)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(EventRegistration::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                }
-                .logFirestoreErrors(OperationType.LIST, path, uid)
-        )
-    }
-
-    fun observeAllRegistrations(uid: String): Flow<List<EventRegistration>> = flow {
-        val path = "eventRegistrations"
-        emitAll(
-            db.collection("eventRegistrations")
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(EventRegistration::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.updatedAt?.seconds ?: 0L }
-                }
-                .logFirestoreErrors(OperationType.LIST, path, uid)
-        )
-    }
-
-    fun observeRecognitions(uid: String, asAdmin: Boolean): Flow<List<Recognition>> = flow {
-        val path = "recognitions"
-        val query = if (asAdmin) {
-            db.collection("recognitions")
-        } else {
-            db.collection("recognitions").whereEqualTo("status", "PUBLISHED")
-        }
-        emitAll(
-            query.snapshots()
-                .map { snap ->
-                    snap.toObjects(Recognition::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                }
-                .logFirestoreErrors(OperationType.LIST, path, uid)
-        )
-    }
-
-    fun observeResources(uid: String, asAdmin: Boolean): Flow<List<ResourceDocument>> = flow {
-        val path = "resources"
-        val query = if (asAdmin) {
-            db.collection("resources")
-        } else {
-            db.collection("resources").whereEqualTo("status", "PUBLISHED")
-        }
-        emitAll(
-            query.snapshots()
-                .map { snap ->
-                    snap.toObjects(ResourceDocument::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.referenceCode }
-                }
-                .logFirestoreErrors(OperationType.LIST, path, uid)
-        )
     }
 
     // --- PROFILE & ONBOARDING ---
