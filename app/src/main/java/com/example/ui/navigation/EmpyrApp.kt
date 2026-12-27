@@ -167,7 +167,7 @@ private val primaryTabs = listOf(
     PrimaryTab(0, "HOME", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
     PrimaryTab(1, "MEMBERS", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_directory"),
     PrimaryTab(2, "MESSAGES", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_messages"),
-    PrimaryTab(3, "COMMUNITY", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary, "nav_community"),
+    PrimaryTab(3, "FEED", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary, "nav_community"),
     PrimaryTab(4, "PROFILE", Icons.Filled.Badge, Icons.Outlined.Badge, "nav_profile")
 )
 
@@ -572,7 +572,7 @@ private fun AuthenticatedEmpyrShell(
                                     label = {
                                         Text(
                                             text = tab.label,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
                                             maxLines = 1
                                         )
                                     },
@@ -627,7 +627,7 @@ private fun AuthenticatedEmpyrShell(
                                         )
                                     }
                                 },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp)) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = if (dark) EmpyrGoldBright else cs.primary,
                                     selectedTextColor = if (dark) EmpyrGoldBright else cs.primary,
