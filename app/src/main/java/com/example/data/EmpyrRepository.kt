@@ -402,6 +402,19 @@ class EmpyrRepository(
                 }
             }
             db.collection("users").document(uid).update(updates).await()
+            val profileSync = JSONObject()
+                .put("fullName", cleanFull)
+                .put("displayName", cleanScreen)
+                .put("empyrScreenName", cleanScreen)
+                .put("hideBirthday", hideBirthday)
+            if (birthdayMonth != null && birthdayDay != null) {
+                profileSync.put("birthdayMonth", birthdayMonth.coerceIn(1L, 12L))
+                profileSync.put("birthdayDay", birthdayDay.coerceIn(1L, 31L))
+            }
+            val sync = syncEditableProfile(profileSync)
+            if (sync.isFailure && !sync.exceptionOrNull()!!.message.orEmpty().contains("not been migrated")) {
+                return Result.failure(sync.exceptionOrNull()!!)
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -432,10 +445,17 @@ class EmpyrRepository(
                 "avatarInitials" to computeInitials(cleanScreen),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            // Firebase remains the active authentication and app-data backend during migration.
-            // Mirror the authenticated name change to Supabase through a server-verified Edge Function.
+            // Firestore remains the canonical app backend; Supabase receives an authenticated mirror.
             db.collection("users").document(uid).update(updates).await()
-            val supabaseSync = syncProfileNameToSupabase(cleanScreen)
+            val supabaseSync = syncEditableProfile(
+                JSONObject()
+                    .put("displayName", cleanScreen)
+                    .put("empyrScreenName", cleanScreen)
+                    .put("bio", bio.trim().take(500))
+                    .put("phone", phone.trim().take(40))
+                    .put("position", position.trim().take(100))
+                    .put("avatarInitials", computeInitials(cleanScreen))
+            )
             if (supabaseSync.isFailure) {
                 val syncError = supabaseSync.exceptionOrNull()
                 Log.e("EmpyrRepository", "Profile saved in Firestore but Supabase mirror sync failed", syncError)
@@ -455,50 +475,8 @@ class EmpyrRepository(
         }
     }
 
-    private suspend fun syncProfileNameToSupabase(screenName: String): Result<Unit> = try {
-        val firebaseToken = auth.currentUser?.getIdToken(true)?.await()?.token
-            ?: throw IllegalStateException("A valid sign-in token is required for profile synchronization.")
-        val response = withContext(Dispatchers.IO) {
-            val connection = (URL(SUPABASE_PROFILE_SYNC_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 20_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
-                setRequestProperty("Authorization", "Bearer $firebaseToken")
-            }
-            try {
-                val body = JSONObject().put("screenName", screenName).toString()
-                connection.outputStream.use { output ->
-                    output.write(body.toByteArray(Charsets.UTF_8))
-                }
-                val status = connection.responseCode
-                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                if (status !in 200..299) {
-                    val serverMessage = runCatching {
-                        JSONObject(responseBody).optString("error")
-                    }.getOrDefault("")
-                    throw IllegalStateException(
-                        serverMessage.ifBlank { "Supabase returned HTTP $status." }
-                    )
-                }
-                val json = JSONObject(responseBody)
-                if (!json.optBoolean("ok")) {
-                    throw IllegalStateException("Supabase did not confirm the profile-name update.")
-                }
-                Unit
-            } finally {
-                connection.disconnect()
-            }
-        }
-        Result.success(response)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
+    private suspend fun syncEditableProfile(profile: JSONObject): Result<Unit> =
+        SupabaseProfileSync.sync(auth, profile)
 
     suspend fun updateOwnPhoto(photoBase64: String?): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
@@ -514,13 +492,10 @@ class EmpyrRepository(
             )
             db.collection("users").document(uid).update(updates).await()
             // Directory documents use generated IDs (dir_<uid>), not the raw auth UID.
-            // Resolve by ownerUid so profile photo changes propagate to the member directory.
-            val directoryDocs = db.collection("directory")
-                .whereEqualTo("ownerUid", uid)
-                .get().await()
-            directoryDocs.documents.forEach { directoryDoc ->
-                directoryDoc.reference.update(updates).await()
-            }
+            val directoryDocs = db.collection("directory").whereEqualTo("ownerUid", uid).get().await()
+            directoryDocs.documents.forEach { directoryDoc -> directoryDoc.reference.update(updates).await() }
+            val sync = syncEditableProfile(JSONObject().put("photoData", clean ?: JSONObject.NULL))
+            if (sync.isFailure) return Result.failure(sync.exceptionOrNull()!!)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
