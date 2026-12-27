@@ -23,6 +23,14 @@ function initialsFor(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function cleanString(value: unknown, max: number, field: string, min = 0): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") throw new Error(`${field} must be text`);
+  const clean = value.trim();
+  if (clean.length < min || clean.length > max) throw new Error(`${field} must be ${min}-${max} characters`);
+  return clean;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -40,10 +48,63 @@ Deno.serve(async (req: Request) => {
     if (!uid || uid.length > 128) return json({ error: "Invalid Firebase identity" }, 401);
 
     const body = await req.json().catch(() => null);
-    const screenName = typeof body?.screenName === "string" ? body.screenName.trim() : "";
-    if (screenName.length < 2 || screenName.length > 100) {
-      return json({ error: "Screen name must be between 2 and 100 characters" }, 400);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ error: "A profile object is required" }, 400);
     }
+
+    const profile: Record<string, unknown> = {};
+    const displayName = cleanString(body.displayName, 100, "Display name", 2);
+    const screenName = cleanString(body.empyrScreenName ?? body.screenName, 100, "EMPYR Screen Name", 2);
+    const fullName = cleanString(body.fullName, 100, "Full name", 0);
+    const bio = cleanString(body.bio, 500, "Bio", 0);
+    const phone = cleanString(body.phone, 40, "Phone", 0);
+    const position = cleanString(body.position, 100, "Position", 0);
+    const photoData = body.photoData;
+    const country = cleanString(body.country, 80, "Country", 0);
+    const timeZoneId = cleanString(body.timeZoneId, 64, "Time zone", 1);
+    const themeMode = cleanString(body.themeMode, 5, "Theme", 4);
+    if (displayName !== undefined) profile.displayName = displayName;
+    if (screenName !== undefined) profile.empyrScreenName = screenName;
+    if (fullName !== undefined) profile.fullName = fullName;
+    if (bio !== undefined) profile.bio = bio;
+    if (phone !== undefined) profile.phone = phone;
+    if (position !== undefined) profile.position = position;
+    if (country !== undefined) profile.country = country;
+    if (timeZoneId !== undefined) profile.timeZoneId = timeZoneId;
+    if (themeMode !== undefined) {
+      if (!["DARK", "LIGHT"].includes(themeMode)) return json({ error: "Theme must be DARK or LIGHT" }, 400);
+      profile.themeMode = themeMode;
+    }
+    if (photoData !== undefined) {
+      if (photoData !== null && (typeof photoData !== "string" || photoData.length > 600000)) {
+        return json({ error: "Profile photo is invalid or too large" }, 400);
+      }
+      profile.photoData = photoData;
+    }
+
+    const birthdayMonth = body.birthdayMonth;
+    const birthdayDay = body.birthdayDay;
+    const hideBirthday = body.hideBirthday;
+    if (birthdayMonth !== undefined || birthdayDay !== undefined) {
+      if (!Number.isInteger(birthdayMonth) || birthdayMonth < 1 || birthdayMonth > 12 ||
+          !Number.isInteger(birthdayDay) || birthdayDay < 1 || birthdayDay > 31) {
+        return json({ error: "Birthday month or day is invalid" }, 400);
+      }
+      profile.birthdayMonth = birthdayMonth;
+      profile.birthdayDay = birthdayDay;
+    }
+    if (hideBirthday !== undefined) {
+      if (typeof hideBirthday !== "boolean") return json({ error: "Birthday visibility must be boolean" }, 400);
+      profile.hideBirthday = hideBirthday;
+    }
+
+    const effectiveName = (profile.empyrScreenName ?? profile.displayName) as string | undefined;
+    if (effectiveName) {
+      profile.displayName = effectiveName;
+      profile.empyrScreenName = effectiveName;
+      profile.avatarInitials = initialsFor(effectiveName);
+    }
+    if (Object.keys(profile).length === 0) return json({ error: "No editable profile fields were supplied" }, 400);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -51,23 +112,19 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Supabase server credentials are not configured" }, 500);
     }
 
-    const rpc = await fetch(`${supabaseUrl}/rest/v1/rpc/sync_empyr_profile_name`, {
+    const rpc = await fetch(`${supabaseUrl}/rest/v1/rpc/sync_empyr_profile`, {
       method: "POST",
       headers: {
         "apikey": serviceKey,
         "Authorization": `Bearer ${serviceKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        p_user_id: uid,
-        p_screen_name: screenName,
-        p_initials: initialsFor(screenName),
-      }),
+      body: JSON.stringify({ p_user_id: uid, p_profile: profile }),
     });
 
     const result = await rpc.json().catch(() => null);
     if (!rpc.ok) {
-      console.error("Profile sync RPC failed", rpc.status);
+      console.error("Full profile sync RPC failed", rpc.status);
       return json({ error: "Supabase profile synchronization failed" }, 502);
     }
     if (result?.ok !== true) {
@@ -75,7 +132,9 @@ Deno.serve(async (req: Request) => {
     }
     return json({ ok: true, updated: result.updated ?? {} });
   } catch (error) {
-    console.error("Profile sync request rejected", error instanceof Error ? error.message : "Unknown error");
+    const message = error instanceof Error ? error.message : "Unknown error";
+    if (/must be|characters/.test(message)) return json({ error: message }, 400);
+    console.error("Profile sync request rejected", message);
     return json({ error: "Profile synchronization request could not be verified" }, 401);
   }
 });
