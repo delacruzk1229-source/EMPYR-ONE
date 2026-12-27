@@ -350,10 +350,21 @@ class EmpyrRepository(
                 .put("avatarInitials", initials)
                 .put("hideBirthday", hideBirthday)
             if (birthdayMonth != null && birthdayDay != null) {
-                val month = birthdayMonth.coerceIn(1L, 12L)
-                val day = birthdayDay.coerceIn(1L, 31L)
+                val month = birthdayMonth
+                val day = birthdayDay
+                require(month in 1L..12L) { "Birthday month is invalid." }
+                val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toLong()
+                if (birthdayYear != null) {
+                    require(birthdayYear in 1900L..currentYear) { "Birthday year is invalid." }
+                }
+                val maxDay = when (month) {
+                    2L -> if (birthdayYear != null && java.util.GregorianCalendar.isLeapYear(birthdayYear.toInt())) 29L else 28L
+                    4L, 6L, 9L, 11L -> 30L
+                    else -> 31L
+                }
+                require(day in 1L..maxDay) { "Birthday day is invalid for the selected month and year." }
                 profile.put("birthdayMonth", month).put("birthdayDay", day)
-                if (birthdayYear != null) profile.put("birthdayYear", birthdayYear.coerceIn(1900L, 2026L))
+                if (birthdayYear != null) profile.put("birthdayYear", birthdayYear)
                 client.upsert("birthdays",
                     JSONObject().put("user_id", uid).put("month", month.toInt()).put("day", day.toInt())
                         .put("hidden", hideBirthday)
