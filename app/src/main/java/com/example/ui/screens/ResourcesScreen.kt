@@ -116,9 +116,9 @@ fun ResourcesScreen(
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = EmpyrCard,
-                        labelColor = EmpyrGraySecondary,
+                        labelColor = empyrSecondaryTextColor(),
                         selectedContainerColor = EmpyrGoldContainer,
-                        selectedLabelColor = EmpyrGoldBright
+                        selectedLabelColor = empyrGoldTextColor()
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
@@ -161,7 +161,7 @@ fun ResourcesScreen(
                                         Text(
                                             text = doc.fileType,
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = EmpyrGoldBright
+                                            color = empyrGoldTextColor()
                                         )
                                     }
                                     Spacer(Modifier.width(12.dp))
@@ -171,11 +171,11 @@ fun ResourcesScreen(
                                             StatusPill(label = doc.version, tone = StatusTone.NEUTRAL)
                                         }
                                         Spacer(Modifier.height(4.dp))
-                                        Text(doc.title, style = MaterialTheme.typography.titleMedium, color = EmpyrWhite)
+                                        Text(doc.title, style = MaterialTheme.typography.titleMedium, color = empyrPrimaryTextColor())
                                         Text(
                                             text = "${doc.referenceCode} • ${doc.fileSizeLabel}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = EmpyrGraySecondary
+                                            color = empyrSecondaryTextColor()
                                         )
                                     }
                                     Icon(Icons.Default.Description, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(20.dp))
@@ -207,7 +207,7 @@ fun ResourcesScreen(
                     StatusPill(label = doc.version, tone = StatusTone.NEUTRAL)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(doc.title, style = MaterialTheme.typography.headlineMedium, color = EmpyrWhite)
+                Text(doc.title, style = MaterialTheme.typography.headlineMedium, color = empyrPrimaryTextColor())
                 Spacer(Modifier.height(10.dp))
                 GoldHairlineDivider(strong = true)
                 Spacer(Modifier.height(10.dp))
@@ -215,7 +215,7 @@ fun ResourcesScreen(
                 DetailInfoRow("File Size", doc.fileSizeLabel)
                 DetailInfoRow("Format", doc.fileType)
                 Spacer(Modifier.height(10.dp))
-                Text(doc.description, style = MaterialTheme.typography.bodyMedium, color = EmpyrIvory)
+                Text(doc.description, style = MaterialTheme.typography.bodyMedium, color = empyrIvoryTextColor())
                 Spacer(Modifier.height(20.dp))
                 MetallicGoldButton(
                     text = "Open / Download Document",
