@@ -184,7 +184,7 @@ fun CommunityFeedScreen(
                         Icon(
                             Icons.Default.AddPhotoAlternate,
                             contentDescription = "Upload photo",
-                            tint = EmpyrGoldBright
+                            tint = empyrGoldTextColor()
                         )
                     }
                 }
@@ -260,7 +260,7 @@ fun CommunityFeedScreen(
                     Icon(
                         Icons.Default.PhotoLibrary,
                         contentDescription = null,
-                        tint = EmpyrGoldBright,
+                        tint = empyrGoldTextColor(),
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(Modifier.height(14.dp))
@@ -326,7 +326,7 @@ fun CommunityFeedScreen(
                     Text(
                         text = "${draftImages.size} photo${if (draftImages.size > 1) "s" else ""} selected",
                         style = MaterialTheme.typography.labelMedium,
-                        color = EmpyrGoldBright
+                        color = empyrGoldTextColor()
                     )
                     if (draftImages.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -371,7 +371,7 @@ fun CommunityFeedScreen(
                     )
                     if (isUploading) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = EmpyrGoldBright)
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = empyrGoldTextColor())
                             Text("Uploading ${draftImages.size} photo(s)...", style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -395,7 +395,7 @@ fun CommunityFeedScreen(
                             )
                         }
                     }
-                ) { Text("Post", color = EmpyrGoldBright) }
+                ) { Text("Post", color = empyrGoldTextColor()) }
             },
             dismissButton = {
                 TextButton(enabled = !isUploading, onClick = { showUploadDialog = false }) { Text("Cancel") }
@@ -419,7 +419,7 @@ fun CommunityFeedScreen(
                 TextButton(onClick = {
                     onUpdateCaption(target.id, editCaption)
                     editingPost = null
-                }) { Text("Save", color = EmpyrGoldBright) }
+                }) { Text("Save", color = empyrGoldTextColor()) }
             },
             dismissButton = {
                 TextButton(onClick = { editingPost = null }) { Text("Cancel") }
@@ -440,7 +440,7 @@ fun CommunityFeedScreen(
                 Text("Comments (${comments.size})", style = MaterialTheme.typography.titleMedium)
                 comments.forEach { c ->
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        Text(c.authorScreenName, style = MaterialTheme.typography.labelLarge, color = EmpyrGoldBright)
+                        Text(c.authorScreenName, style = MaterialTheme.typography.labelLarge, color = empyrGoldTextColor())
                         Text(c.body, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
                     }
                 }
@@ -457,7 +457,7 @@ fun CommunityFeedScreen(
                                 onAddComment(post, newComment)
                                 newComment = ""
                             }
-                        }) { Text("Send", color = EmpyrGoldBright) }
+                        }) { Text("Send", color = empyrGoldTextColor()) }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -619,7 +619,7 @@ private fun CommunityPostCard(
                                             }
                                         )
                                     } else {
-                                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = EmpyrGoldBright)
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = empyrGoldTextColor())
                                     }
                                 }
                             }
