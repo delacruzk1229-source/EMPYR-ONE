@@ -186,6 +186,9 @@ Deno.serve(async (req: Request) => {
     } catch {
       return json({ error: "FCM service-account secret is not valid JSON" }, 503);
     }
+    if (serviceAccount.project_id !== "gen-lang-client-0921431379") {
+      return json({ error: "FCM service-account project does not match EMPYR CONNECT" }, 503);
+    }
     const accessToken = await getGoogleAccessToken(serviceAccount);
     const batch = await supabaseRpc("claim_empyr_push_notifications", { p_limit: 100 });
     if (!Array.isArray(batch) || batch.length === 0) {
