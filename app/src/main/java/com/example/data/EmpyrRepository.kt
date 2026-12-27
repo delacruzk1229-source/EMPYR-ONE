@@ -630,37 +630,20 @@ class EmpyrRepository(
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "users/$uid"
         return try {
-            val cleanScreen = (empyrScreenName?.takeIf { it.isNotBlank() } ?: displayName).trim().take(100)
-            require(cleanScreen.isNotEmpty()) { "EMPYR Screen Name is required." }
             val updates = mapOf(
-                "displayName" to cleanScreen,
-                "empyrScreenName" to cleanScreen,
                 "bio" to bio.trim().take(500),
                 "phone" to phone.trim().take(40),
-                "position" to position.trim().take(100),
-                "avatarInitials" to computeInitials(cleanScreen),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            // Firestore remains the canonical app backend; Supabase receives an authenticated mirror.
+            // Name and leadership-position changes use their dedicated approval/admin workflows.
             db.collection("users").document(uid).update(updates).await()
             val supabaseSync = syncEditableProfile(
                 JSONObject()
-                    .put("displayName", cleanScreen)
-                    .put("empyrScreenName", cleanScreen)
                     .put("bio", bio.trim().take(500))
                     .put("phone", phone.trim().take(40))
-                    .put("position", position.trim().take(100))
-                    .put("avatarInitials", computeInitials(cleanScreen))
             )
             if (supabaseSync.isFailure) {
-                val syncError = supabaseSync.exceptionOrNull()
-                Log.e("EmpyrRepository", "Profile saved in Firestore but Supabase mirror sync failed", syncError)
-                return Result.failure(
-                    IllegalStateException(
-                        "Your profile was saved, but the Supabase sync is pending. Please save again shortly.",
-                        syncError
-                    )
-                )
+                Log.w("EmpyrRepository", "Profile saved in Firestore but Supabase mirror sync is pending", supabaseSync.exceptionOrNull())
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
