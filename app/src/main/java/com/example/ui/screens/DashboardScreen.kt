@@ -9,6 +9,12 @@ import com.example.ui.theme.empyrSecondaryTextColor
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -69,7 +76,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.data.Announcement
 import com.example.data.DirectoryMember
 import com.example.data.EmpyrEvent
@@ -79,7 +85,6 @@ import com.example.data.Recognition
 import com.example.data.Starship
 import com.example.data.UiState
 import com.example.data.UserProfile
-import com.example.ui.components.AsyncBannerImage
 import com.example.ui.components.EmpyrSurfaceCard
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.components.MemberAvatarBadge
@@ -93,7 +98,6 @@ import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.EmpyrGold
 import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrGoldContainer
-import com.example.ui.theme.EmpyrHeroOverlay
 import com.example.ui.theme.EmpyrIvory
 import com.example.ui.theme.EmpyrMetallicSurfaceGradient
 import com.example.ui.theme.EmpyrSilverBevelGradient
@@ -134,6 +138,15 @@ fun DashboardScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
+    val welcomeSheen by rememberInfiniteTransition(label = "home_welcome_sheen").animateFloat(
+        initialValue = -1.15f,
+        targetValue = 2.15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "home_welcome_sheen_offset"
+    )
 
     val profile = (profileState as? UiState.Success)?.data
     val welcomeMemberName = remember(profile, fallbackDisplayName) {
@@ -278,16 +291,27 @@ fun DashboardScreen(
                             shape = RoundedCornerShape(20.dp)
                         )
                 ) {
-                    AsyncBannerImage(
-                        resId = R.drawable.img_empyr_hero,
-                        contentDescription = "EMPYR INTERNATIONAL banner",
-                        modifier = Modifier.fillMaxSize()
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(
+                            Brush.radialGradient(colors = listOf(Color(0xFF242424), Color(0xFF101010), Color(0xFF030303)))
+                        )
                     )
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(EmpyrHeroOverlay)
-                            .padding(20.dp)
+                            .fillMaxHeight()
+                            .width(86.dp)
+                            .graphicsLayer {
+                                translationX = welcomeSheen * 420.dp.toPx()
+                                rotationZ = 18f
+                            }
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, EmpyrGold.copy(alpha = 0.06f), EmpyrGoldBright.copy(alpha = 0.16f), EmpyrSilverLight.copy(alpha = 0.08f), Color.Transparent)
+                                )
+                            )
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(20.dp)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -316,7 +340,7 @@ fun DashboardScreen(
                                 Text(
                                     text = welcomeMemberName,
                                     style = MaterialTheme.typography.displayMedium.copy(fontSize = 24.sp),
-                                    color = empyrPrimaryTextColor(),
+                                    color = EmpyrWhite,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -324,7 +348,7 @@ fun DashboardScreen(
                                 Text(
                                     text = "${profile?.position ?: "Member"} • $OFFICIAL_STARSHIP_NAME",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = empyrSecondaryTextColor(),
+                                    color = EmpyrSilverLight,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
