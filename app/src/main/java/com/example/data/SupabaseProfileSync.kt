@@ -483,4 +483,30 @@ internal object SupabaseProfileSync {
         }
     }
 
+    suspend fun sendEmpyrMessage(
+        auth: FirebaseAuth,
+        messageId: String,
+        conversationId: String,
+        senderScreenName: String,
+        body: String,
+        messagePayload: JSONObject = JSONObject()
+    ): Result<Unit> = try {
+        require(messageId.matches(Regex("^msg_[A-Za-z0-9_-]{1,80}$"))) { "Invalid message ID." }
+        require(conversationId.isNotBlank() && conversationId.length <= 128) { "Invalid conversation ID." }
+        require(body.trim().length in 1..2000) { "Message body must contain 1 to 2000 characters." }
+        require(messagePayload.toString().length <= 1_500_000) { "Message attachment payload is too large." }
+        val request = JSONObject()
+            .put("messageId", messageId)
+            .put("conversationId", conversationId)
+            .put("senderScreenName", senderScreenName.trim().take(100))
+            .put("body", body.trim())
+            .put("messagePayload", messagePayload)
+        postSupabaseFunction(auth, "send-empyr-message", request)
+        Result.success(Unit)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
 }
