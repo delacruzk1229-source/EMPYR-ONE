@@ -71,6 +71,7 @@ Deno.serve(async (req: Request) => {
         method: "POST",
         headers: {
           ...headers,
+          "Accept-Profile": "public",
           "Content-Profile": "public",
           "Content-Type": "application/json",
         },
