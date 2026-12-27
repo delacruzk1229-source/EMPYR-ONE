@@ -1271,19 +1271,27 @@ class EmpyrSocialRepository(
     // --- NOTIFICATIONS ---
 
     fun observeNotifications(uid: String): Flow<List<EmpyrNotification>> = flow {
-        val path = "notifications"
-        emitAll(
-            db.collection("notifications")
-                .whereEqualTo("userId", uid)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(EmpyrNotification::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+        require(requireUserId() == uid) { "Please sign in to view notifications." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val rows = client.select("user_notifications", mapOf("user_id" to "eq.$uid"), order = "created_at.desc", limit = 500)
+            emit(buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val p = row.optJSONObject("payload") ?: JSONObject()
+                    add(EmpyrNotification(
+                        id = row.optString("id"), userId = row.optString("user_id"),
+                        title = p.optString("title"), body = p.optString("body"),
+                        category = row.optString("category", "SYSTEM"),
+                        targetRoute = p.optString("targetRoute", "dashboard"),
+                        read = row.optBoolean("read", false),
+                        createdAt = row.optString("created_at").toTimestampOrNull()
+                    ))
                 }
-                .logErrors(OperationType.LIST, path, uid)
-        )
+            })
+            kotlinx.coroutines.delay(15_000)
+        }
     }
-
     suspend fun fetchConversation(convId: String): Conversation? {
         return try {
             val snap = db.collection("conversations").document(convId).get().await()
@@ -1297,68 +1305,66 @@ class EmpyrSocialRepository(
     }
 
     suspend fun markNotificationRead(notifId: String): Result<Unit> {
-        requireUserId()
+        val uid = requireUserId()
         return try {
-            db.collection("notifications").document(notifId).update(mapOf("read" to true)).await()
+            val updated = SupabaseRestClient(auth).update(
+                "user_notifications",
+                mapOf("id" to "eq.$notifId", "user_id" to "eq.$uid"),
+                JSONObject().put("read", true)
+            )
+            if (updated.length() == 0) throw IllegalStateException("Notification not found or permission denied.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, "notifications/$notifId")
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     // --- OFFICIAL DOWNLOAD PORTAL CONFIGURATION (ADMIN-ONLY WRITE) ---
 
     fun observeDownloadPortalConfig(): Flow<DownloadPortalConfig> = flow {
-        emitAll(
-            db.collection("appConfig").document("downloadPortal")
-                .snapshots()
-                .map { snap ->
-                    if (snap.exists()) {
-                        snap.toObject(DownloadPortalConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                            ?: DownloadPortalConfig()
-                    } else {
-                        DownloadPortalConfig()
-                    }
-                }
-                .catch { emit(DownloadPortalConfig()) }
-        )
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val row = client.select("app_config", mapOf("id" to "eq.downloadPortal"), limit = 1).optJSONObject(0)
+            val p = row?.optJSONObject("payload") ?: JSONObject()
+            emit(DownloadPortalConfig(
+                id = "downloadPortal",
+                latestVersion = p.optString("latestVersion", "1.0"),
+                releaseDate = p.optString("releaseDate", "December 2026"),
+                releaseNotes = p.optString("releaseNotes", DownloadPortalConfig().releaseNotes),
+                minRequirements = p.optString("minRequirements", "Android 7.0 (API 24) or higher"),
+                androidStatus = p.optString("androidStatus", "APK"),
+                androidUrl = p.optString("androidUrl", DEFAULT_ANDROID_APK_URL),
+                iosStatus = p.optString("iosStatus", "COMING_SOON"),
+                iosUrl = p.optString("iosUrl"),
+                webStatus = p.optString("webStatus", "COMING_SOON"),
+                webUrl = p.optString("webUrl"),
+                updatedAt = row?.optString("updated_at")?.toTimestampOrNull()
+            ))
+            kotlinx.coroutines.delay(15_000)
+        }
     }
-
     suspend fun saveDownloadPortalConfig(config: DownloadPortalConfig): Result<Unit> {
         requireUserId()
-        val path = "appConfig/downloadPortal"
         fun validateUrl(raw: String, label: String): String {
             val clean = raw.trim().take(500)
-            require(clean.isEmpty() || clean.startsWith("https://")) {
-                "$label must be empty or start with https://"
-            }
+            require(clean.isEmpty() || clean.startsWith("https://")) { "$label must be empty or start with https://" }
             return clean
         }
         return try {
-            val payload = mapOf(
-                "latestVersion" to config.latestVersion.trim().ifBlank { "1.0" }.take(40),
-                "releaseDate" to config.releaseDate.trim().take(60),
-                "releaseNotes" to config.releaseNotes.trim().take(3000),
-                "minRequirements" to config.minRequirements.trim().take(300),
-                "androidStatus" to if (config.androidStatus in listOf("APK", "PLAY_STORE", "COMING_SOON")) config.androidStatus else "APK",
-                "androidUrl" to validateUrl(config.androidUrl, "Android URL"),
-                "iosStatus" to if (config.iosStatus in listOf("COMING_SOON", "PUBLISHED")) config.iosStatus else "COMING_SOON",
-                "iosUrl" to validateUrl(config.iosUrl, "iOS URL"),
-                "webStatus" to if (config.webStatus in listOf("COMING_SOON", "PUBLISHED")) config.webStatus else "COMING_SOON",
-                "webUrl" to validateUrl(config.webUrl, "Web URL"),
-                "updatedAt" to FieldValue.serverTimestamp()
+            val payload = JSONObject()
+                .put("latestVersion", config.latestVersion.trim().ifBlank { "1.0" }.take(40))
+                .put("releaseDate", config.releaseDate.trim().take(60))
+                .put("releaseNotes", config.releaseNotes.trim().take(3000))
+                .put("minRequirements", config.minRequirements.trim().take(300))
+                .put("androidStatus", if (config.androidStatus in listOf("APK", "PLAY_STORE", "COMING_SOON")) config.androidStatus else "APK")
+                .put("androidUrl", validateUrl(config.androidUrl, "Android URL"))
+                .put("iosStatus", if (config.iosStatus in listOf("COMING_SOON", "PUBLISHED")) config.iosStatus else "COMING_SOON")
+                .put("iosUrl", validateUrl(config.iosUrl, "iOS URL"))
+                .put("webStatus", if (config.webStatus in listOf("COMING_SOON", "PUBLISHED")) config.webStatus else "COMING_SOON")
+                .put("webUrl", validateUrl(config.webUrl, "Web URL"))
+            SupabaseRestClient(auth).upsert(
+                "app_config",
+                JSONObject().put("id", "downloadPortal").put("payload", payload)
+                    .put("updated_at", java.time.Instant.now().toString()),
+                onConflict = "id"
             )
-            db.collection("appConfig").document("downloadPortal")
-                .set(payload, SetOptions.merge()).await()
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
-            Result.failure(e)
-        }
-    }
-}
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+    }}
