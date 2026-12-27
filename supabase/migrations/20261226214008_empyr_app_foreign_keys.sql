@@ -1,0 +1,18 @@
+begin;
+alter table empyr_app.community_post_comments add constraint community_post_comments_post_id_fkey foreign key (post_id) references empyr_app.community_posts(id) not valid;
+alter table empyr_app.community_post_comments validate constraint community_post_comments_post_id_fkey;
+alter table empyr_app.community_post_likes add constraint community_post_likes_post_id_fkey foreign key (post_id) references empyr_app.community_posts(id) not valid;
+alter table empyr_app.community_post_likes validate constraint community_post_likes_post_id_fkey;
+alter table empyr_app.chat_messages add constraint chat_messages_conversation_id_fkey foreign key (conversation_id) references empyr_app.conversations(id) not valid;
+alter table empyr_app.chat_messages validate constraint chat_messages_conversation_id_fkey;
+alter table empyr_app.conversation_participants add constraint conversation_participants_conversation_id_fkey foreign key (conversation_id) references empyr_app.conversations(id) not valid;
+alter table empyr_app.conversation_participants validate constraint conversation_participants_conversation_id_fkey;
+alter table empyr_app.event_registrations add constraint event_registrations_event_id_fkey foreign key (event_id) references empyr_app.events(id) not valid;
+alter table empyr_app.event_registrations validate constraint event_registrations_event_id_fkey;
+alter table empyr_app.directory_members add constraint directory_members_starship_id_fkey foreign key (starship_id) references empyr_app.starships(id) not valid;
+alter table empyr_app.directory_members validate constraint directory_members_starship_id_fkey;
+alter table empyr_app.member_profiles add constraint member_profiles_starship_id_fkey foreign key (starship_id) references empyr_app.starships(id) not valid;
+alter table empyr_app.member_profiles validate constraint member_profiles_starship_id_fkey;
+alter table empyr_app.events add constraint events_starship_id_fkey foreign key (starship_id) references empyr_app.starships(id) not valid;
+alter table empyr_app.events validate constraint events_starship_id_fkey;
+commit;
