@@ -18,6 +18,8 @@ import org.json.JSONObject
 class EmpyrSocialRepository(
     private val auth: FirebaseAuth = Firebase.auth
 ) {
+    private val realtimeClient = SupabaseRealtimeClient(auth)
+
     private fun requireUserId(): String =
         auth.currentUser?.uid
             ?: throw IllegalStateException("Please sign in to continue.")
@@ -670,7 +672,7 @@ class EmpyrSocialRepository(
 
         send(loadMessages())
         val realtimeJob = launch {
-            SupabaseRealtimeClient(auth).observeChanges(
+            realtimeClient.observeChanges(
                 listOf(
                     RealtimeSubscription("conversations", "id=eq.$convId"),
                     RealtimeSubscription("chat_messages", "conversation_id=eq.$convId")
