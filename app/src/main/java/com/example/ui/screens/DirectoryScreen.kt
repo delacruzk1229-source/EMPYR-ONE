@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.empyrBaseGoldTextColor
+
 import com.example.ui.theme.empyrGoldTextColor
 import com.example.ui.theme.empyrPrimaryTextColor
 import com.example.ui.theme.empyrIvoryTextColor
@@ -136,7 +138,7 @@ fun DirectoryScreen(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search name, ID, or position", color = cs.onSurfaceVariant, maxLines = 1, fontSize = 12.sp) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = EmpyrGold) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = empyrBaseGoldTextColor()) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { searchQuery = "" }) {
