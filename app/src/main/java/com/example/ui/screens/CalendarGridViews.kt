@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.empyrGoldTextColor
+import com.example.ui.theme.empyrPrimaryTextColor
+import com.example.ui.theme.empyrIvoryTextColor
+import com.example.ui.theme.empyrSecondaryTextColor
+import com.example.ui.theme.empyrBaseGoldTextColor
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -200,7 +206,7 @@ fun CalendarNavBar(
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                 contentDescription = "Previous",
-                tint = EmpyrGoldBright
+                tint = empyrGoldTextColor()
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
@@ -218,7 +224,7 @@ fun CalendarNavBar(
                 Text(
                     jumpLabel,
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                    color = EmpyrGoldBright
+                    color = empyrGoldTextColor()
                 )
             }
         }
@@ -226,7 +232,7 @@ fun CalendarNavBar(
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = "Next",
-                tint = EmpyrGoldBright
+                tint = empyrGoldTextColor()
             )
         }
     }
@@ -257,7 +263,7 @@ fun MonthCalendarGrid(
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = EmpyrGoldBright
+                        color = empyrGoldTextColor()
                     )
                 }
             }
@@ -388,7 +394,7 @@ fun MiniMonthCard(
                     Text(
                         text = "${eventCount + birthdayCount}",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = EmpyrGoldBright
+                        color = empyrGoldTextColor()
                     )
                 }
             }
@@ -451,7 +457,7 @@ fun CalendarEventCard(event: EmpyrEvent, currentTimeZoneId: String) {
             Text(
                 text = formatEventLocalTime(event, currentTimeZoneId),
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                color = EmpyrGoldBright
+                color = empyrGoldTextColor()
             )
             Text(
                 text = event.onlinePlatform?.takeIf { it.isNotBlank() }?.let { "${event.location} • Online: $it" } ?: event.location,
