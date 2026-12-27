@@ -409,16 +409,12 @@ class EmpyrRepository(
     }
 
     suspend fun completeMemberRegistration(
-        fullName: String,
-        empyrScreenName: String,
-        username: String,
-        birthdayMonth: Long?,
-        birthdayDay: Long?,
-        birthdayYear: Long?,
-        hideBirthday: Boolean
+        fullName: String, empyrScreenName: String, username: String,
+        birthdayMonth: Long?, birthdayDay: Long?, birthdayYear: Long?, hideBirthday: Boolean
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val path = "users/$uid"
+        var newlyReservedUsername = false
+        var reservedUsername = ""
         return try {
             val cleanFull = fullName.trim().take(100)
             val cleanScreen = empyrScreenName.trim().take(100)
@@ -426,77 +422,57 @@ class EmpyrRepository(
             require(cleanFull.length >= 2) { "Please enter your full name." }
             require(cleanScreen.length >= 2) { "Please enter your EMPYR Screen Name." }
             require(cleanUser.length >= 3) { "Username must be at least 3 characters." }
-
-            val userRef = db.collection("usernames").document(cleanUser)
-            val existingUser = userRef.get().await()
-            if (existingUser.exists() && existingUser.getString("userId") != uid) {
-                return Result.failure(IllegalArgumentException("That username is already taken. Please choose another."))
+            val client = SupabaseRestClient(auth)
+            val existing = client.select("usernames", mapOf("username" to "eq.$cleanUser"), limit = 1).optJSONObject(0)
+            if (existing != null && existing.optString("user_id") != uid) {
+                throw IllegalArgumentException("That username is already taken. Please choose another.")
             }
-            if (!existingUser.exists()) {
-                userRef.set(
-                    mapOf(
-                        "userId" to uid,
-                        "username" to cleanUser,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            if (existing == null) {
+                client.insert("usernames", JSONObject().put("username", cleanUser).put("user_id", uid)
+                    .put("payload", JSONObject().put("username", cleanUser).put("userId", uid)))
+                newlyReservedUsername = true
+                reservedUsername = cleanUser
             }
-            val updates = mutableMapOf<String, Any>(
-                "fullName" to cleanFull,
-                "empyrScreenName" to cleanScreen,
-                "displayName" to cleanScreen,
-                "username" to cleanUser,
-                "avatarInitials" to computeInitials(cleanScreen),
-                "hideBirthday" to hideBirthday,
-                "profileCompleted" to true,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (birthdayMonth != null && birthdayDay != null) {
-                updates["birthdayMonth"] = birthdayMonth.coerceIn(1L, 12L)
-                updates["birthdayDay"] = birthdayDay.coerceIn(1L, 31L)
-                if (birthdayYear != null) updates["birthdayYear"] = birthdayYear.coerceIn(1900L, 2026L)
-                val bRef = db.collection("birthdays").document(uid)
-                val bData = mapOf(
-                    "userId" to uid,
-                    "empyrScreenName" to cleanScreen,
-                    "avatarInitials" to computeInitials(cleanScreen),
-                    "month" to birthdayMonth.coerceIn(1L, 12L),
-                    "day" to birthdayDay.coerceIn(1L, 31L),
-                    "hidden" to hideBirthday,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                if (bRef.get().await().exists()) {
-                    bRef.update(bData - "createdAt").await()
-                } else {
-                    bRef.set(bData).await()
-                }
-            }
-            db.collection("users").document(uid).update(updates).await()
-            val profileSync = JSONObject()
+            val initials = computeInitials(cleanScreen)
+            val profile = JSONObject()
                 .put("fullName", cleanFull)
                 .put("displayName", cleanScreen)
                 .put("empyrScreenName", cleanScreen)
                 .put("username", cleanUser)
+                .put("avatarInitials", initials)
                 .put("hideBirthday", hideBirthday)
             if (birthdayMonth != null && birthdayDay != null) {
-                profileSync.put("birthdayMonth", birthdayMonth.coerceIn(1L, 12L))
-                profileSync.put("birthdayDay", birthdayDay.coerceIn(1L, 31L))
+                val month = birthdayMonth.coerceIn(1L, 12L)
+                val day = birthdayDay.coerceIn(1L, 31L)
+                profile.put("birthdayMonth", month).put("birthdayDay", day)
+                if (birthdayYear != null) profile.put("birthdayYear", birthdayYear.coerceIn(1900L, 2026L))
+                client.upsert("birthdays",
+                    JSONObject().put("user_id", uid).put("month", month.toInt()).put("day", day.toInt())
+                        .put("hidden", hideBirthday)
+                        .put("payload", JSONObject().put("userId", uid).put("empyrScreenName", cleanScreen)
+                            .put("avatarInitials", initials).put("month", month).put("day", day).put("hidden", hideBirthday)),
+                    onConflict = "user_id")
+            } else {
+                val birthday = client.select("birthdays", mapOf("user_id" to "eq.$uid"), limit = 1).optJSONObject(0)
+                if (birthday != null) client.update("birthdays", mapOf("user_id" to "eq.$uid"),
+                    JSONObject().put("hidden", hideBirthday).put("payload",
+                        rowPayload(birthday).put("hidden", hideBirthday)))
             }
-            if (birthdayYear != null) profileSync.put("birthdayYear", birthdayYear.coerceIn(1900L, 2026L))
-            val sync = syncEditableProfile(profileSync)
-            if (sync.isFailure && !sync.exceptionOrNull()!!.message.orEmpty().contains("not been migrated")) {
-                return Result.failure(sync.exceptionOrNull()!!)
-            }
+            val sync = syncEditableProfile(profile)
+            if (sync.isFailure) throw sync.exceptionOrNull()!!
             Result.success(Unit)
         } catch (e: CancellationException) {
+            if (newlyReservedUsername && reservedUsername.isNotBlank()) {
+                runCatching { SupabaseRestClient(auth).delete("usernames", mapOf("username" to "eq.$reservedUsername", "user_id" to "eq.$uid")) }
+            }
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
+            if (newlyReservedUsername && reservedUsername.isNotBlank()) {
+                runCatching { SupabaseRestClient(auth).delete("usernames", mapOf("username" to "eq.$reservedUsername", "user_id" to "eq.$uid")) }
+            }
             Result.failure(e)
         }
     }
-
     fun observeNameChangeRequests(uid: String, canApprove: Boolean): Flow<List<NameChangeRequest>> = flow {
         require(uid.isNotBlank()) { "Authentication required." }
         val client = SupabaseRestClient(auth)
