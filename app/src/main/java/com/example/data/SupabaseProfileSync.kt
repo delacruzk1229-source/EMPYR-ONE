@@ -54,6 +54,42 @@ internal object SupabaseProfileSync {
         Result.failure(e)
     }
 
+    suspend fun ensureProfile(auth: FirebaseAuth, displayName: String?): Result<Unit> = try {
+        val token = auth.currentUser?.getIdToken(true)?.await()?.token
+            ?: throw IllegalStateException("A valid sign-in token is required to initialize your profile.")
+        withContext(Dispatchers.IO) {
+            val connection = (URL("https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/ensure-member-profile")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 25_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            try {
+                val body = JSONObject().put("displayName", displayName?.take(100) ?: "")
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val result = runCatching { JSONObject(response) }.getOrNull()
+                if (status !in 200..299 || result?.optBoolean("ok") != true) {
+                    throw IllegalStateException(result?.optString("error")?.takeIf { it.isNotBlank() }
+                        ?: "Supabase could not initialize your member profile (HTTP $status).")
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+        Result.success(Unit)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     suspend fun reviewNameChange(
         auth: FirebaseAuth,
         requestId: String,
