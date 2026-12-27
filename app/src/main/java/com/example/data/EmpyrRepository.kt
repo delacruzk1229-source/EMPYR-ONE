@@ -1081,6 +1081,39 @@ class EmpyrRepository(
         }
     }
 
+    suspend fun updateAnnouncement(
+        id: String,
+        title: String,
+        body: String,
+        category: String,
+        priority: String,
+        pinned: Boolean,
+        status: String
+    ): Result<Unit> {
+        val path = "announcements/$id"
+        return try {
+            require(title.trim().length >= 2) { "Title must be at least 2 characters." }
+            require(body.trim().length >= 5) { "Announcement message must be at least 5 characters." }
+            db.collection("announcements").document(id).update(
+                mapOf(
+                    "title" to title.trim().take(160),
+                    "body" to body.trim().take(4000),
+                    "category" to category,
+                    "priority" to priority,
+                    "pinned" to pinned,
+                    "status" to status,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteAnnouncement(id: String, title: String, adminName: String): Result<Unit> {
         val uid = requireUserId()
         val path = "announcements/$id"
@@ -1142,6 +1175,64 @@ class EmpyrRepository(
         }
     }
 
+    suspend fun updateEvent(
+        event: EmpyrEvent,
+        title: String,
+        description: String,
+        dateLabel: String,
+        timeLabel: String,
+        location: String,
+        category: String,
+        capacity: Long,
+        dressCode: String,
+        photoUrl: String
+    ): Result<Unit> {
+        val path = "events/${event.id}"
+        return try {
+            require(title.trim().length >= 2) { "Event title is required." }
+            require(dateLabel.trim().isNotEmpty()) { "Event date is required." }
+            require(location.trim().isNotEmpty()) { "Location is required." }
+            db.collection("events").document(event.id).update(
+                mapOf(
+                    "title" to title.trim().take(160),
+                    "description" to description.trim().take(2000),
+                    "dateLabel" to dateLabel.trim().take(80),
+                    "timeLabel" to timeLabel.trim().take(60),
+                    "location" to location.trim().take(160),
+                    "category" to category,
+                    "capacity" to capacity.coerceIn(event.registeredCount.coerceAtLeast(1L), 50000L),
+                    "dressCode" to dressCode.trim().ifBlank { "Business Formal" }.take(80),
+                    "photoUrl" to photoUrl.take(1000),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteEvent(event: EmpyrEvent): Result<Unit> {
+        val path = "events/${event.id}"
+        return try {
+            val registrations = db.collection("eventRegistrations")
+                .whereEqualTo("eventId", event.id).get().await()
+            registrations.documents.chunked(400).forEach { chunk ->
+                db.runBatch { batch -> chunk.forEach { batch.delete(it.reference) } }.await()
+            }
+            db.collection("events").document(event.id).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun updateEventStatus(event: EmpyrEvent, status: String, adminName: String): Result<Unit> {
         val uid = requireUserId()
         val path = "events/${event.id}"
@@ -1157,6 +1248,45 @@ class EmpyrRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateRecognition(record: Recognition, recipientName: String, recipientMemberId: String, starshipName: String, awardTitle: String, category: String, citation: String, seasonLabel: String): Result<Unit> {
+        val path = "recognitions/${record.id}"
+        return try {
+            require(recipientName.trim().isNotEmpty()) { "Recipient name is required." }
+            require(awardTitle.trim().length >= 2) { "Award title is required." }
+            db.collection("recognitions").document(record.id).update(
+                mapOf(
+                    "recipientName" to recipientName.trim().take(100),
+                    "recipientMemberId" to recipientMemberId.trim().take(40),
+                    "starshipName" to starshipName.trim().take(100),
+                    "awardTitle" to awardTitle.trim().take(160),
+                    "category" to category,
+                    "citation" to citation.trim().take(1000),
+                    "seasonLabel" to seasonLabel.trim().ifBlank { "2027 Honors" }.take(60),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteRecognition(record: Recognition): Result<Unit> {
+        val path = "recognitions/${record.id}"
+        return try {
+            db.collection("recognitions").document(record.id).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }
@@ -1196,6 +1326,45 @@ class EmpyrRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateResource(record: ResourceDocument, title: String, description: String, category: String, fileType: String, fileSizeLabel: String, version: String, referenceCode: String, downloadUrl: String): Result<Unit> {
+        val path = "resources/${record.id}"
+        return try {
+            require(title.trim().length >= 2) { "Document title is required." }
+            db.collection("resources").document(record.id).update(
+                mapOf(
+                    "title" to title.trim().take(160),
+                    "description" to description.trim().take(1000),
+                    "category" to category,
+                    "fileType" to fileType,
+                    "fileSizeLabel" to fileSizeLabel.trim().ifBlank { "1.0 MB" }.take(40),
+                    "version" to version.trim().ifBlank { "v1.0" }.take(30),
+                    "referenceCode" to referenceCode.trim().take(60),
+                    "downloadUrl" to downloadUrl.trim().take(500),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteResource(record: ResourceDocument): Result<Unit> {
+        val path = "resources/${record.id}"
+        return try {
+            db.collection("resources").document(record.id).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }
