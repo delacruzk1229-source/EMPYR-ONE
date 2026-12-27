@@ -618,7 +618,7 @@ private fun CommunityPostCard(
                                         Image(
                                             bitmap = bmp.asImageBitmap(),
                                             contentDescription = post.caption.ifBlank { "Community photo" },
-                                            contentScale = ContentScale.Crop,
+                                            contentScale = ContentScale.Fit,
                                             modifier = Modifier.fillMaxSize().clickable {
                                                 val loaded = post.imageIds.mapNotNull { id ->
                                                     imageCache[id]?.imageBase64?.let(::decodeBase64ToBitmap)
