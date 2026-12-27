@@ -478,22 +478,26 @@ class EmpyrRepository(
                     updates["avatarInitials"] = computeInitials(cleanValue)
                 }
                 userRef.update(updates).await()
-                val directory = db.collection("directory").whereEqualTo("ownerUid", uid).get().await()
-                directory.documents.forEach { doc ->
-                    val directoryUpdates = if (field == "FULL_NAME") {
-                        mapOf("fullName" to cleanValue, "updatedAt" to FieldValue.serverTimestamp())
-                    } else {
-                        mapOf(
-                            "empyrScreenName" to cleanValue,
-                            "avatarInitials" to computeInitials(cleanValue),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
+                runCatching {
+                    val directory = db.collection("directory").whereEqualTo("ownerUid", uid).get().await()
+                    directory.documents.forEach { doc ->
+                        val directoryUpdates = if (field == "FULL_NAME") {
+                            mapOf("fullName" to cleanValue, "updatedAt" to FieldValue.serverTimestamp())
+                        } else {
+                            mapOf(
+                                "empyrScreenName" to cleanValue,
+                                "avatarInitials" to computeInitials(cleanValue),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        }
+                        doc.reference.update(directoryUpdates).await()
                     }
-                    doc.reference.update(directoryUpdates).await()
                 }
                 if (field == "EMPYR_SCREEN_NAME") {
-                    db.collection("verificationTokens").whereEqualTo("userId", uid).get().await()
-                        .documents.forEach { it.reference.update("empyrScreenName", cleanValue).await() }
+                    runCatching {
+                        db.collection("verificationTokens").whereEqualTo("userId", uid).get().await()
+                            .documents.forEach { it.reference.update("empyrScreenName", cleanValue).await() }
+                    }
                 }
                 val syncPayload = if (field == "FULL_NAME") {
                     JSONObject().put("fullName", cleanValue)
@@ -592,22 +596,26 @@ class EmpyrRepository(
             batch.commit().await()
 
             if (approve) {
-                val directory = db.collection("directory").whereEqualTo("ownerUid", request.requesterUid).get().await()
-                directory.documents.forEach { doc ->
-                    val updates = if (field == "FULL_NAME") {
-                        mapOf("fullName" to requestedValue, "updatedAt" to FieldValue.serverTimestamp())
-                    } else {
-                        mapOf(
-                            "empyrScreenName" to requestedValue,
-                            "avatarInitials" to computeInitials(requestedValue),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
+                runCatching {
+                    val directory = db.collection("directory").whereEqualTo("ownerUid", request.requesterUid).get().await()
+                    directory.documents.forEach { doc ->
+                        val updates = if (field == "FULL_NAME") {
+                            mapOf("fullName" to requestedValue, "updatedAt" to FieldValue.serverTimestamp())
+                        } else {
+                            mapOf(
+                                "empyrScreenName" to requestedValue,
+                                "avatarInitials" to computeInitials(requestedValue),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        }
+                        doc.reference.update(updates).await()
                     }
-                    doc.reference.update(updates).await()
                 }
                 if (field == "EMPYR_SCREEN_NAME") {
-                    db.collection("verificationTokens").whereEqualTo("userId", request.requesterUid).get().await()
-                        .documents.forEach { it.reference.update("empyrScreenName", requestedValue).await() }
+                    runCatching {
+                        db.collection("verificationTokens").whereEqualTo("userId", request.requesterUid).get().await()
+                            .documents.forEach { it.reference.update("empyrScreenName", requestedValue).await() }
+                    }
                 }
                 val syncPayload = if (field == "FULL_NAME") {
                     JSONObject().put("fullName", requestedValue)
