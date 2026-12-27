@@ -110,7 +110,7 @@ fun AuthScreen(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 14000, easing = LinearEasing),
+                animation = tween(durationMillis = 8500, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "particle_drift"
@@ -125,7 +125,7 @@ fun AuthScreen(
             initialValue = -0.3f,
             targetValue = 1.3f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 9000, easing = LinearEasing),
+                animation = tween(durationMillis = 5200, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "ambient_glow_x"
