@@ -1,2 +1,44 @@
+# All public Edge Function endpoints perform their own authorization:
+# Firebase ID-token verification for app-facing functions, or the private
+# Vault-backed dispatcher token for dispatch-push-notifications.
+[functions.review-name-change-request]
+verify_jwt = false
+
 [functions.sync-profile-name]
+verify_jwt = false
+
+[functions.manage-group-members]
+verify_jwt = false
+
+[functions.send-empyr-message]
+verify_jwt = false
+
+[functions.create-event-photo-upload]
+verify_jwt = false
+
+[functions.dispatch-push-notifications]
+verify_jwt = false
+
+[functions.admin-delete-member]
+verify_jwt = false
+
+[functions.admin-edit-member-name]
+verify_jwt = false
+
+[functions.admin-update-member]
+verify_jwt = false
+
+[functions.sync-member-verification-token]
+verify_jwt = false
+
+[functions.ensure-direct-conversation]
+verify_jwt = false
+
+[functions.verify-member-token]
+verify_jwt = false
+
+[functions.ensure-member-profile]
+verify_jwt = false
+
+[functions.create-group-conversation]
 verify_jwt = false
