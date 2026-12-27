@@ -94,19 +94,16 @@ class SharedMessagingRepository(
         require(senderUid in conversation.participantUids) {
             "You are no longer a member of this conversation."
         }
-        val result = requestJson(
-            path = "rpc/send_empyr_message",
-            method = HttpMethod.Post,
-            profile = "public",
-            body = buildJsonObject {
-                put("p_message_id", JsonPrimitive("msg_${newId()}"))
-                put("p_conversation_id", JsonPrimitive(conversation.id))
-                put("p_sender_screen_name", JsonPrimitive(senderScreenName.take(100)))
-                put("p_body", JsonPrimitive(clean))
-                put("p_message_payload", JsonObject(emptyMap()))
+        callFunction(
+            "send-empyr-message",
+            buildJsonObject {
+                put("messageId", JsonPrimitive("msg_${newId()}"))
+                put("conversationId", JsonPrimitive(conversation.id))
+                put("senderScreenName", JsonPrimitive(senderScreenName.take(100)))
+                put("body", JsonPrimitive(clean))
+                put("messagePayload", JsonObject(emptyMap()))
             },
         )
-        if (result !is JsonObject) error("Supabase did not confirm the message.")
     }
 
     @Suppress("UNUSED_PARAMETER")
