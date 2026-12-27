@@ -1190,6 +1190,7 @@ fun DigitalMembershipCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        GoldEmvChip(modifier = Modifier.size(width = 44.dp, height = 29.dp))
                         Text(
                             text = profile.publicScreenName,
                             style = MaterialTheme.typography.titleMedium.copy(
@@ -1325,7 +1326,7 @@ fun DigitalMembershipCard(
                     }
 
                     Text(
-                        text = "Powered by EMPYR INTERNATIONAL • Tap card to flip",
+                        text = "Powered by EMPYR INTERNATIONAL",
                         style = MaterialTheme.typography.labelSmall,
                         color = EmpyrSilverDark
                     )
@@ -1338,20 +1339,33 @@ fun DigitalMembershipCard(
 @Composable
 private fun GoldEmvChip(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val inset = 2.dp.toPx()
+        // Monochrome contact pattern echoes the QR modules, finished with a metallic gold rim.
         drawRoundRect(
             brush = Brush.linearGradient(listOf(EmpyrGoldSpecular, EmpyrGoldBright, EmpyrGold, EmpyrGoldDeep)),
             cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
         )
         drawRoundRect(
-            color = EmpyrObsidian.copy(alpha = 0.55f),
-            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-            style = Stroke(width = 1.dp.toPx())
+            color = Color(0xFFF4F1E8),
+            topLeft = Offset(inset, inset),
+            size = Size(w - inset * 2f, h - inset * 2f),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
         )
-        val w = size.width
-        val h = size.height
-        drawLine(EmpyrObsidian.copy(alpha = 0.45f), Offset(w * 0.35f, 0f), Offset(w * 0.35f, h), strokeWidth = 1.dp.toPx())
-        drawLine(EmpyrObsidian.copy(alpha = 0.45f), Offset(w * 0.65f, 0f), Offset(w * 0.65f, h), strokeWidth = 1.dp.toPx())
-        drawLine(EmpyrObsidian.copy(alpha = 0.45f), Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1.dp.toPx())
+        val trace = EmpyrObsidian.copy(alpha = 0.82f)
+        drawRoundRect(
+            color = EmpyrGoldDeep.copy(alpha = 0.8f),
+            topLeft = Offset(inset, inset),
+            size = Size(w - inset * 2f, h - inset * 2f),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+            style = Stroke(width = 0.7.dp.toPx())
+        )
+        drawLine(trace, Offset(w * 0.34f, inset), Offset(w * 0.34f, h - inset), strokeWidth = 1.dp.toPx())
+        drawLine(trace, Offset(w * 0.66f, inset), Offset(w * 0.66f, h - inset), strokeWidth = 1.dp.toPx())
+        drawLine(trace, Offset(inset, h * 0.5f), Offset(w - inset, h * 0.5f), strokeWidth = 1.dp.toPx())
+        drawLine(trace, Offset(w * 0.18f, h * 0.25f), Offset(w * 0.82f, h * 0.25f), strokeWidth = 0.7.dp.toPx())
+        drawLine(trace, Offset(w * 0.18f, h * 0.75f), Offset(w * 0.82f, h * 0.75f), strokeWidth = 0.7.dp.toPx())
     }
 }
 
