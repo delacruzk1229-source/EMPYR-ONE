@@ -575,10 +575,6 @@ class EmpyrSocialRepository(
                     "authorScreenName" to authorScreenName.take(100),
                     "authorInitials" to authorInitials.take(4),
                     "body" to clean,
-                    "replyToMessageId" to replyTo?.id,
-                    "replyToSenderUid" to replyTo?.senderUid,
-                    "replyToSenderScreenName" to replyTo?.senderScreenName,
-                    "replyToBody" to replyTo?.body?.take(300),
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -920,6 +916,10 @@ class EmpyrSocialRepository(
                     "senderUid" to uid,
                     "senderScreenName" to senderScreenName.take(100),
                     "body" to clean,
+                    "replyToMessageId" to replyTo?.id,
+                    "replyToSenderUid" to replyTo?.senderUid,
+                    "replyToSenderScreenName" to replyTo?.senderScreenName,
+                    "replyToBody" to replyTo?.body?.take(300),
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
