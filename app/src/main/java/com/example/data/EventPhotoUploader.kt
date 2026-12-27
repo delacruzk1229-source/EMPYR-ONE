@@ -15,6 +15,7 @@ object EventPhotoUploader {
     private const val MAX_BYTES = 5 * 1024 * 1024
     private const val FUNCTION_URL =
         "https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/create-event-photo-upload"
+    private const val SUPABASE_PUBLISHABLE_KEY = "sb_publishable_VoZRNB-cmtqN2IsHwT9ctg_r-l0IQRi"
 
     suspend fun upload(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
         val user = FirebaseAuth.getInstance().currentUser
@@ -44,6 +45,7 @@ object EventPhotoUploader {
             readTimeout = 20000
             doOutput = true
             setRequestProperty("Authorization", "Bearer $idToken")
+            setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
             setRequestProperty("Content-Type", "application/json")
         }
         val signBody = JSONObject()
