@@ -400,4 +400,87 @@ internal object SupabaseProfileSync {
     } catch (e: Exception) {
         Result.failure(e)
     }
+    suspend fun createGroupConversation(
+        auth: FirebaseAuth,
+        conversationId: String,
+        groupName: String,
+        groupPhotoData: String?,
+        memberUids: List<String>
+    ): Result<Unit> = try {
+        require(conversationId.matches(Regex("^grp_[A-Za-z0-9_-]{1,80}$"))) { "Invalid group conversation ID." }
+        require(groupName.trim().length in 1..60) { "Please enter a group chat name." }
+        require(memberUids.size in 2..50 && memberUids.distinct().size == memberUids.size) {
+            "Select a valid group member list."
+        }
+        val body = JSONObject()
+            .put("conversationId", conversationId)
+            .put("groupName", groupName.trim().take(60))
+            .put("groupPhotoData", groupPhotoData ?: JSONObject.NULL)
+            .put("memberUids", org.json.JSONArray(memberUids))
+        postSupabaseFunction(auth, "create-group-conversation", body)
+        Result.success(Unit)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    suspend fun ensureDirectConversation(
+        auth: FirebaseAuth,
+        conversationId: String,
+        participantUids: List<String>
+    ): Result<Unit> = try {
+        require(conversationId.matches(Regex("^conv_[A-Za-z0-9_-]{1,120}$"))) { "Invalid direct conversation ID." }
+        require(participantUids.size == 2 && participantUids.distinct().size == 2) {
+            "A direct conversation must have exactly two participants."
+        }
+        val body = JSONObject()
+            .put("conversationId", conversationId)
+            .put("participantUids", org.json.JSONArray(participantUids))
+        postSupabaseFunction(auth, "ensure-direct-conversation", body)
+        Result.success(Unit)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private suspend fun postSupabaseFunction(
+        auth: FirebaseAuth,
+        functionName: String,
+        body: JSONObject
+    ): JSONObject {
+        require(functionName.matches(Regex("^[a-z0-9-]{1,64}$"))) { "Invalid Supabase function name." }
+        val token = auth.currentUser?.getIdToken(false)?.await()?.token
+            ?: throw IllegalStateException("A valid sign-in token is required for this action.")
+        return withContext(Dispatchers.IO) {
+            val connection = (URL("https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/$functionName")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 25_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            try {
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val result = runCatching { JSONObject(response) }.getOrNull()
+                if (status !in 200..299 || result?.optBoolean("ok") != true) {
+                    throw IllegalStateException(
+                        result?.optString("error")?.takeIf { it.isNotBlank() }
+                            ?: "Supabase function $functionName failed (HTTP $status)."
+                    )
+                }
+                result
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
 }
