@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS empyr_app.name_change_requests (
   id text PRIMARY KEY,
   requester_uid text NOT NULL,
   requester_name text NOT NULL DEFAULT '',
-  field text NOT NULL CHECK (field IN ('FULL_NAME', 'SCREEN_NAME')),
+  field text NOT NULL CHECK (field IN ('FULL_NAME', 'EMPYR_SCREEN_NAME')),
   current_value text NOT NULL DEFAULT '',
   requested_value text NOT NULL,
   status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
