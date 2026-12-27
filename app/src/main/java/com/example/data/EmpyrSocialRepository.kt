@@ -23,11 +23,9 @@ class EmpyrSocialRepository(
 
     private fun shortId(): String = UUID.randomUUID().toString().replace("-", "").take(16)
 
-    // --- FREE-PLAN ADMIN MEMBER ACCESS REVOCATION ---
-    // No Cloud Functions or privileged backend is required. Admin-only Firestore
-    // rules authorize the cleanup. Private conversations are intentionally untouched.
-    // The Firebase Auth identity is retained; the profile is marked SUSPENDED so the
-    // account no longer qualifies as an approved member.
+    // --- ADMIN MEMBER ACCESS REVOCATION ---
+    // A Firebase-token-verified Supabase Edge Function performs the privileged cleanup.
+    // The Firebase Auth identity is retained; the Supabase profile is marked SUSPENDED.
     suspend fun adminDeleteMember(targetUid: String): Result<Unit> {
         val callerUid = requireUserId()
         if (targetUid.isBlank() || targetUid == callerUid ||
