@@ -46,7 +46,7 @@ internal class SupabaseRestClient(
             order?.let { put("order", it) }
             limit?.let { put("limit", it.coerceIn(1, 1000).toString()) }
         },
-    ) as? JSONArray ?: JSONArray()
+    ) as? JSONArray ?: throw IOException("Supabase returned an unexpected response type.")
 
     suspend fun insert(table: String, row: JSONObject): JSONArray =
         requestJson("POST", table, body = row, prefer = "return=representation") as? JSONArray
@@ -66,7 +66,7 @@ internal class SupabaseRestClient(
             query = query,
             body = row,
             prefer = "resolution=merge-duplicates,return=representation",
-        ) as? JSONArray ?: JSONArray()
+        ) as? JSONArray ?: throw IOException("Supabase returned an unexpected response type.")
     }
 
     suspend fun update(
@@ -79,7 +79,7 @@ internal class SupabaseRestClient(
         query = filters,
         body = patch,
         prefer = "return=representation",
-    ) as? JSONArray ?: JSONArray()
+    ) as? JSONArray ?: throw IOException("Supabase returned an unexpected response type.")
 
     suspend fun delete(
         table: String,
@@ -89,7 +89,7 @@ internal class SupabaseRestClient(
         table = table,
         query = filters,
         prefer = "return=representation",
-    ) as? JSONArray ?: JSONArray()
+    ) as? JSONArray ?: throw IOException("Supabase returned an unexpected response type.")
 
     private suspend fun requestJson(
         method: String,
