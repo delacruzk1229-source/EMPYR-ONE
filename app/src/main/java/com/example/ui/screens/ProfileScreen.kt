@@ -252,19 +252,6 @@ fun ProfileScreen(
                                 modifier = Modifier.testTag("digital_membership_card")
                             )
                             Spacer(Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Flip, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "Tap card to ${if (cardFlipped) "view front" else "view back"}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant
-                                )
-                            }
                         }
 
                         // Card Actions: Save Both Sides PNG + Verify QR
@@ -368,7 +355,7 @@ fun ProfileScreen(
                         }
 
                         item {
-                            EmpyrSurfaceCard(featured = true) {
+                            EmpyrSurfaceCard(featured = false) {
                                 SectionHeader(
                                     title = "Account Details",
                                     actionLabel = "Edit",
