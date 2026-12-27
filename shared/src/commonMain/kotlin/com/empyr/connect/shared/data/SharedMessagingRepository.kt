@@ -6,8 +6,6 @@ import com.empyr.connect.shared.model.DirectoryMember
 import dev.gitlive.firebase.Firebase
 import dev.gitlive.firebase.auth
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.accept
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -23,7 +21,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.datetime.Instant
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -275,7 +272,7 @@ class SharedMessagingRepository(
             header("apikey", publishableKey)
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
-            setBody(Json.encodeToString(JsonObject.serializer(), body))
+            setBody(body.toString())
         }
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) {
@@ -307,7 +304,7 @@ class SharedMessagingRepository(
             query.forEach { (key, value) -> parameter(key, value) }
             if (body != null) {
                 contentType(ContentType.Application.Json)
-                setBody(Json.encodeToString(JsonElement.serializer(), body))
+                setBody(body.toString())
             }
         }
         val responseText = response.bodyAsText()
