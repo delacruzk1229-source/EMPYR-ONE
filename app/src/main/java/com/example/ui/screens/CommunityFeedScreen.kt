@@ -11,7 +11,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -69,7 +70,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,7 +96,6 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -481,7 +480,6 @@ fun CommunityFeedScreen(
     if (fullScreenBitmaps.isNotEmpty()) {
         val bmp = fullScreenBitmaps.getOrNull(fullScreenImageIndex)
         Dialog(onDismissRequest = { fullScreenBitmaps = emptyList() }) {
-            var horizontalDrag by remember(fullScreenImageIndex) { mutableStateOf(0f) }
             var zoomScale by remember(fullScreenImageIndex) { mutableStateOf(1f) }
             var panX by remember(fullScreenImageIndex) { mutableStateOf(0f) }
             var panY by remember(fullScreenImageIndex) { mutableStateOf(0f) }
@@ -494,24 +492,7 @@ fun CommunityFeedScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 760.dp)
-                    .background(Color.Transparent, RoundedCornerShape(12.dp))
-                    .pointerInput(fullScreenImageIndex, zoomScale) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { horizontalDrag = 0f },
-                            onHorizontalDrag = { change, amount ->
-                                if (zoomScale <= 1f) {
-                                    horizontalDrag += amount
-                                    change.consume()
-                                }
-                            },
-                            onDragEnd = {
-                                if (zoomScale <= 1f) {
-                                    if (horizontalDrag < -45f && fullScreenImageIndex < fullScreenBitmaps.lastIndex) fullScreenImageIndex += 1
-                                    else if (horizontalDrag > 45f && fullScreenImageIndex > 0) fullScreenImageIndex -= 1
-                                }
-                            }
-                        )
-                    },
+                    .background(Color.Transparent, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 if (bmp != null) {
@@ -531,6 +512,22 @@ fun CommunityFeedScreen(
                     )
                 }
                 if (fullScreenBitmaps.size > 1) {
+                    if (fullScreenImageIndex > 0) {
+                        IconButton(
+                            onClick = { fullScreenImageIndex -= 1 },
+                            modifier = Modifier.align(Alignment.CenterStart)
+                        ) {
+                            Icon(Icons.Default.ChevronLeft, contentDescription = "Previous photo", tint = Color.White)
+                        }
+                    }
+                    if (fullScreenImageIndex < fullScreenBitmaps.lastIndex) {
+                        IconButton(
+                            onClick = { fullScreenImageIndex += 1 },
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        ) {
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Next photo", tint = Color.White)
+                        }
+                    }
                     Text(
                         text = "${fullScreenImageIndex + 1} / ${fullScreenBitmaps.size}  •  Pinch to zoom",
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
