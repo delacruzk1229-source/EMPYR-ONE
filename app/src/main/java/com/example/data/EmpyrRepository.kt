@@ -378,33 +378,32 @@ class EmpyrRepository(
 
     suspend fun ensureOfficialStarshipExists(commanderName: String): Result<Unit> {
         requireUserId()
-        val path = "starships/$OFFICIAL_STARSHIP_ID"
         return try {
-            val ref = db.collection("starships").document(OFFICIAL_STARSHIP_ID)
-            if (!ref.get().await().exists()) {
-                ref.set(
-                    mapOf(
-                        "name" to OFFICIAL_STARSHIP_NAME,
-                        "code" to "EMP-01",
-                        "region" to "International",
-                        "motto" to "TOGETHER WE RISE.",
-                        "description" to "The official and only Starship of EMPYR INTERNATIONAL, uniting every approved member in one global community.",
-                        "commanderName" to commanderName.ifBlank { "Administrator" }.take(100),
-                        "memberCount" to 1L,
-                        "foundedYear" to 2021L,
-                        "specialty" to "Community & Leadership",
-                        "headquarters" to "International",
-                        "status" to "ACTIVE",
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            val client = SupabaseRestClient(auth)
+            val existing = client.select("starships", mapOf("id" to "eq.$OFFICIAL_STARSHIP_ID"), limit = 1)
+            if (existing.length() == 0) {
+                client.insert(
+                    "starships",
+                    JSONObject()
+                        .put("id", OFFICIAL_STARSHIP_ID)
+                        .put("code", "EMP-01")
+                        .put("status", "ACTIVE")
+                        .put("payload", JSONObject()
+                            .put("name", OFFICIAL_STARSHIP_NAME)
+                            .put("region", "International")
+                            .put("motto", "TOGETHER WE RISE.")
+                            .put("description", "The official and only Starship of EMPYR INTERNATIONAL, uniting every approved member in one global community.")
+                            .put("commanderName", commanderName.ifBlank { "Administrator" }.take(100))
+                            .put("memberCount", 1)
+                            .put("foundedYear", 2021)
+                            .put("specialty", "Community & Leadership")
+                            .put("headquarters", "International"))
+                )
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
@@ -992,67 +991,35 @@ class EmpyrRepository(
     }
 
     suspend fun saveStarship(
-        existingId: String?,
-        name: String,
-        code: String,
-        region: String,
-        motto: String,
-        description: String,
-        commanderName: String,
-        headquarters: String,
-        specialty: String,
-        status: String,
-        memberCount: Long,
-        foundedYear: Long,
-        adminName: String
+        existingId: String?, name: String, code: String, region: String, motto: String,
+        description: String, commanderName: String, headquarters: String, specialty: String,
+        status: String, memberCount: Long, foundedYear: Long, adminName: String
     ): Result<Unit> {
-        val uid = requireUserId()
         val id = existingId?.takeIf { it.isNotBlank() } ?: "starship_${shortId()}"
-        val path = "starships/$id"
         return try {
             require(name.trim().length >= 2) { "Starship name must be at least 2 characters." }
             require(code.trim().length >= 2) { "Code must be at least 2 characters." }
-            if (existingId.isNullOrBlank()) {
-                db.collection("starships").document(id).set(
-                    mapOf(
-                        "name" to name.trim().take(100),
-                        "code" to code.trim().uppercase().take(20),
-                        "region" to region.trim().take(80),
-                        "motto" to motto.trim().take(200),
-                        "description" to description.trim().take(1000),
-                        "commanderName" to commanderName.trim().take(100),
-                        "memberCount" to memberCount.coerceIn(0L, 10000L),
-                        "foundedYear" to foundedYear.coerceIn(2000L, 2100L),
-                        "specialty" to specialty.trim().take(120),
-                        "headquarters" to headquarters.trim().take(120),
-                        "status" to status,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } else {
-                db.collection("starships").document(id).update(
-                    mapOf(
-                        "name" to name.trim().take(100),
-                        "code" to code.trim().uppercase().take(20),
-                        "region" to region.trim().take(80),
-                        "motto" to motto.trim().take(200),
-                        "description" to description.trim().take(1000),
-                        "commanderName" to commanderName.trim().take(100),
-                        "memberCount" to memberCount.coerceIn(0L, 10000L),
-                        "foundedYear" to foundedYear.coerceIn(2000L, 2100L),
-                        "specialty" to specialty.trim().take(120),
-                        "headquarters" to headquarters.trim().take(120),
-                        "status" to status,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
+            val payload = JSONObject()
+                .put("name", name.trim().take(100))
+                .put("region", region.trim().take(80))
+                .put("motto", motto.trim().take(200))
+                .put("description", description.trim().take(1000))
+                .put("commanderName", commanderName.trim().take(100))
+                .put("memberCount", memberCount.coerceIn(0L, 10000L))
+                .put("foundedYear", foundedYear.coerceIn(2000L, 2100L))
+                .put("specialty", specialty.trim().take(120))
+                .put("headquarters", headquarters.trim().take(120))
+            SupabaseRestClient(auth).upsert(
+                "starships",
+                JSONObject().put("id", id).put("code", code.trim().uppercase().take(20))
+                    .put("status", status).put("payload", payload)
+                    .put("updated_at", java.time.Instant.now().toString()),
+                onConflict = "id"
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
