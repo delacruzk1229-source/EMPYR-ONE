@@ -108,3 +108,24 @@ fun EmpyrOneTheme(
         )
     }
 }
+
+
+/**
+ * Theme-aware semantic text colors for screens that previously used fixed dark-palette tokens.
+ * Gold remains recognizably gold in Light Mode; ivory/white text becomes charcoal.
+ */
+@Composable
+fun empyrGoldTextColor(): Color =
+    if (LocalEmpyrDarkTheme.current) EmpyrGoldBright else EmpyrLightGold
+
+@Composable
+fun empyrPrimaryTextColor(): Color =
+    if (LocalEmpyrDarkTheme.current) EmpyrWhite else EmpyrLightOnBg
+
+@Composable
+fun empyrSecondaryTextColor(): Color =
+    if (LocalEmpyrDarkTheme.current) EmpyrGraySecondary else EmpyrLightOnSurfaceVariant
+
+@Composable
+fun empyrIvoryTextColor(): Color =
+    if (LocalEmpyrDarkTheme.current) EmpyrIvory else EmpyrLightOnBg
