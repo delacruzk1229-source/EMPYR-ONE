@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import com.example.ui.theme.empyrGoldTextColor
+import com.example.ui.theme.empyrPrimaryTextColor
+import com.example.ui.theme.empyrIvoryTextColor
+import com.example.ui.theme.empyrSecondaryTextColor
+import com.example.ui.theme.empyrBaseGoldTextColor
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -228,7 +234,7 @@ fun FlowingGoldLoadingScreen(
                     fontSize = 14.sp,
                     letterSpacing = 3.sp
                 ),
-                color = EmpyrIvory.copy(alpha = 0.9f),
+                color = empyrIvoryTextColor().copy(alpha = 0.9f),
                 textAlign = TextAlign.Center
             )
 
@@ -244,7 +250,7 @@ fun FlowingGoldLoadingScreen(
                     Text(
                         text = errorMessage,
                         style = MaterialTheme.typography.bodySmall,
-                        color = EmpyrIvory,
+                        color = empyrIvoryTextColor(),
                         textAlign = TextAlign.Center
                     )
                 }
@@ -264,7 +270,7 @@ fun FlowingGoldLoadingScreen(
             } else {
                 CircularProgressIndicator(
                     modifier = Modifier.size(30.dp),
-                    color = EmpyrGoldBright,
+                    color = empyrGoldTextColor(),
                     trackColor = EmpyrGoldDeep.copy(alpha = 0.25f),
                     strokeWidth = 2.6.dp
                 )
