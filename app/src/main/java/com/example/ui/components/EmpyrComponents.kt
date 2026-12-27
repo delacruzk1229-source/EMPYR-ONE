@@ -111,6 +111,10 @@ import com.example.ui.theme.EmpyrUrgentBg
 import com.example.ui.theme.EmpyrWarning
 import com.example.ui.theme.EmpyrWarningBg
 import com.example.ui.theme.EmpyrWhite
+import com.example.ui.theme.empyrGoldTextColor
+import com.example.ui.theme.empyrPrimaryTextColor
+import com.example.ui.theme.empyrIvoryTextColor
+import com.example.ui.theme.empyrSecondaryTextColor
 
 @Composable
 fun rememberReducedMotion(): Boolean {
