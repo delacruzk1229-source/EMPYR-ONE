@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
@@ -87,8 +86,7 @@ fun AdminConsoleScreen(
     registrationsState: UiState<List<EventRegistration>>,
     recognitionsState: UiState<List<Recognition>> = UiState.Success(emptyList()),
     resourcesState: UiState<List<ResourceDocument>> = UiState.Success(emptyList()),
-    initialTab: String = "OVERVIEW",
-    onSeedSampleData: () -> Unit,
+    initialTab: String = "MEMBERS",
     onUpdateMember: (UserProfile, String, String, String, String, String, String) -> Unit,
     onDeleteMember: (UserProfile) -> Unit = {},
     onSaveStarship: (String?, String, String, String, String, String, String, String, String, String, Long, Long) -> Unit,
@@ -127,8 +125,8 @@ fun AdminConsoleScreen(
         return
     }
 
-    val tabs = listOf("OVERVIEW", "MEMBERS", "STARSHIPS", "BROADCASTS", "EVENTS", "PORTAL", "HONORS & DOCS")
-    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
+    val tabs = listOf("MEMBERS", "STARSHIPS", "BROADCASTS", "EVENTS", "PORTAL", "HONORS & DOCS")
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.takeIf { it in tabs } ?: "MEMBERS") }
 
     var editingMember by remember { mutableStateOf<UserProfile?>(null) }
     var editingAnnouncement by remember { mutableStateOf<Announcement?>(null) }
@@ -150,7 +148,6 @@ fun AdminConsoleScreen(
     val recognitions = (recognitionsState as? UiState.Success)?.data.orEmpty()
     val resources = (resourcesState as? UiState.Success)?.data.orEmpty()
 
-    val pendingCount = users.count { it.membershipStatus == "PENDING" }
 
     Column(
         modifier = Modifier
@@ -162,6 +159,21 @@ fun AdminConsoleScreen(
             subtitle = "Executive governance & organization control",
             onBack = onBack
         )
+
+        EmpyrSurfaceCard(featured = true) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(title = "Quick Actions")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedGoldButton(text = "New Starship", icon = Icons.Default.Add, onClick = { showCreateStarship = true }, modifier = Modifier.weight(1f))
+                    OutlinedGoldButton(text = "Broadcast", icon = Icons.Default.Add, onClick = { showPublishAnnouncement = true }, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedGoldButton(text = "New Event", icon = Icons.Default.Add, onClick = { showCreateEvent = true }, modifier = Modifier.weight(1f))
+                    OutlinedGoldButton(text = "Recognition", icon = Icons.Default.Add, onClick = { showCreateRecognition = true }, modifier = Modifier.weight(1f))
+                }
+                OutlinedGoldButton(text = "Publish Resource", icon = Icons.Default.Add, onClick = { showCreateResource = true }, modifier = Modifier.fillMaxWidth())
+            }
+        }
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -194,34 +206,6 @@ fun AdminConsoleScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (selectedTab) {
-                "OVERVIEW" -> {
-                    item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AdminStatCard("Pending", "$pendingCount", Modifier.weight(1f))
-                            AdminStatCard("Accounts", "${users.size}", Modifier.weight(1f))
-                            AdminStatCard("RSVPs", "${registrations.count { it.attendanceStatus != "CANCELLED" }}", Modifier.weight(1f))
-                        }
-                    }
-                    item {
-                        EmpyrSurfaceCard(featured = true) {
-                            SectionHeader(title = "Organization Controls")
-                            Spacer(Modifier.height(10.dp))
-                            MetallicGoldButton(
-                                text = "Ensure Official Starship",
-                                onClick = onSeedSampleData,
-                                loading = isBusy,
-                                icon = Icons.Default.CloudUpload,
-                                modifier = Modifier.fillMaxWidth().testTag("admin_seed_btn")
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Ensures the single official EMPYR INTERNATIONAL Starship record exists in Cloud Firestore without adding sample records.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
                 "MEMBERS" -> {
                     item { SectionHeader(title = "Registered Accounts (${users.size})") }
                     if (users.isEmpty()) {
