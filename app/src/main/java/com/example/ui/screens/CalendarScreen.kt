@@ -125,7 +125,7 @@ fun CalendarScreen(
             onBack = onBack,
             trailing = {
                 IconButton(onClick = { showZonePicker = true }) {
-                    Icon(Icons.Default.Public, contentDescription = "Change time zone", tint = EmpyrGoldBright)
+                    Icon(Icons.Default.Public, contentDescription = "Change time zone", tint = empyrGoldTextColor())
                 }
             }
         )
@@ -215,10 +215,10 @@ fun CalendarScreen(
                                 Text(
                                     text = fullDayTitle(selectedDay),
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = EmpyrGoldBright
+                                    color = empyrGoldTextColor()
                                 )
                                 TextButton(onClick = { viewMode = "DAY" }) {
-                                    Text("Open Day View", color = EmpyrGoldBright)
+                                    Text("Open Day View", color = empyrGoldTextColor())
                                 }
                             }
                         }
