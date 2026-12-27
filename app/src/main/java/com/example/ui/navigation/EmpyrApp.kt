@@ -5,6 +5,11 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -147,7 +152,7 @@ object EmpyrRoutes {
     fun chat(convId: String) = "chat/$convId"
     fun memberProfile(uid: String) = "member_profile/$uid"
     fun verify(token: String = "") = "verify?token=$token"
-    fun admin(tab: String = "OVERVIEW") = "admin?tab=$tab"
+    fun admin(tab: String = "MEMBERS") = "admin?tab=$tab"
 }
 
 private data class PrimaryTab(
@@ -643,7 +648,24 @@ private fun AuthenticatedEmpyrShell(
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = EmpyrRoutes.MAIN
+                        startDestination = EmpyrRoutes.MAIN,
+                        modifier = Modifier.fillMaxSize().background(cs.background),
+                        enterTransition = {
+                            fadeIn(animationSpec = tween(240)) +
+                                slideInHorizontally(initialOffsetX = { width -> width / 12 }, animationSpec = tween(280))
+                        },
+                        exitTransition = {
+                            fadeOut(animationSpec = tween(170)) +
+                                slideOutHorizontally(targetOffsetX = { width -> -width / 18 }, animationSpec = tween(220))
+                        },
+                        popEnterTransition = {
+                            fadeIn(animationSpec = tween(240)) +
+                                slideInHorizontally(initialOffsetX = { width -> -width / 12 }, animationSpec = tween(280))
+                        },
+                        popExitTransition = {
+                            fadeOut(animationSpec = tween(170)) +
+                                slideOutHorizontally(targetOffsetX = { width -> width / 18 }, animationSpec = tween(220))
+                        }
                     ) {
                         // Main 5-tab swipeable HorizontalPager: Swipe LEFT = Next, Swipe RIGHT = Previous
                         composable(EmpyrRoutes.MAIN) {
@@ -691,7 +713,7 @@ private fun AuthenticatedEmpyrShell(
                                         onOpenRecognitions = { navController.navigate(EmpyrRoutes.RECOGNITION) },
                                         onOpenResources = { navController.navigate(EmpyrRoutes.RESOURCES) },
                                         onOpenProfile = { navigateToTab(4) },
-                                        onOpenAdmin = { navController.navigate(EmpyrRoutes.admin("OVERVIEW")) }
+                                        onOpenAdmin = { navController.navigate(EmpyrRoutes.admin("MEMBERS")) }
                                     )
                                     1 -> DirectoryScreen(
                                         directoryState = directoryState,
@@ -987,10 +1009,10 @@ private fun AuthenticatedEmpyrShell(
                             route = EmpyrRoutes.ADMIN,
                             arguments = listOf(navArgument("tab") {
                                 type = NavType.StringType
-                                defaultValue = "OVERVIEW"
+                                defaultValue = "MEMBERS"
                             })
                         ) { entry ->
-                            val tab = entry.arguments?.getString("tab") ?: "OVERVIEW"
+                            val tab = entry.arguments?.getString("tab") ?: "MEMBERS"
                             AdminConsoleScreen(
                                 isAdmin = isAdmin,
                                 isBusy = isBusy,
@@ -1002,7 +1024,6 @@ private fun AuthenticatedEmpyrShell(
                                 recognitionsState = recognitionsState,
                                 resourcesState = resourcesState,
                                 initialTab = tab,
-                                onSeedSampleData = viewModel::seedSampleDataNow,
                                 onUpdateMember = viewModel::adminUpdateMember,
                                 onDeleteMember = viewModel::adminDeleteMember,
                                 onSaveStarship = viewModel::adminSaveStarship,
