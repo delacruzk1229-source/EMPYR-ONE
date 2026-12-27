@@ -1070,163 +1070,98 @@ class EmpyrRepository(
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-    suspend fun updateRecognition(record: Recognition, recipientName: String, recipientMemberId: String, starshipName: String, awardTitle: String, category: String, citation: String, seasonLabel: String): Result<Unit> {
-        val path = "recognitions/${record.id}"
+    suspend fun updateRecognition(
+        record: Recognition, recipientName: String, recipientMemberId: String, starshipName: String,
+        awardTitle: String, category: String, citation: String, seasonLabel: String
+    ): Result<Unit> {
         return try {
             require(recipientName.trim().isNotEmpty()) { "Recipient name is required." }
             require(awardTitle.trim().length >= 2) { "Award title is required." }
-            db.collection("recognitions").document(record.id).update(
-                mapOf(
-                    "recipientName" to recipientName.trim().take(100),
-                    "recipientMemberId" to recipientMemberId.trim().take(40),
-                    "starshipName" to starshipName.trim().take(100),
-                    "awardTitle" to awardTitle.trim().take(160),
-                    "category" to category,
-                    "citation" to citation.trim().take(1000),
-                    "seasonLabel" to seasonLabel.trim().ifBlank { "2027 Honors" }.take(60),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val client = SupabaseRestClient(auth)
+            val row = client.select("recognitions", mapOf("id" to "eq.${record.id}"), limit = 1).optJSONObject(0)
+                ?: throw IllegalStateException("Recognition not found.")
+            val p = rowPayload(row).put("recipientName",recipientName.trim().take(100))
+                .put("recipientMemberId",recipientMemberId.trim().take(40)).put("starshipName",starshipName.trim().take(100))
+                .put("awardTitle",awardTitle.trim().take(160)).put("category",category)
+                .put("citation",citation.trim().take(1000)).put("seasonLabel",seasonLabel.trim().ifBlank{"2027 Honors"}.take(60))
+            val updated = client.update("recognitions",mapOf("id" to "eq.${record.id}"),
+                JSONObject().put("recipient_member_id",recipientMemberId.trim().take(40)).put("payload",p)
+                    .put("updated_at",java.time.Instant.now().toString()))
+            if(updated.length()==0) throw IllegalStateException("Recognition could not be updated.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        } catch(e:CancellationException){throw e}catch(e:Exception){Result.failure(e)}
     }
-
     suspend fun deleteRecognition(record: Recognition): Result<Unit> {
-        val path = "recognitions/${record.id}"
+        requireUserId()
         return try {
-            db.collection("recognitions").document(record.id).delete().await()
+            val deleted=SupabaseRestClient(auth).delete("recognitions",mapOf("id" to "eq.${record.id}"))
+            if(deleted.length()==0) throw IllegalStateException("Recognition not found or permission denied.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            Result.failure(e)
-        }
+        } catch(e:CancellationException){throw e}catch(e:Exception){Result.failure(e)}
     }
-
     suspend fun createRecognition(
-        recipientName: String,
-        recipientMemberId: String,
-        starshipName: String,
-        awardTitle: String,
-        category: String,
-        citation: String,
-        seasonLabel: String,
-        adminName: String
+        recipientName: String, recipientMemberId: String, starshipName: String, awardTitle: String,
+        category: String, citation: String, seasonLabel: String, adminName: String
     ): Result<Unit> {
-        val uid = requireUserId()
-        val id = "rec_${shortId()}"
-        val path = "recognitions/$id"
+        val id="rec_${shortId()}"
         return try {
             require(recipientName.trim().isNotEmpty()) { "Recipient name is required." }
-            require(awardTitle.trim().length >= 2) { "Award title is required." }
-            db.collection("recognitions").document(id).set(
-                mapOf(
-                    "recipientName" to recipientName.trim().take(100),
-                    "recipientMemberId" to recipientMemberId.trim().take(40),
-                    "starshipName" to starshipName.trim().take(100),
-                    "awardTitle" to awardTitle.trim().take(160),
-                    "category" to category,
-                    "citation" to citation.trim().take(1000),
-                    "seasonLabel" to seasonLabel.trim().ifBlank { "2027 Honors" }.take(60),
-                    "status" to "PUBLISHED",
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            require(awardTitle.trim().length>=2) { "Award title is required." }
+            SupabaseRestClient(auth).insert("recognitions",
+                JSONObject().put("id",id).put("recipient_member_id",recipientMemberId.trim().take(40)).put("status","PUBLISHED")
+                    .put("payload",JSONObject().put("recipientName",recipientName.trim().take(100))
+                        .put("recipientMemberId",recipientMemberId.trim().take(40)).put("starshipName",starshipName.trim().take(100))
+                        .put("awardTitle",awardTitle.trim().take(160)).put("category",category)
+                        .put("citation",citation.trim().take(1000)).put("seasonLabel",seasonLabel.trim().ifBlank{"2027 Honors"}.take(60))))
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
+        } catch(e:CancellationException){throw e}catch(e:Exception){Result.failure(e)}
     }
-
-    suspend fun updateResource(record: ResourceDocument, title: String, description: String, category: String, fileType: String, fileSizeLabel: String, version: String, referenceCode: String, downloadUrl: String): Result<Unit> {
-        val path = "resources/${record.id}"
-        return try {
-            require(title.trim().length >= 2) { "Document title is required." }
-            db.collection("resources").document(record.id).update(
-                mapOf(
-                    "title" to title.trim().take(160),
-                    "description" to description.trim().take(1000),
-                    "category" to category,
-                    "fileType" to fileType,
-                    "fileSizeLabel" to fileSizeLabel.trim().ifBlank { "1.0 MB" }.take(40),
-                    "version" to version.trim().ifBlank { "v1.0" }.take(30),
-                    "referenceCode" to referenceCode.trim().take(60),
-                    "downloadUrl" to downloadUrl.trim().take(500),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun deleteResource(record: ResourceDocument): Result<Unit> {
-        val path = "resources/${record.id}"
-        return try {
-            db.collection("resources").document(record.id).delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun createResource(
-        title: String,
-        description: String,
-        category: String,
-        fileType: String,
-        fileSizeLabel: String,
-        version: String,
-        referenceCode: String,
-        downloadUrl: String,
-        adminName: String
+    suspend fun updateResource(
+        record: ResourceDocument, title: String, description: String, category: String, fileType: String,
+        fileSizeLabel: String, version: String, referenceCode: String, downloadUrl: String
     ): Result<Unit> {
-        val uid = requireUserId()
-        val id = "res_${shortId()}"
-        val path = "resources/$id"
         return try {
-            require(title.trim().length >= 2) { "Document title is required." }
-            db.collection("resources").document(id).set(
-                mapOf(
-                    "title" to title.trim().take(160),
-                    "description" to description.trim().take(1000),
-                    "category" to category,
-                    "fileType" to fileType,
-                    "fileSizeLabel" to fileSizeLabel.trim().ifBlank { "1.0 MB" }.take(40),
-                    "version" to version.trim().ifBlank { "v1.0" }.take(30),
-                    "referenceCode" to referenceCode.trim().take(60),
-                    "downloadUrl" to downloadUrl.trim().take(500),
-                    "status" to "PUBLISHED",
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            require(title.trim().length>=2) { "Document title is required." }
+            val client=SupabaseRestClient(auth)
+            val row=client.select("resources",mapOf("id" to "eq.${record.id}"),limit=1).optJSONObject(0)
+                ?: throw IllegalStateException("Resource not found.")
+            val p=rowPayload(row).put("title",title.trim().take(160)).put("description",description.trim().take(1000))
+                .put("category",category).put("fileType",fileType)
+                .put("fileSizeLabel",fileSizeLabel.trim().ifBlank{"1.0 MB"}.take(40))
+                .put("version",version.trim().ifBlank{"v1.0"}.take(30)).put("referenceCode",referenceCode.trim().take(60))
+                .put("downloadUrl",downloadUrl.trim().take(500))
+            val updated=client.update("resources",mapOf("id" to "eq.${record.id}"),
+                JSONObject().put("reference_code",referenceCode.trim().take(60)).put("payload",p)
+                    .put("updated_at",java.time.Instant.now().toString()))
+            if(updated.length()==0) throw IllegalStateException("Resource could not be updated.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
+        } catch(e:CancellationException){throw e}catch(e:Exception){Result.failure(e)}
     }
-
+    suspend fun deleteResource(record: ResourceDocument): Result<Unit> {
+        requireUserId()
+        return try {
+            val deleted=SupabaseRestClient(auth).delete("resources",mapOf("id" to "eq.${record.id}"))
+            if(deleted.length()==0) throw IllegalStateException("Resource not found or permission denied.")
+            Result.success(Unit)
+        } catch(e:CancellationException){throw e}catch(e:Exception){Result.failure(e)}
+    }
+    suspend fun createResource(
+        title: String, description: String, category: String, fileType: String, fileSizeLabel: String,
+        version: String, referenceCode: String, downloadUrl: String, adminName: String
+    ): Result<Unit> {
+        val id="res_${shortId()}"
+        return try {
+            require(title.trim().length>=2) { "Document title is required." }
+            SupabaseRestClient(auth).insert("resources",
+                JSONObject().put("id",id).put("reference_code",referenceCode.trim().take(60)).put("status","PUBLISHED")
+                    .put("payload",JSONObject().put("title",title.trim().take(160)).put("description",description.trim().take(1000))
+                        .put("category",category).put("fileType",fileType)
+                        .put("fileSizeLabel",fileSizeLabel.trim().ifBlank{"1.0 MB"}.take(40))
+                        .put("version",version.trim().ifBlank{"v1.0"}.take(30)).put("referenceCode",referenceCode.trim().take(60))
+                        .put("downloadUrl",downloadUrl.trim().take(500))))
+            Result.success(Unit)
+        } catch(e:CancellationException){throw e}catch(e:Exception){Result.failure(e)}
+    }
     private fun shortId(): String = UUID.randomUUID().toString().replace("-", "").take(16)
 
     companion object {
