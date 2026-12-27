@@ -692,7 +692,7 @@ fun ChatDetailScreen(
                                     if (msg.body.isNotBlank() && msg.body != "Photo") {
                                         Surface(
                                             modifier = Modifier.combinedClickable(
-                                                onClick = { if (mine) selectedMessage = msg },
+                                                onClick = { },
                                                 onLongClick = { if (mine) selectedMessage = msg }
                                             ),
                                             shape = RoundedCornerShape(14.dp),
