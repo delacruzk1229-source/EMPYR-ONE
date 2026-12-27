@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
+import com.example.R
 import com.google.firebase.auth.FirebaseAuth
 import com.example.data.SupabaseRestClient
 import kotlinx.coroutines.CoroutineScope
