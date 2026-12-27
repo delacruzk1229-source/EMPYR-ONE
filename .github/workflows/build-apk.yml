@@ -16,6 +16,7 @@ on:
       - fix/card-save-and-inbox-icons
       - fix/free-plan-admin-member-removal
       - fix/profile-name-sync-everywhere
+      - empyr-ui-polish-20261227
   workflow_dispatch:
 
 permissions:
