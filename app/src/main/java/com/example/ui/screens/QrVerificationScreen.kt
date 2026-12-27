@@ -112,7 +112,7 @@ fun QrVerificationScreen(
             }
 
             if (loading) {
-                CircularProgressIndicator(color = EmpyrGoldBright, modifier = Modifier.size(32.dp))
+                CircularProgressIndicator(color = empyrGoldTextColor(), modifier = Modifier.size(32.dp))
             } else if (searched) {
                 val rec = result
                 val valid = rec != null && rec.valid && (rec.membershipStatus == "ACTIVE" || rec.membershipStatus == "HONORARY")
@@ -137,7 +137,7 @@ fun QrVerificationScreen(
                         if (rec != null) {
                             MemberAvatarBadge(initials = rec.avatarInitials, size = 56.dp, highlightGold = valid)
                             Text(rec.empyrScreenName, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                            Text("Member ID: ${rec.memberId}", style = MaterialTheme.typography.bodySmall, color = EmpyrGoldBright)
+                            Text("Member ID: ${rec.memberId}", style = MaterialTheme.typography.bodySmall, color = empyrGoldTextColor())
                             Text(OFFICIAL_STARSHIP_NAME, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                             StatusPill(
                                 label = rec.membershipStatus,
