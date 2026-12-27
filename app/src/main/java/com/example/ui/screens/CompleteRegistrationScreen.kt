@@ -136,7 +136,7 @@ fun CompleteRegistrationScreen(
                         Text(
                             text = "Account Created",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = EmpyrGoldBright
+                            color = empyrGoldTextColor()
                         )
                         Text(
                             text = "Your account has been created! Please verify your email address to continue.",
