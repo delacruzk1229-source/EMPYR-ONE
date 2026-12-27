@@ -654,69 +654,30 @@ class EmpyrRepository(
     }
 
     suspend fun updateOwnProfile(
-        displayName: String,
-        bio: String,
-        phone: String,
-        position: String,
-        empyrScreenName: String? = null
+        displayName: String, bio: String, phone: String, position: String, empyrScreenName: String? = null
     ): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val path = "users/$uid"
+        requireUserId()
         return try {
-            val updates = mapOf(
-                "bio" to bio.trim().take(500),
-                "phone" to phone.trim().take(40),
-                "updatedAt" to FieldValue.serverTimestamp()
+            val sync = syncEditableProfile(
+                JSONObject().put("bio", bio.trim().take(500)).put("phone", phone.trim().take(40))
             )
-            // Name and leadership-position changes use their dedicated approval/admin workflows.
-            db.collection("users").document(uid).update(updates).await()
-            val supabaseSync = syncEditableProfile(
-                JSONObject()
-                    .put("bio", bio.trim().take(500))
-                    .put("phone", phone.trim().take(40))
-            )
-            if (supabaseSync.isFailure) {
-                Log.w("EmpyrRepository", "Profile saved in Firestore but Supabase mirror sync is pending", supabaseSync.exceptionOrNull())
-            }
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+            if (sync.isFailure) Result.failure(sync.exceptionOrNull()!!) else Result.success(Unit)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     private suspend fun syncEditableProfile(profile: JSONObject): Result<Unit> =
         SupabaseProfileSync.sync(auth, profile)
 
     suspend fun updateOwnPhoto(photoBase64: String?): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val path = "users/$uid"
+        requireUserId()
         return try {
-            val clean: Any? = photoBase64?.takeIf { it.isNotBlank() }
-            if (clean is String) {
-                require(clean.length <= 600_000) { "Profile photo is too large. Please pick a smaller photo." }
+            val clean = photoBase64?.takeIf { it.isNotBlank() }
+            if (clean != null) require(clean.length <= 600_000) {
+                "Profile photo is too large. Please pick a smaller photo."
             }
-            val updates = mapOf<String, Any?>(
-                "photoData" to clean,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            db.collection("users").document(uid).update(updates).await()
-            // Directory documents use generated IDs (dir_<uid>), not the raw auth UID.
-            val directoryDocs = db.collection("directory").whereEqualTo("ownerUid", uid).get().await()
-            directoryDocs.documents.forEach { directoryDoc -> directoryDoc.reference.update(updates).await() }
             val sync = syncEditableProfile(JSONObject().put("photoData", clean ?: JSONObject.NULL))
-            if (sync.isFailure) return Result.failure(sync.exceptionOrNull()!!)
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+            if (sync.isFailure) Result.failure(sync.exceptionOrNull()!!) else Result.success(Unit)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     // --- EVENT RSVP & ATTENDANCE ---
 
     suspend fun rsvpToEvent(event: EmpyrEvent, memberName: String, memberId: String): Result<Unit> {
