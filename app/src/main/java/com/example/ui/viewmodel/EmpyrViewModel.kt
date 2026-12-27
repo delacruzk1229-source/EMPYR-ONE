@@ -28,8 +28,6 @@ import com.example.data.UiState
 import com.example.data.UserPreferences
 import com.example.data.UserProfile
 import com.example.data.VerificationTokenRecord
-import com.example.data.friendlyFirestoreMessage
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -199,13 +197,13 @@ class EmpyrViewModel(
     private fun <T> Flow<T>.asUiState(fallback: String): StateFlow<UiState<T>> =
         this.map<T, UiState<T>> { UiState.Success(it) }
             .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
+                val cancellation = generateSequence(error) { it.cause }
+                    .filterIsInstance<CancellationException>()
                     .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val root = firestoreError ?: error
+                if (cancellation != null) throw cancellation
+                val root = generateSequence(error) { it.cause }.lastOrNull() ?: error
                 Log.w(TAG, "$fallback: ${root.message}", root)
-                emit(UiState.Error(friendlyFirestoreMessage(root)))
+                emit(UiState.Error(friendlyDataSourceMessage(root)))
             }
             .stateIn(
                 scope = viewModelScope,
@@ -223,7 +221,7 @@ class EmpyrViewModel(
         }
         viewModelScope.launch {
             repository.ensureUserProfileExists(initialDisplayName, userEmail)
-                .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
             if (isBootstrappedAdmin) {
                 repository.ensureOfficialStarshipExists(currentMemberName())
             }
@@ -310,7 +308,7 @@ class EmpyrViewModel(
             )
             _isBusy.value = false
             onResult(result)
-            result.onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+            result.onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
         }
     }
 
@@ -359,7 +357,7 @@ class EmpyrViewModel(
             val cleanMood = mood.take(40)
             val moodResult = socialRepository.saveMood(cleanMood)
             if (moodResult.isFailure) {
-                _statusMessage.tryEmit(friendlyFirestoreMessage(moodResult.exceptionOrNull()!!))
+                _statusMessage.tryEmit(friendlyDataSourceMessage(moodResult.exceptionOrNull()!!))
                 return@launch
             }
             val prefResult = socialRepository.savePreferences(
@@ -368,7 +366,7 @@ class EmpyrViewModel(
             if (prefResult.isSuccess) {
                 _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
             } else {
-                _statusMessage.tryEmit(friendlyFirestoreMessage(prefResult.exceptionOrNull()!!))
+                _statusMessage.tryEmit(friendlyDataSourceMessage(prefResult.exceptionOrNull()!!))
             }
         }
     }
@@ -381,7 +379,7 @@ class EmpyrViewModel(
             if (result.isSuccess) {
                 _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
             } else {
-                _statusMessage.tryEmit(friendlyFirestoreMessage(result.exceptionOrNull()!!))
+                _statusMessage.tryEmit(friendlyDataSourceMessage(result.exceptionOrNull()!!))
             }
         }
     }
@@ -434,7 +432,7 @@ class EmpyrViewModel(
             _isBusy.value = false
             res.fold(
                 onSuccess = { _statusMessage.tryEmit("Moment shared with the EMPYR community.") },
-                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
             )
             onDone(res)
         }
@@ -443,7 +441,7 @@ class EmpyrViewModel(
     fun toggleLike(post: CommunityPost) {
         viewModelScope.launch {
             socialRepository.toggleLike(post)
-                .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
         }
     }
 
@@ -498,7 +496,7 @@ class EmpyrViewModel(
                     )
                     onOpened(convId)
                 },
-                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
             )
         }
     }
@@ -530,7 +528,7 @@ class EmpyrViewModel(
                     _statusMessage.tryEmit("Group chat created.")
                     onOpened(convId)
                 },
-                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
             )
         }
     }
@@ -555,7 +553,7 @@ class EmpyrViewModel(
             _isBusy.value = false
             result.fold(
                 onSuccess = { _statusMessage.tryEmit("New members added to the group chat.") },
-                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
             )
         }
     }
@@ -571,7 +569,7 @@ class EmpyrViewModel(
             _isBusy.value = false
             result.fold(
                 onSuccess = { _statusMessage.tryEmit("Member removed from the group chat.") },
-                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
             )
         }
     }
@@ -600,7 +598,7 @@ class EmpyrViewModel(
             if (removedCount == uniqueUids.size) {
                 _statusMessage.tryEmit("Removed $removedCount members from the group chat.")
             } else if (removedCount == 0 && lastError != null) {
-                _statusMessage.tryEmit(friendlyFirestoreMessage(lastError!!))
+                _statusMessage.tryEmit(friendlyDataSourceMessage(lastError!!))
             } else {
                 _statusMessage.tryEmit("Removed $removedCount of ${uniqueUids.size} selected members. Please review the group and retry any remaining removals.")
             }
@@ -626,14 +624,14 @@ class EmpyrViewModel(
     fun sendMessage(conv: Conversation, body: String) {
         viewModelScope.launch {
             socialRepository.sendMessage(conv, currentMemberName(), body)
-                .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
         }
     }
 
     fun sendImageMessage(conv: Conversation, imageBase64: String) {
         viewModelScope.launch {
             socialRepository.sendImageMessage(conv, currentMemberName(), imageBase64)
-                .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
         }
     }
 
@@ -643,13 +641,13 @@ class EmpyrViewModel(
             if (cleanBody.isNotEmpty()) {
                 val textResult = socialRepository.sendMessage(conv, currentMemberName(), cleanBody, replyTo)
                 if (textResult.isFailure) {
-                    _statusMessage.tryEmit(friendlyFirestoreMessage(textResult.exceptionOrNull()!!))
+                    _statusMessage.tryEmit(friendlyDataSourceMessage(textResult.exceptionOrNull()!!))
                     return@launch
                 }
             }
             if (imagesBase64.isNotEmpty()) {
                 socialRepository.sendImageMessages(conv, currentMemberName(), imagesBase64)
-                    .onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                    .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
             }
             if (cleanBody.isNotEmpty() || imagesBase64.isNotEmpty()) {
                 draftConversations.remove(conv.id)
@@ -894,7 +892,7 @@ class EmpyrViewModel(
             _isBusy.value = false
             result.fold(
                 onSuccess = { _statusMessage.tryEmit(successMessage) },
-                onFailure = { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+                onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
             )
         }
     }
