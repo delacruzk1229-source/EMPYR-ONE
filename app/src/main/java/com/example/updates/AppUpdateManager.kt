@@ -112,6 +112,13 @@ class AppUpdateManager(private val context: Context) {
             if (connection.responseCode !in 200..299) {
                 error("APK download failed with HTTP ${connection.responseCode}.")
             }
+            // GitHub release downloads redirect to its dedicated asset host. Do not
+            // follow an unexpected redirect to an unrelated host or a non-HTTPS URL.
+            val finalUri = Uri.parse(connection.url.toString())
+            require(
+                finalUri.scheme == "https" &&
+                    finalUri.host in setOf("github.com", "release-assets.githubusercontent.com")
+            ) { "The APK download redirected to an untrusted location." }
             val expectedBytes = connection.contentLengthLong
             if (expectedBytes > MAX_APK_BYTES) error("The update APK is larger than expected.")
 
