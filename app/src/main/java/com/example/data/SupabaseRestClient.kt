@@ -120,7 +120,6 @@ internal class SupabaseRestClient(
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                connectionOutputPlaceholder()
             }
             if (prefer != null) setRequestProperty("Prefer", prefer)
         }
@@ -151,7 +150,4 @@ internal class SupabaseRestClient(
 
     private fun encode(value: String): String =
         URLEncoder.encode(value, Charsets.UTF_8.name())
-
-    // Keeps the request configuration block free of any credential mutation.
-    private fun HttpURLConnection.connectionOutputPlaceholder() = Unit
 }
