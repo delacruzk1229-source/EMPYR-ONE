@@ -417,6 +417,7 @@ fun ChatDetailScreen(
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
     onRemoveGroupMember: (convId: String, memberUid: String) -> Unit = { _, _ -> },
+    onRemoveGroupMembers: (convId: String, memberUids: List<String>) -> Unit = { id, uids -> uids.forEach { onRemoveGroupMember(id, it) } },
     onOpenMemberProfile: (String) -> Unit = {},
     canManageGroupMembers: Boolean = false,
     isRefreshing: Boolean = false,
@@ -1088,7 +1089,7 @@ fun ChatDetailScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        selectedMemberRemovalUids.forEach { uid -> onRemoveGroupMember(conversation.id, uid) }
+                        onRemoveGroupMembers(conversation.id, selectedMemberRemovalUids.toList())
                         selectedMemberRemovalUids = emptySet()
                         confirmBulkMemberRemoval = false
                         showManageMembers = false
