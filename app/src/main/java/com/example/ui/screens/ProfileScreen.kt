@@ -789,5 +789,5 @@ private fun EditBirthdayDialog(
 
 
 private fun String.formalDisplayText(): String = trim().split(Regex("\\s+")).joinToString(" ") { word ->
-    if (word.isNotEmpty() && word == word.uppercase()) word.lowercase().replaceFirstChar { it.uppercase() } else word
+    word.lowercase().replaceFirstChar { it.uppercase() }
 }
