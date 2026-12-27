@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.Announcement
 import com.example.data.DirectoryMember
 import com.example.data.EmpyrEvent
@@ -85,6 +86,7 @@ import com.example.data.Recognition
 import com.example.data.Starship
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.ui.components.AsyncBannerImage
 import com.example.ui.components.EmpyrSurfaceCard
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.components.MemberAvatarBadge
