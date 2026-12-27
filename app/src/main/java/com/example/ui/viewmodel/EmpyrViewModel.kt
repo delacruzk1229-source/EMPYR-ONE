@@ -91,7 +91,7 @@ class EmpyrViewModel(
 
     private var postLoginInitialized = false
 
-    // Local-only DM drafts are never written to Firestore until the first message is sent.
+    // Local-only DM drafts are never written to Supabase until the first message is sent.
     private val draftConversations = mutableMapOf<String, Conversation>()
 
     private val isAdminDocState: StateFlow<Boolean> = repository.observeIsAdminDoc(currentUserId)
@@ -285,7 +285,7 @@ class EmpyrViewModel(
         (userProfile.value as? UiState.Success)?.data?.position ?: if (isAdmin.value) "Director General" else "Member"
 
     fun seedSampleDataNow() {
-        runAction("Official Starship checked in Firestore.") {
+        runAction("Official Starship checked in Supabase.") {
             repository.ensureOfficialStarshipExists(commanderName = currentMemberName())
         }
     }
