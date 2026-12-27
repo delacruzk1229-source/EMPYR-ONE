@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.empyrGoldTextColor
+import com.example.ui.theme.empyrPrimaryTextColor
+import com.example.ui.theme.empyrIvoryTextColor
+import com.example.ui.theme.empyrSecondaryTextColor
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
