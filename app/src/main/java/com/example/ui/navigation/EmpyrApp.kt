@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -67,6 +68,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -131,6 +133,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 object EmpyrRoutes {
     const val MAIN = "main"
@@ -295,6 +298,12 @@ private fun AuthenticatedEmpyrShell(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { primaryTabs.size })
+    var tabCoverVisible by remember { mutableStateOf(false) }
+    val tabCoverAlpha by animateFloatAsState(
+        targetValue = if (tabCoverVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 140),
+        label = "direct_tab_transition_cover"
+    )
 
     val snackbarHostState = remember { SnackbarHostState() }
     val shellScope = rememberCoroutineScope()
@@ -416,7 +425,15 @@ private fun AuthenticatedEmpyrShell(
             navController.popBackStack(EmpyrRoutes.MAIN, inclusive = false)
         }
         shellScope.launch {
-            pagerState.animateScrollToPage(index.coerceIn(0, primaryTabs.lastIndex))
+            val target = index.coerceIn(0, primaryTabs.lastIndex)
+            if (target == pagerState.currentPage) return@launch
+            // Briefly cover the pager so a distant tab jump never visibly travels through
+            // intermediate tabs. The cover fades away after the destination is in place.
+            tabCoverVisible = true
+            delay(100)
+            pagerState.scrollToPage(target)
+            delay(45)
+            tabCoverVisible = false
         }
     }
 
@@ -1056,6 +1073,14 @@ private fun AuthenticatedEmpyrShell(
                         MemberProfilePopup(
                             member = selectedProfile,
                             onDismiss = { selectedMemberProfileUid = null }
+                        )
+                    }
+                    if (tabCoverAlpha > 0.001f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = tabCoverAlpha }
+                                .background(cs.background)
                         )
                     }
                 }
