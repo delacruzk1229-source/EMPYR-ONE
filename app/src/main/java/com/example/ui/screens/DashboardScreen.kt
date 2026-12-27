@@ -293,9 +293,16 @@ fun DashboardScreen(
                             shape = RoundedCornerShape(20.dp)
                         )
                 ) {
+                    AsyncBannerImage(
+                        resId = R.drawable.img_empyr_hero,
+                        contentDescription = "EMPYR premium dark gold welcome background",
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.42f }
+                    )
                     Box(
                         modifier = Modifier.fillMaxSize().background(
-                            Brush.radialGradient(colors = listOf(Color(0xFF242424), Color(0xFF101010), Color(0xFF030303)))
+                            Brush.verticalGradient(
+                                listOf(Color(0xCC050505), Color(0xA6101010), Color(0xE6050505))
+                            )
                         )
                     )
                     Box(
