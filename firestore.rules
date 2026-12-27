@@ -179,6 +179,7 @@ service cloud.firestore {
              data.registeredCount is int && data.registeredCount >= 0 && data.registeredCount <= 50000 &&
              data.dressCode is string && data.dressCode.size() <= 80 &&
              data.status in ['UPCOMING', 'COMPLETED', 'CANCELLED'] &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000 && (data.photoUrl == '' || data.photoUrl.matches('^https://zdcwyzkkhkhzsykrkwwy\\\\.supabase\\\\.co/storage/v1/object/public/event-photos/.*')))) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
