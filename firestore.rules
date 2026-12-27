@@ -61,6 +61,18 @@ service cloud.firestore {
       );
     }
 
+    function isNameChangeApprover() {
+      return isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN' ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.position in ['FOUNDER', 'OFFICER', 'CO-FOUNDER', 'COMMANDER'] ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.tier in ['FOUNDER', 'OFFICER', 'CO-FOUNDER', 'COMMANDER']
+        )
+      );
+    }
+
     // --- VALIDATION BLUEPRINTS ---
 
     function isValidAdminRecord(data) {
@@ -86,6 +98,7 @@ service cloud.firestore {
              (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 160)) &&
              (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 40)) &&
              (!('fullName' in data) || data.fullName == null || (data.fullName is string && data.fullName.size() <= 100)) &&
+             (!('fullNameEditUsed' in data) || data.fullNameEditUsed is bool) &&
              (!('empyrScreenName' in data) || data.empyrScreenName == null || (data.empyrScreenName is string && data.empyrScreenName.size() <= 100)) &&
              (!('username' in data) || data.username == null || (data.username is string && data.username.size() <= 40)) &&
              (!('birthdayMonth' in data) || data.birthdayMonth == null || (data.birthdayMonth is int && data.birthdayMonth >= 1 && data.birthdayMonth <= 12)) &&
@@ -235,14 +248,60 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(adminUid);
     }
 
-    // 2. Private User Profiles (PII Isolated to Owner & Admins)
+    // 2. Name Change Requests (self-submitted; leadership-reviewed)
+    match /nameChangeRequests/{requestId} {
+      allow get, list: if isSignedIn() &&
+                         (isNameChangeApprover() || existing().requesterUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(requestId) &&
+                       incoming().keys().hasAll(['requesterUid', 'requesterName', 'field', 'currentValue', 'requestedValue', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['requesterUid', 'requesterName', 'field', 'currentValue', 'requestedValue', 'status', 'reviewerUid', 'reviewerName', 'createdAt', 'updatedAt']) &&
+                       incoming().requesterUid == request.auth.uid &&
+                       incoming().requesterName is string && incoming().requesterName.size() >= 1 && incoming().requesterName.size() <= 100 &&
+                       incoming().field in ['FULL_NAME', 'EMPYR_SCREEN_NAME'] &&
+                       incoming().currentValue is string && incoming().currentValue.size() <= 100 &&
+                       incoming().requestedValue is string && incoming().requestedValue.size() >= 2 && incoming().requestedValue.size() <= 100 &&
+                       incoming().status == 'PENDING' &&
+                       (!('reviewerUid' in incoming()) || incoming().reviewerUid == null) &&
+                       (!('reviewerName' in incoming()) || incoming().reviewerName == null) &&
+                       exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                       (incoming().field != 'FULL_NAME' ||
+                         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.fullNameEditUsed != true) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+      allow update: if isNameChangeApprover() &&
+                       existing().status == 'PENDING' &&
+                       incoming().requesterUid == existing().requesterUid &&
+                       incoming().field == existing().field &&
+                       incoming().requestedValue == existing().requestedValue &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewerUid', 'reviewerName', 'updatedAt']) &&
+                       incoming().status in ['APPROVED', 'REJECTED'] &&
+                       incoming().reviewerUid == request.auth.uid &&
+                       incoming().reviewerName is string && incoming().reviewerName.size() >= 1 && incoming().reviewerName.size() <= 100 &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         incoming().status == 'REJECTED' ||
+                         (
+                           incoming().status == 'APPROVED' &&
+                           (
+                             (existing().field == 'FULL_NAME' &&
+                               getAfter(/databases/$(database)/documents/users/$(existing().requesterUid)).data.fullName == existing().requestedValue &&
+                               getAfter(/databases/$(database)/documents/users/$(existing().requesterUid)).data.fullNameEditUsed == true) ||
+                             (existing().field == 'EMPYR_SCREEN_NAME' &&
+                               getAfter(/databases/$(database)/documents/users/$(existing().requesterUid)).data.empyrScreenName == existing().requestedValue)
+                           )
+                         )
+                       );
+      allow delete: if false;
+    }
+
+    // 3. Private User Profiles (PII Isolated to Owner & Admins)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
 
       allow create: if isSignedIn() && isValidId(userId) &&
                        incoming().keys().hasAll(['userId', 'displayName', 'memberId', 'role', 'membershipStatus', 'tier', 'starshipId', 'starshipName', 'position', 'bio', 'joinedYear', 'avatarInitials', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'displayName', 'fullName', 'empyrScreenName', 'username', 'memberId', 'role', 'membershipStatus', 'tier', 'starshipId', 'starshipName', 'position', 'bio', 'joinedYear', 'avatarInitials', 'email', 'phone', 'birthdayMonth', 'birthdayDay', 'birthdayYear', 'hideBirthday', 'photoData', 'themeMode', 'timeZoneId', 'country', 'verificationToken', 'profileCompleted', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'fullName', 'fullNameEditUsed', 'empyrScreenName', 'username', 'memberId', 'role', 'membershipStatus', 'tier', 'starshipId', 'starshipName', 'position', 'bio', 'joinedYear', 'avatarInitials', 'email', 'phone', 'birthdayMonth', 'birthdayDay', 'birthdayYear', 'hideBirthday', 'photoData', 'themeMode', 'timeZoneId', 'country', 'verificationToken', 'profileCompleted', 'createdAt', 'updatedAt']) &&
                        incoming().userId == userId &&
                        isValidUserProfile(incoming()) &&
                        (
@@ -262,12 +321,40 @@ service cloud.firestore {
                        (
                          isAdmin() ||
                          (
+                           isNameChangeApprover() &&
+                           incoming().role == existing().role &&
+                           incoming().membershipStatus == existing().membershipStatus &&
+                           incoming().tier == existing().tier &&
+                           incoming().memberId == existing().memberId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'fullNameEditUsed', 'empyrScreenName', 'displayName', 'avatarInitials', 'updatedAt']) &&
+                           (
+                             !incoming().diff(existing()).affectedKeys().hasAny(['fullName']) ||
+                             (
+                               (!('fullNameEditUsed' in existing()) || existing().fullNameEditUsed != true) &&
+                               incoming().fullNameEditUsed == true
+                             )
+                           ) &&
+                           (
+                             !incoming().diff(existing()).affectedKeys().hasAny(['fullNameEditUsed']) ||
+                             incoming().fullNameEditUsed == true
+                           )
+                         ) ||
+                         (
+                           isOwner(userId) &&
+                           existing().profileCompleted != true &&
+                           incoming().role == existing().role &&
+                           incoming().membershipStatus == existing().membershipStatus &&
+                           incoming().tier == existing().tier &&
+                           incoming().memberId == existing().memberId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'fullName', 'empyrScreenName', 'username', 'birthdayMonth', 'birthdayDay', 'birthdayYear', 'hideBirthday', 'profileCompleted', 'avatarInitials', 'updatedAt'])
+                         ) ||
+                         (
                            isOwner(userId) &&
                            incoming().role == existing().role &&
                            incoming().membershipStatus == existing().membershipStatus &&
                            incoming().tier == existing().tier &&
                            incoming().memberId == existing().memberId &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'fullName', 'empyrScreenName', 'username', 'bio', 'phone', 'email', 'position', 'avatarInitials', 'birthdayMonth', 'birthdayDay', 'birthdayYear', 'hideBirthday', 'photoData', 'themeMode', 'timeZoneId', 'country', 'verificationToken', 'profileCompleted', 'updatedAt'])
+                           incoming().diff(existing()).affectedKeys().hasOnly(['username', 'bio', 'phone', 'email', 'avatarInitials', 'birthdayMonth', 'birthdayDay', 'birthdayYear', 'hideBirthday', 'photoData', 'themeMode', 'timeZoneId', 'country', 'verificationToken', 'profileCompleted', 'updatedAt'])
                          )
                        );
 
