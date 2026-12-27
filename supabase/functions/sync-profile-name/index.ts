@@ -86,6 +86,7 @@ Deno.serve(async (req: Request) => {
 
     const birthdayMonth = body.birthdayMonth;
     const birthdayDay = body.birthdayDay;
+    const birthdayYear = body.birthdayYear;
     const hideBirthday = body.hideBirthday;
     if (birthdayMonth !== undefined || birthdayDay !== undefined) {
       if (!Number.isInteger(birthdayMonth) || birthdayMonth < 1 || birthdayMonth > 12 ||
@@ -94,6 +95,12 @@ Deno.serve(async (req: Request) => {
       }
       profile.birthdayMonth = birthdayMonth;
       profile.birthdayDay = birthdayDay;
+    }
+    if (birthdayYear !== undefined) {
+      if (!Number.isInteger(birthdayYear) || birthdayYear < 1900 || birthdayYear > 2026) {
+        return json({ error: "Birthday year is invalid" }, 400);
+      }
+      profile.birthdayYear = birthdayYear;
     }
     if (hideBirthday !== undefined) {
       if (typeof hideBirthday !== "boolean") return json({ error: "Birthday visibility must be boolean" }, 400);
