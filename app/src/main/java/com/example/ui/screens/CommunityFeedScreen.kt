@@ -11,7 +11,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,10 +61,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -95,7 +92,6 @@ import com.example.ui.theme.InterFontFamily
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import kotlin.math.abs
 import java.util.Date
 import java.util.Locale
 
@@ -119,7 +115,6 @@ fun CommunityFeedScreen(
     onAddComment: (CommunityPost, String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val swipeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -127,6 +122,7 @@ fun CommunityFeedScreen(
     var draftImages by remember { mutableStateOf<List<Pair<String, Float>>>(emptyList()) }
     var showUploadDialog by remember { mutableStateOf(false) }
     var uploadCaption by remember { mutableStateOf("") }
+    var shareThoughts by remember { mutableStateOf("") }
     var isUploading by remember { mutableStateOf(false) }
     var uploadError by remember { mutableStateOf<String?>(null) }
 
@@ -220,30 +216,44 @@ fun CommunityFeedScreen(
             EmpyrErrorBanner(err, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
 
+        if (isApprovedMember) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = shareThoughts,
+                    onValueChange = { shareThoughts = it.take(2000) },
+                    placeholder = { Text("Share your thoughts...", maxLines = 1) },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp)
+                )
+                IconButton(onClick = {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) {
+                    Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Add photo", tint = empyrGoldTextColor())
+                }
+                TextButton(
+                    enabled = shareThoughts.isNotBlank(),
+                    onClick = {
+                        val caption = shareThoughts.trim()
+                        onCreatePost(caption, emptyList()) { result ->
+                            result.fold(
+                                onSuccess = { shareThoughts = "" },
+                                onFailure = { uploadError = it.message ?: "Post failed." }
+                            )
+                        }
+                    }
+                ) { Text("Post", color = empyrGoldTextColor()) }
+            }
+        }
+
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
-            modifier = Modifier
-                .weight(1f)
-                .pointerInput(filter, swipeThresholdPx) {
-                    var totalDrag = 0f
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, dragAmount ->
-                            totalDrag += dragAmount
-                            change.consume()
-                        },
-                        onDragEnd = {
-                            if (abs(totalDrag) >= swipeThresholdPx) {
-                                val filters = listOf("LATEST", "MOST_LIKED", "MINE")
-                                val currentIndex = filters.indexOf(filter).coerceAtLeast(0)
-                                val nextIndex = (currentIndex + if (totalDrag < 0f) 1 else -1)
-                                    .coerceIn(filters.indices)
-                                filter = filters[nextIndex]
-                            }
-                        },
-                        onDragCancel = { totalDrag = 0f }
-                    )
-                }
+            modifier = Modifier.weight(1f)
         ) {
             if (postsState is UiState.Error) {
                 Box(modifier = Modifier.padding(16.dp)) {
@@ -341,7 +351,7 @@ fun CommunityFeedScreen(
                                             Image(
                                                 bitmap = preview.asImageBitmap(),
                                                 contentDescription = "Selected community photo preview",
-                                                contentScale = ContentScale.Crop,
+                                                contentScale = ContentScale.Fit,
                                                 modifier = (if (imageRow.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f))
                                                     .aspectRatio(1f)
                                                     .clip(RoundedCornerShape(8.dp))
