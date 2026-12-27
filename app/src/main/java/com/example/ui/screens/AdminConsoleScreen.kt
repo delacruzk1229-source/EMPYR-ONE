@@ -158,9 +158,9 @@ fun AdminConsoleScreen(
                     modifier = Modifier.heightIn(min = 48.dp).testTag("admin_tab_${tab.lowercase().replace(" ", "_")}"),
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = MaterialTheme.colorScheme.surface,
-                        labelColor = EmpyrGraySecondary,
+                        labelColor = empyrSecondaryTextColor(),
                         selectedContainerColor = EmpyrGoldContainer,
-                        selectedLabelColor = EmpyrGoldBright
+                        selectedLabelColor = empyrGoldTextColor()
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
@@ -230,11 +230,11 @@ fun AdminConsoleScreen(
                                         }
                                     }
                                     IconButton(onClick = { editingMember = member }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Edit member", tint = EmpyrGoldBright)
+                                        Icon(Icons.Default.Edit, contentDescription = "Edit member", tint = empyrGoldTextColor())
                                     }
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                Text("Starship: ${member.starshipName} • ${member.position}", style = MaterialTheme.typography.bodySmall, color = EmpyrGoldBright)
+                                Text("Starship: ${member.starshipName} • ${member.position}", style = MaterialTheme.typography.bodySmall, color = empyrGoldTextColor())
                             }
                         }
                     }
@@ -266,7 +266,7 @@ fun AdminConsoleScreen(
                                     Text("Founder: ${ship.commanderName} • ${ship.headquarters}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(onClick = { editingStarship = ship }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit Starship", tint = EmpyrGoldBright)
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit Starship", tint = empyrGoldTextColor())
                                 }
                             }
                         }
@@ -342,7 +342,7 @@ fun AdminConsoleScreen(
                                 Spacer(Modifier.height(10.dp))
                                 GoldHairlineDivider()
                                 Spacer(Modifier.height(8.dp))
-                                Text("ATTENDANCE ROSTER (${evtRegs.size})", style = MaterialTheme.typography.labelSmall, color = EmpyrGoldBright)
+                                Text("ATTENDANCE ROSTER (${evtRegs.size})", style = MaterialTheme.typography.labelSmall, color = empyrGoldTextColor())
                                 evtRegs.forEach { reg ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -354,7 +354,7 @@ fun AdminConsoleScreen(
                                             StatusPill(label = "CHECKED IN", tone = StatusTone.SUCCESS)
                                         } else {
                                             IconButton(onClick = { onCheckInRegistration(reg) }) {
-                                                Icon(Icons.Default.CheckCircle, contentDescription = "Check in attendee", tint = EmpyrGoldBright)
+                                                Icon(Icons.Default.CheckCircle, contentDescription = "Check in attendee", tint = empyrGoldTextColor())
                                             }
                                         }
                                     }
@@ -476,7 +476,7 @@ fun AdminConsoleScreen(
 private fun AdminStatCard(label: String, value: String, modifier: Modifier = Modifier) {
     EmpyrSurfaceCard(modifier = modifier, contentPadding = PaddingValues(12.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Text(value, style = MaterialTheme.typography.headlineLarge.copy(fontFamily = CinzelFontFamily), color = EmpyrGoldBright)
+            Text(value, style = MaterialTheme.typography.headlineLarge.copy(fontFamily = CinzelFontFamily), color = empyrGoldTextColor())
             Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
