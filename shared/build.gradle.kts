@@ -37,11 +37,20 @@ kotlin {
             implementation(compose.ui)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             implementation("dev.gitlive:firebase-auth:3.0.0")
-            implementation("dev.gitlive:firebase-firestore:3.0.0")
+            implementation("io.ktor:ktor-client-core:3.3.3")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.7.1")
+        }
+        androidMain.dependencies {
+            implementation("io.ktor:ktor-client-okhttp:3.3.3")
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation("com.github.javakeyring:java-keyring:1.0.4")
+            implementation("io.ktor:ktor-client-cio:3.3.3")
+        }
+        iosMain.dependencies {
+            implementation("io.ktor:ktor-client-darwin:3.3.3")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
