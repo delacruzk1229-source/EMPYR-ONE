@@ -152,12 +152,46 @@ async function dispatchItem(
   if (tokens.length === 0) return;
   const invalidIds: string[] = [];
   let transientError: string | null = null;
+  const outboxId = Number(item.id);
   for (const row of tokens) {
+    let claimed = false;
+    try {
+      claimed = await supabaseRpc("claim_empyr_push_device_delivery", {
+        p_outbox_id: outboxId,
+        p_token_id: row.id,
+      }) === true;
+    } catch (error) {
+      transientError = error instanceof Error ? error.message : "FCM delivery claim failed";
+      continue;
+    }
+    if (!claimed) continue;
+
     try {
       const status = await sendFcmToken(row.token, item, serviceAccount, accessToken);
       if (status === "unregistered") invalidIds.push(row.id);
+      await supabaseRpc("complete_empyr_push_device_delivery", {
+        p_outbox_id: outboxId,
+        p_token_id: row.id,
+        p_success: true,
+        p_error: null,
+      });
     } catch (error) {
-      transientError = error instanceof Error ? error.message : "FCM delivery failed";
+      const message = error instanceof Error ? error.message : "FCM delivery failed";
+      try {
+        await supabaseRpc("complete_empyr_push_device_delivery", {
+          p_outbox_id: outboxId,
+          p_token_id: row.id,
+          p_success: false,
+          p_error: message.slice(0, 500),
+        });
+      } catch (completionError) {
+        console.error("Unable to record device delivery result", {
+          outboxId,
+          tokenId: row.id,
+          message: completionError instanceof Error ? completionError.message : "unknown",
+        });
+      }
+      transientError = message;
     }
   }
   await deleteInvalidTokens(invalidIds);
