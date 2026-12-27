@@ -26,10 +26,10 @@ DROP POLICY IF EXISTS name_change_requests_read_owner_or_admin ON empyr_app.name
 CREATE POLICY name_change_requests_read_owner_or_admin
   ON empyr_app.name_change_requests FOR SELECT TO anon
   USING (
-    empyr_private.is_firebase_user()
+    (SELECT empyr_private.is_firebase_user())
     AND (
-      requester_uid = (auth.jwt() ->> 'sub')
-      OR empyr_private.is_firebase_admin()
+      requester_uid = ((SELECT auth.jwt()) ->> 'sub')
+      OR (SELECT empyr_private.is_firebase_admin())
     )
   );
 
@@ -37,8 +37,8 @@ DROP POLICY IF EXISTS name_change_requests_insert_owner ON empyr_app.name_change
 CREATE POLICY name_change_requests_insert_owner
   ON empyr_app.name_change_requests FOR INSERT TO anon
   WITH CHECK (
-    empyr_private.is_firebase_user()
-    AND requester_uid = (auth.jwt() ->> 'sub')
+    (SELECT empyr_private.is_firebase_user())
+    AND requester_uid = ((SELECT auth.jwt()) ->> 'sub')
     AND status = 'PENDING'
     AND reviewer_uid IS NULL
   );
@@ -47,20 +47,20 @@ DROP POLICY IF EXISTS name_change_requests_update_admin ON empyr_app.name_change
 CREATE POLICY name_change_requests_update_admin
   ON empyr_app.name_change_requests FOR UPDATE TO anon
   USING (
-    empyr_private.is_firebase_user()
-    AND empyr_private.is_firebase_admin()
+    (SELECT empyr_private.is_firebase_user())
+    AND (SELECT empyr_private.is_firebase_admin())
   )
   WITH CHECK (
-    empyr_private.is_firebase_user()
-    AND empyr_private.is_firebase_admin()
+    (SELECT empyr_private.is_firebase_user())
+    AND (SELECT empyr_private.is_firebase_admin())
   );
 
 DROP POLICY IF EXISTS name_change_requests_delete_admin ON empyr_app.name_change_requests;
 CREATE POLICY name_change_requests_delete_admin
   ON empyr_app.name_change_requests FOR DELETE TO anon
   USING (
-    empyr_private.is_firebase_user()
-    AND empyr_private.is_firebase_admin()
+    (SELECT empyr_private.is_firebase_user())
+    AND (SELECT empyr_private.is_firebase_admin())
   );
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON empyr_app.name_change_requests TO anon;
