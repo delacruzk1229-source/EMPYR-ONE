@@ -391,7 +391,7 @@ fun EmpyrTopBar(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Navigate back",
-                        tint = EmpyrGoldBright,
+                        tint = empyrGoldTextColor(),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -418,7 +418,7 @@ fun EmpyrTopBar(
                             fontFamily = InterFontFamily,
                             letterSpacing = 0.25.sp
                         ),
-                        color = EmpyrSilverLight.copy(alpha = 0.88f),
+                        color = empyrSecondaryTextColor().copy(alpha = 0.88f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -458,7 +458,7 @@ fun SectionHeader(
                     fontFamily = CinzelFontFamily,
                     letterSpacing = 1.4.sp
                 ),
-                color = EmpyrIvory
+                color = empyrIvoryTextColor()
             )
         }
         if (actionLabel != null && onAction != null) {
@@ -473,7 +473,7 @@ fun SectionHeader(
                 Text(
                     text = actionLabel.uppercase(),
                     style = MaterialTheme.typography.labelMedium,
-                    color = EmpyrGoldBright
+                    color = empyrGoldTextColor()
                 )
             }
         }
@@ -545,7 +545,7 @@ fun EmpyrSurfaceCard(
                 if (onClick != null) {
                     Modifier.clickable(
                         interactionSource = interactionSource,
-                        indication = androidx.compose.material3.ripple(color = EmpyrGoldBright.copy(alpha = 0.25f)),
+                        indication = androidx.compose.material3.ripple(color = empyrGoldTextColor().copy(alpha = 0.25f)),
                         onClick = onClick
                     )
                 } else {
@@ -856,7 +856,7 @@ fun OutlinedGoldButton(
                 .clickable(
                     enabled = enabled,
                     interactionSource = interactionSource,
-                    indication = androidx.compose.material3.ripple(color = EmpyrGoldBright.copy(alpha = 0.25f)),
+                    indication = androidx.compose.material3.ripple(color = empyrGoldTextColor().copy(alpha = 0.25f)),
                     onClick = onClick
                 ),
             contentAlignment = Alignment.Center
@@ -918,20 +918,20 @@ fun EmpyrEmptyState(
                 .border(1.dp, EmpyrGold.copy(alpha = 0.5f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(28.dp))
+            Icon(icon, contentDescription = null, tint = empyrGoldTextColor(), modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.height(16.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,
-            color = EmpyrIvory,
+            color = empyrIvoryTextColor(),
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = description,
             style = MaterialTheme.typography.bodyMedium,
-            color = EmpyrGraySecondary,
+            color = empyrSecondaryTextColor(),
             textAlign = TextAlign.Center
         )
         if (actionLabel != null && onAction != null) {
@@ -950,13 +950,13 @@ fun EmpyrLoadingBox(label: String = "Synchronizing EMPYR records...") {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         CircularProgressIndicator(
-            color = EmpyrGoldBright,
+            color = empyrGoldTextColor(),
             trackColor = EmpyrSilverBevel,
             strokeWidth = 2.5.dp,
             modifier = Modifier.size(32.dp)
         )
         Spacer(Modifier.height(12.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = EmpyrGraySecondary)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = empyrSecondaryTextColor())
     }
 }
 
@@ -974,7 +974,7 @@ fun EmpyrErrorBanner(message: String, modifier: Modifier = Modifier) {
         ) {
             Icon(Icons.Default.ErrorOutline, contentDescription = "Error", tint = EmpyrUrgent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Text(message, style = MaterialTheme.typography.bodySmall, color = EmpyrWhite)
+            Text(message, style = MaterialTheme.typography.bodySmall, color = empyrPrimaryTextColor())
         }
     }
 }
@@ -1123,14 +1123,14 @@ fun DigitalMembershipCard(
                                 letterSpacing = 1.6.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = EmpyrGoldBright,
+                            color = empyrGoldTextColor(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Official Digital Membership Card",
                             style = MaterialTheme.typography.labelSmall,
-                            color = EmpyrSilverLight.copy(alpha = 0.82f)
+                            color = empyrSecondaryTextColor().copy(alpha = 0.82f)
                         )
                     }
                     StatusPill(
@@ -1156,7 +1156,7 @@ fun DigitalMembershipCard(
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = EmpyrWhite,
+                            color = empyrPrimaryTextColor(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1168,14 +1168,14 @@ fun DigitalMembershipCard(
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp
                                 ),
-                                color = EmpyrGoldBright,
+                                color = empyrGoldTextColor(),
                                 maxLines = 1
                             )
                         }
                         Text(
                             text = "EMPYR INTERNATIONAL",
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                            color = EmpyrSilverLight,
+                            color = empyrSecondaryTextColor(),
                             maxLines = 1
                         )
                     }
@@ -1231,7 +1231,7 @@ fun DigitalMembershipCard(
                             Icon(
                                 imageVector = Icons.Default.Verified,
                                 contentDescription = "Verified credential",
-                                tint = EmpyrGoldBright,
+                                tint = empyrGoldTextColor(),
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(Modifier.width(7.dp))
@@ -1241,13 +1241,13 @@ fun DigitalMembershipCard(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.2.sp
                                 ),
-                                color = EmpyrGoldBright
+                                color = empyrGoldTextColor()
                             )
                         }
                         Text(
                             text = "EST. ${profile.joinedYear}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = EmpyrSilverLight
+                            color = empyrSecondaryTextColor()
                         )
                     }
 
@@ -1258,13 +1258,13 @@ fun DigitalMembershipCard(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("STANDING", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
-                            Text(profile.membershipStatus, style = MaterialTheme.typography.titleMedium, color = EmpyrIvory)
+                            Text(profile.membershipStatus, style = MaterialTheme.typography.titleMedium, color = empyrIvoryTextColor())
                             Spacer(Modifier.height(10.dp))
                             Text("POSITION", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
-                            Text(profile.position.ifBlank { "Member" }, style = MaterialTheme.typography.titleSmall, color = EmpyrGoldBright)
+                            Text(profile.position.ifBlank { "Member" }, style = MaterialTheme.typography.titleSmall, color = empyrGoldTextColor())
                             Spacer(Modifier.height(10.dp))
                             Text("STARSHIP", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
-                            Text("EMPYR INTERNATIONAL", style = MaterialTheme.typography.labelMedium, color = EmpyrWhite)
+                            Text("EMPYR INTERNATIONAL", style = MaterialTheme.typography.labelMedium, color = empyrPrimaryTextColor())
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1280,7 +1280,7 @@ fun DigitalMembershipCard(
                             Text(
                                 text = "SCAN TO VERIFY",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
-                                color = EmpyrGoldBright
+                                color = empyrGoldTextColor()
                             )
                         }
                     }
@@ -1321,7 +1321,7 @@ private fun CredentialSealMatrix(seed: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
-        color = EmpyrIvory,
+        color = empyrIvoryTextColor(),
         border = BorderStroke(1.5.dp, EmpyrGold)
     ) {
         Canvas(
