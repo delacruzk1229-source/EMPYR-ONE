@@ -111,8 +111,8 @@ class EmpyrViewModel(
         val profile = (profileState as? UiState.Success)?.data
         val leadership = setOf("FOUNDER", "OFFICER", "CO-FOUNDER", "COMMANDER")
         admin || profile?.role.equals("ADMIN", ignoreCase = true) ||
-            profile?.position?.trim()?.uppercase() in leadership ||
-            profile?.tier?.trim()?.uppercase() in leadership
+            (profile?.position?.trim()?.uppercase()?.let { it in leadership } == true) ||
+            (profile?.tier?.trim()?.uppercase()?.let { it in leadership } == true)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), isBootstrappedAdmin)
 
     val nameChangeRequests: StateFlow<UiState<List<NameChangeRequest>>> = canApproveNameChanges
