@@ -1,24 +1,13 @@
 package com.example.data
 
-import android.content.Context
 import android.util.Log
-import com.example.R
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -26,14 +15,8 @@ import java.net.URL
 import java.util.UUID
 
 class EmpyrRepository(
-    private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
 ) {
-    constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
-    )
 
     private fun requireUserId(): String =
         auth.currentUser?.uid
@@ -43,19 +26,6 @@ class EmpyrRepository(
         val user = auth.currentUser ?: return false
         return user.isEmailVerified && user.email.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true)
     }
-
-    private fun <T> Flow<T>.logFirestoreErrors(op: OperationType, path: String, expectedUid: String): Flow<T> =
-        catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val ex = firestoreError ?: (error as? Exception)
-            if (ex != null && auth.currentUser?.uid == expectedUid) {
-                handleFirestoreError(ex, op, path)
-            }
-            throw error
-        }
 
     // --- SUPABASE DATA STREAMS ---
     // Firebase remains the identity provider. Supabase RLS is the authorization boundary.
