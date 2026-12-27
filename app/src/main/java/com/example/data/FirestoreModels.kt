@@ -35,6 +35,7 @@ data class UserProfile(
     val userId: String = "",
     val displayName: String = "",
     val fullName: String? = null,
+    val fullNameEditUsed: Boolean? = false,
     val empyrScreenName: String? = null,
     val username: String? = null,
     val memberId: String = "EMP-2026-0000",
