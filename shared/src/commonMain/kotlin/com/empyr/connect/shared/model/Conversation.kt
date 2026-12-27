@@ -1,8 +1,8 @@
 package com.empyr.connect.shared.model
 
 /**
- * Field-compatible domain shape for the existing conversations collection.
- * Adapters map Firestore Timestamp values to epoch milliseconds.
+ * Field-compatible domain shape for the Supabase conversations table payload.
+ * Adapters map Postgres timestamps to epoch milliseconds.
  */
 data class Conversation(
     val id: String = "",
