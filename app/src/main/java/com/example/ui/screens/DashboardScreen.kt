@@ -308,13 +308,13 @@ fun DashboardScreen(
                                 Text(
                                     text = "WELCOME BACK,",
                                     style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 2.sp),
-                                    color = EmpyrGoldBright
+                                    color = empyrGoldTextColor()
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = welcomeMemberName,
                                     style = MaterialTheme.typography.displayMedium.copy(fontSize = 24.sp),
-                                    color = EmpyrWhite,
+                                    color = empyrPrimaryTextColor(),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -322,7 +322,7 @@ fun DashboardScreen(
                                 Text(
                                     text = "${profile?.position ?: "Member"} • $OFFICIAL_STARSHIP_NAME",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = EmpyrSilverLight,
+                                    color = empyrSecondaryTextColor(),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -367,7 +367,7 @@ fun DashboardScreen(
                                     .border(1.dp, EmpyrGold.copy(alpha = 0.65f), RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(26.dp))
+                                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = empyrGoldTextColor(), modifier = Modifier.size(26.dp))
                             }
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -438,7 +438,7 @@ fun DashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(Icons.Default.PushPin, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.Default.PushPin, contentDescription = null, tint = empyrGoldTextColor(), modifier = Modifier.size(15.dp))
                                     StatusPill(label = notice.category, tone = statusToneFor(notice.priority))
                                 }
                                 Text(notice.publishedLabel, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
@@ -521,7 +521,7 @@ fun DashboardScreen(
                                         Text(
                                             text = "${evt.dateLabel} • ${evt.timeLabel}",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = EmpyrGoldBright,
+                                            color = empyrGoldTextColor(),
                                             modifier = Modifier.align(Alignment.BottomStart)
                                         )
                                     }
@@ -561,7 +561,7 @@ fun DashboardScreen(
                         SectionHeader(title = "Recent Recognition", actionLabel = "View All", onAction = onOpenRecognitions)
                         EmpyrSurfaceCard(onClick = onOpenRecognitions) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(22.dp))
+                                Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = empyrGoldTextColor(), modifier = Modifier.size(22.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(rec.awardTitle, style = MaterialTheme.typography.titleSmall, color = if (dark) EmpyrGoldBright else cs.primary)
@@ -616,7 +616,7 @@ private fun MetricTile(
             .clip(RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(color = EmpyrGoldBright.copy(alpha = 0.25f)),
+                indication = androidx.compose.material3.ripple(color = empyrGoldTextColor().copy(alpha = 0.25f)),
                 onClick = onClick
             ),
         shape = RoundedCornerShape(14.dp),
@@ -680,7 +680,7 @@ private fun QuickAccessTile(
             .clip(RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(color = EmpyrGoldBright.copy(alpha = 0.25f)),
+                indication = androidx.compose.material3.ripple(color = empyrGoldTextColor().copy(alpha = 0.25f)),
                 onClick = onClick
             ),
         shape = RoundedCornerShape(14.dp),
