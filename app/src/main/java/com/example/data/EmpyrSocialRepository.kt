@@ -481,7 +481,7 @@ class EmpyrSocialRepository(
         }
     }
     suspend fun toggleLike(post: CommunityPost): Result<Boolean> {
-        val uid = requireUserId()
+        requireUserId()
         return try {
             require(post.id.isNotBlank()) { "Post not found." }
             val response = SupabaseRestClient(auth).rpc(
