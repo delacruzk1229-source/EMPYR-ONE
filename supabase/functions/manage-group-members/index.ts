@@ -1,0 +1,33 @@
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
+const PID="gen-lang-client-0921431379",ISS=`https://securetoken.google.com/${PID}`;
+const JWKS=createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
+const C={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json"};
+const json=(b:unknown,s=200)=>new Response(JSON.stringify(b),{status:s,headers:C});
+Deno.serve(async(req:Request)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:C});
+ if(req.method!=="POST")return json({error:"Method not allowed"},405);
+ try{
+  const m=(req.headers.get("Authorization")??"").match(/^Bearer\s+(.+)$/i);if(!m)return json({error:"Firebase sign-in required"},401);
+  const {payload}=await jwtVerify(m[1],JWKS,{issuer:ISS,audience:PID});
+  const actor=typeof payload.sub==="string"?payload.sub:"";if(!actor)return json({error:"Invalid Firebase identity"},401);
+  const body=await req.json().catch(()=>null);
+  const conversationId=typeof body?.conversationId==="string"?body.conversationId.trim():"";
+  const action=typeof body?.action==="string"?body.action.trim().toUpperCase():"";
+  const targetUids=Array.isArray(body?.targetUids)?body.targetUids.filter((x:unknown):x is string=>typeof x==="string").map((x:string)=>x.trim()):[];
+  if(!conversationId||conversationId.length>128||!["ADD","REMOVE"].includes(action)||targetUids.length<1||targetUids.length>50)
+   return json({error:"Invalid group membership request"},400);
+  if(new Set(targetUids).size!==targetUids.length)return json({error:"Duplicate group members were selected"},400);
+  const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if(!url||!key)return json({error:"Server credentials are not configured"},500);
+  const rpc=await fetch(`${url}/rest/v1/rpc/manage_empyr_group_members`,{
+   method:"POST",headers:{apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json","Content-Profile":"public","Accept-Profile":"public"},
+   body:JSON.stringify({p_conversation_id:conversationId,p_actor_uid:actor,p_action:action,p_target_uids:targetUids})
+  });
+  const result=await rpc.json().catch(()=>null);
+  if(!rpc.ok||result?.ok!==true){
+   const message=typeof result?.message==="string"?result.message:"Group membership could not be updated";
+   return json({error:message},rpc.status===400?400:502);
+  }
+  return json({ok:true,changed:result.changed??0});
+ }catch(e){console.error("Group membership update rejected",e instanceof Error?e.message:"unknown");return json({error:"Request could not be verified"},401);}
+});
