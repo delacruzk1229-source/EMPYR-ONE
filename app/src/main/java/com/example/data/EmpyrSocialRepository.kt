@@ -659,7 +659,6 @@ class EmpyrSocialRepository(
             kotlinx.coroutines.delay(15_000)
         }
     }
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = flow {
         require(requireUserId() == uid) { "Please sign in to view messages." }
         require(convId.isNotBlank()) { "Conversation not found." }
