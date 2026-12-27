@@ -412,6 +412,7 @@ class EmpyrRepository(
                 profileSync.put("birthdayMonth", birthdayMonth.coerceIn(1L, 12L))
                 profileSync.put("birthdayDay", birthdayDay.coerceIn(1L, 31L))
             }
+            if (birthdayYear != null) profileSync.put("birthdayYear", birthdayYear.coerceIn(1900L, 2026L))
             val sync = syncEditableProfile(profileSync)
             if (sync.isFailure && !sync.exceptionOrNull()!!.message.orEmpty().contains("not been migrated")) {
                 return Result.failure(sync.exceptionOrNull()!!)
