@@ -3,23 +3,9 @@ package com.example.data
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
 import java.util.UUID
 import org.json.JSONObject
 
@@ -29,7 +15,6 @@ import org.json.JSONObject
  * Notifications, and Member Preferences.
  */
 class EmpyrSocialRepository(
-    private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
 ) {
     private fun requireUserId(): String =
@@ -37,19 +22,6 @@ class EmpyrSocialRepository(
             ?: throw IllegalStateException("Please sign in to continue.")
 
     private fun shortId(): String = UUID.randomUUID().toString().replace("-", "").take(16)
-
-    private fun <T> Flow<T>.logErrors(op: OperationType, path: String, expectedUid: String): Flow<T> =
-        catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val ex = firestoreError ?: (error as? Exception)
-            if (ex != null && auth.currentUser?.uid == expectedUid) {
-                handleFirestoreError(ex, op, path)
-            }
-            throw error
-        }
 
     // --- FREE-PLAN ADMIN MEMBER ACCESS REVOCATION ---
     // No Cloud Functions or privileged backend is required. Admin-only Firestore
