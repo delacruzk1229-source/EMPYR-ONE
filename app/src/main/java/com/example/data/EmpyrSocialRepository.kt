@@ -603,78 +603,104 @@ class EmpyrSocialRepository(
     }
 
     suspend fun updatePostCaption(postId: String, caption: String): Result<Unit> {
-        requireUserId()
-        val path = "communityPosts/$postId"
+        val uid = requireUserId()
         return try {
-            db.collection("communityPosts").document(postId).update(
-                mapOf(
-                    "caption" to caption.trim().take(1500),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            require(postId.isNotBlank()) { "Post not found." }
+            val client = SupabaseRestClient(auth)
+            val rows = client.select("community_posts", mapOf("id" to "eq.$postId", "author_uid" to "eq.$uid"), limit = 1)
+            val row = rows.optJSONObject(0) ?: throw IllegalStateException("You can only edit your own post.")
+            val payload = row.optJSONObject("payload") ?: JSONObject()
+            payload.put("caption", caption.trim().take(1500))
+            val updated = client.update(
+                "community_posts",
+                mapOf("id" to "eq.$postId", "author_uid" to "eq.$uid"),
+                JSONObject().put("payload", payload).put("updated_at", java.time.Instant.now().toString())
+            )
+            if (updated.length() == 0) throw IllegalStateException("The post could not be updated.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
 
     suspend fun deleteCommunityPost(postId: String): Result<Unit> {
-        requireUserId()
-        val path = "communityPosts/$postId"
+        val uid = requireUserId()
         return try {
-            db.collection("communityPosts").document(postId).delete().await()
+            val deleted = SupabaseRestClient(auth).delete(
+                "community_posts",
+                mapOf("id" to "eq.$postId", "author_uid" to "eq.$uid")
+            )
+            if (deleted.length() == 0) throw IllegalStateException("You can only delete your own post.")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }
 
     suspend fun toggleLike(post: CommunityPost): Result<Boolean> {
         val uid = requireUserId()
-        val likeRef = db.collection("communityPosts").document(post.id).collection("likes").document(uid)
         return try {
-            val snap = likeRef.get().await()
-            val liked = if (snap.exists()) {
-                likeRef.delete().await()
-                db.collection("communityPosts").document(post.id).update(
-                    mapOf("likesCount" to (post.likesCount - 1L).coerceAtLeast(0L))
-                ).await()
+            require(post.id.isNotBlank()) { "Post not found." }
+            val client = SupabaseRestClient(auth)
+            val filters = mapOf("post_id" to "eq.${post.id}", "user_id" to "eq.$uid")
+            val existing = client.select("community_post_likes", filters, limit = 1)
+            val liked = if (existing.length() > 0) {
+                val deleted = client.delete("community_post_likes", filters)
+                if (deleted.length() == 0) throw IllegalStateException("Your like could not be removed.")
                 false
             } else {
-                likeRef.set(
-                    mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp())
-                ).await()
-                db.collection("communityPosts").document(post.id).update(
-                    mapOf("likesCount" to post.likesCount + 1L)
-                ).await()
+                client.insert(
+                    "community_post_likes",
+                    JSONObject()
+                        .put("post_id", post.id)
+                        .put("user_id", uid)
+                        .put("payload", JSONObject().put("userId", uid))
+                )
                 true
             }
             Result.success(liked)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "communityPosts/${post.id}/likes/$uid")
             Result.failure(e)
         }
     }
 
     fun observeComments(uid: String, postId: String): Flow<List<CommunityComment>> = flow {
-        val path = "communityPosts/$postId/comments"
-        emitAll(
-            db.collection("communityPosts").document(postId).collection("comments")
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(CommunityComment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedBy { it.createdAt?.seconds ?: 0L }
+        require(requireUserId() == uid) { "Please sign in to view comments." }
+        require(postId.isNotBlank()) { "Post not found." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val rows = client.select(
+                "community_post_comments",
+                filters = mapOf("post_id" to "eq.$postId"),
+                order = "created_at.asc",
+                limit = 500
+            )
+            val comments = buildList {
+                for (index in 0 until rows.length()) {
+                    val row = rows.optJSONObject(index) ?: continue
+                    val payload = row.optJSONObject("payload") ?: JSONObject()
+                    add(
+                        CommunityComment(
+                            id = row.optString("id"),
+                            postId = row.optString("post_id"),
+                            authorUid = row.optString("author_uid"),
+                            authorScreenName = payload.optString("authorScreenName"),
+                            authorInitials = payload.optString("authorInitials", "EM"),
+                            body = payload.optString("body"),
+                            createdAt = row.optString("created_at").toTimestampOrNull()
+                        )
+                    )
                 }
-                .logErrors(OperationType.LIST, path, uid)
-        )
+            }
+            emit(comments)
+            kotlinx.coroutines.delay(15_000)
+        }
     }
 
     suspend fun addComment(post: CommunityPost, authorScreenName: String, authorInitials: String, body: String): Result<Unit> {
@@ -682,26 +708,25 @@ class EmpyrSocialRepository(
         val clean = body.trim().take(600)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Comment cannot be empty."))
         val id = "cmt_${shortId()}"
-        val path = "communityPosts/${post.id}/comments/$id"
         return try {
-            db.collection("communityPosts").document(post.id).collection("comments").document(id).set(
-                mapOf(
-                    "postId" to post.id,
-                    "authorUid" to uid,
-                    "authorScreenName" to authorScreenName.take(100),
-                    "authorInitials" to authorInitials.take(4),
-                    "body" to clean,
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            db.collection("communityPosts").document(post.id).update(
-                mapOf("commentsCount" to post.commentsCount + 1L)
-            ).await()
+            SupabaseRestClient(auth).insert(
+                "community_post_comments",
+                JSONObject()
+                    .put("id", id)
+                    .put("post_id", post.id)
+                    .put("author_uid", uid)
+                    .put(
+                        "payload",
+                        JSONObject()
+                            .put("authorScreenName", authorScreenName.trim().take(100))
+                            .put("authorInitials", authorInitials.trim().take(4).ifBlank { "EM" })
+                            .put("body", clean)
+                    )
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
     }
