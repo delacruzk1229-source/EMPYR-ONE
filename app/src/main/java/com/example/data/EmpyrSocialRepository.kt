@@ -484,24 +484,11 @@ class EmpyrSocialRepository(
         val uid = requireUserId()
         return try {
             require(post.id.isNotBlank()) { "Post not found." }
-            val client = SupabaseRestClient(auth)
-            val filters = mapOf("post_id" to "eq.${post.id}", "user_id" to "eq.$uid")
-            val existing = client.select("community_post_likes", filters, limit = 1)
-            val liked = if (existing.length() > 0) {
-                val deleted = client.delete("community_post_likes", filters)
-                if (deleted.length() == 0) throw IllegalStateException("Your like could not be removed.")
-                false
-            } else {
-                client.insert(
-                    "community_post_likes",
-                    JSONObject()
-                        .put("post_id", post.id)
-                        .put("user_id", uid)
-                        .put("payload", JSONObject().put("userId", uid))
-                )
-                true
-            }
-            Result.success(liked)
+            val response = SupabaseRestClient(auth).rpc(
+                "toggle_empyr_community_post_like",
+                JSONObject().put("p_post_id", post.id)
+            )
+            Result.success(response.optBoolean("liked"))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
