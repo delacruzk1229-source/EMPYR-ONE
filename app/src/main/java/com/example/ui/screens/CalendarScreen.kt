@@ -69,9 +69,9 @@ private val commonTimeZones = listOf(
 )
 
 fun formatEventLocalTime(event: EmpyrEvent, viewerZoneId: String): String {
-    val epoch = event.startEpochMillis ?: return "${event.dateLabel} • ${event.timeLabel}"
+    val epoch = event.startEpochMillis ?: return "${formatEventDateLabel(event.dateLabel)} • ${event.timeLabel}"
     val tz = TimeZone.getTimeZone(viewerZoneId.ifBlank { TimeZone.getDefault().id })
-    val fmt = SimpleDateFormat("MMM d, yyyy • h:mm a z", Locale.getDefault()).apply { timeZone = tz }
+    val fmt = SimpleDateFormat("MMMM d, yyyy • h:mm a z", Locale.getDefault()).apply { timeZone = tz }
     val localText = fmt.format(Date(epoch))
     val origin = event.originTimeZoneId?.takeIf { it.isNotBlank() && it != viewerZoneId }
     return if (origin != null) "$localText (Organizer: $origin)" else localText
