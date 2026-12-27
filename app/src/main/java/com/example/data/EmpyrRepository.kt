@@ -406,6 +406,7 @@ class EmpyrRepository(
                 .put("fullName", cleanFull)
                 .put("displayName", cleanScreen)
                 .put("empyrScreenName", cleanScreen)
+                .put("username", cleanUser)
                 .put("hideBirthday", hideBirthday)
             if (birthdayMonth != null && birthdayDay != null) {
                 profileSync.put("birthdayMonth", birthdayMonth.coerceIn(1L, 12L))
