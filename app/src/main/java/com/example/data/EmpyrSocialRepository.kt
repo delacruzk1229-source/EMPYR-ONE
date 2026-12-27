@@ -676,23 +676,19 @@ class EmpyrSocialRepository(
         val baseId = "conv_${uids[0].take(16)}_${uids[1].take(16)}"
         return try {
             val client = SupabaseRestClient(auth)
-            val participantRows = client.select("conversation_participants", mapOf("user_id" to "eq.$myUid"), limit = 1000)
-            val ids = buildList {
-                for (i in 0 until participantRows.length()) {
-                    participantRows.optJSONObject(i)?.optString("conversation_id")?.takeIf { it.isNotBlank() }?.let(::add)
-                }
-            }
-            val existing = if (ids.isEmpty()) null else {
-                val rows = client.select("conversations", mapOf("id" to "in.(${ids.joinToString(",")})"), limit = 1000)
-                (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.firstOrNull { row ->
-                    val p = row.optJSONObject("payload") ?: JSONObject()
-                    val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray()
-                    val participantSet = (0 until participants.length()).map { participants.optString(it) }.toSet()
-                    val deleted = p.optJSONArray("deletedFor") ?: org.json.JSONArray()
-                    val isDeleted = (0 until deleted.length()).any { deleted.optString(it) == myUid }
-                    !row.optBoolean("is_group") && participantSet == uids.toSet() && !isDeleted &&
-                        p.optString("lastMessage").isNotBlank() && p.optString("lastSenderUid").isNotBlank()
-                }
+            val rows = client.select(
+                "conversations",
+                mapOf("payload->participantUids" to "cs.{$myUid}"),
+                limit = 1000
+            )
+            val existing = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.firstOrNull { row ->
+                val p = row.optJSONObject("payload") ?: JSONObject()
+                val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray()
+                val participantSet = (0 until participants.length()).map { participants.optString(it) }.toSet()
+                val deleted = p.optJSONArray("deletedFor") ?: org.json.JSONArray()
+                val isDeleted = (0 until deleted.length()).any { deleted.optString(it) == myUid }
+                !row.optBoolean("is_group") && participantSet == uids.toSet() && !isDeleted &&
+                    p.optString("lastMessage").isNotBlank() && p.optString("lastSenderUid").isNotBlank()
             }
             if (existing != null) {
                 Result.success(existing.optString("id"))
@@ -714,31 +710,20 @@ class EmpyrSocialRepository(
         val client = SupabaseRestClient(auth)
         val existing = client.select("conversations", mapOf("id" to "eq.${conv.id}"), select = "id", limit = 1)
         if (existing.length() > 0) return
-        val creatorUid = uid
-        val payload = JSONObject()
-            .put("isGroup", conv.isGroup).put("groupName", conv.groupName ?: JSONObject.NULL)
-            .put("groupPhotoData", conv.groupPhotoData ?: JSONObject.NULL)
-            .put("createdByUid", creatorUid).put("participantUids", org.json.JSONArray(conv.participantUids))
-            .put("participantNames", JSONObject(conv.participantNames))
-            .put("participantInitials", JSONObject(conv.participantInitials))
-            .put("participantPhotos", JSONObject(conv.participantPhotos))
-            .put("lastMessage", "").put("lastSenderUid", "")
-            .put("unreadCounts", JSONObject(conv.participantUids.associateWith { 0L }))
-            .put("deletedFor", org.json.JSONArray()).put("archivedFor", org.json.JSONArray()).put("pinnedFor", org.json.JSONArray())
-        client.insert("conversations", JSONObject().put("id", conv.id).put("is_group", conv.isGroup)
-            .put("created_by_uid", creatorUid).put("payload", payload))
-        try {
-            conv.participantUids.distinct().forEach { participantUid ->
-                client.insert("conversation_participants", JSONObject()
-                    .put("conversation_id", conv.id).put("user_id", participantUid)
-                    .put("display_name", conv.participantNames[participantUid].orEmpty())
-                    .put("initials", conv.participantInitials[participantUid].orEmpty())
-                    .put("photo_data", conv.participantPhotos[participantUid] ?: JSONObject.NULL)
-                    .put("unread_count", 0).put("deleted_for", false).put("archived", false).put("pinned", false))
-            }
-        } catch (e: Exception) {
-            runCatching { client.delete("conversations", mapOf("id" to "eq.${conv.id}")) }
-            throw e
+        require(!conv.isGroup && !conv.id.startsWith("grp_")) {
+            "This group chat could not be found. Please reopen the group."
+        }
+        require(conv.participantUids.size == 2 && uid in conv.participantUids) {
+            "A valid direct conversation is required."
+        }
+        val result = client.rpc(
+            "ensure_empyr_direct_conversation",
+            JSONObject()
+                .put("p_conversation_id", conv.id)
+                .put("p_participant_uids", org.json.JSONArray(conv.participantUids.distinct()))
+        )
+        if (!result.optBoolean("ok")) {
+            throw IllegalStateException("Supabase did not confirm direct conversation setup.")
         }
     }
     @Suppress("UNUSED_PARAMETER")
