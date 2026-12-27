@@ -31,6 +31,13 @@ async function supabaseRpc(name: string, args: Record<string, unknown>): Promise
   return text ? JSON.parse(text) : null;
 }
 
+async function completeRpc(name: string, args: Record<string, unknown>): Promise<void> {
+  const result = await supabaseRpc(name, args);
+  if (!result || typeof result !== "object" || (result as { ok?: unknown }).ok !== true) {
+    throw new Error(`Supabase RPC ${name} did not acknowledge the completion`);
+  }
+}
+
 async function getGoogleAccessToken(serviceAccount: Record<string, string>): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   if (cachedGoogleToken && cachedGoogleTokenExpiresAt > now + 60) return cachedGoogleToken;
@@ -169,7 +176,7 @@ async function dispatchItem(
     try {
       const status = await sendFcmToken(row.token, item, serviceAccount, accessToken);
       if (status === "unregistered") invalidIds.push(row.id);
-      await supabaseRpc("complete_empyr_push_device_delivery", {
+      await completeRpc("complete_empyr_push_device_delivery", {
         p_outbox_id: outboxId,
         p_token_id: row.id,
         p_success: true,
@@ -178,7 +185,7 @@ async function dispatchItem(
     } catch (error) {
       const message = error instanceof Error ? error.message : "FCM delivery failed";
       try {
-        await supabaseRpc("complete_empyr_push_device_delivery", {
+        await completeRpc("complete_empyr_push_device_delivery", {
           p_outbox_id: outboxId,
           p_token_id: row.id,
           p_success: false,
@@ -235,7 +242,7 @@ Deno.serve(async (req: Request) => {
       const id = Number(item.id);
       try {
         await dispatchItem(item, serviceAccount, accessToken);
-        await supabaseRpc("complete_empyr_push_notification", {
+        await completeRpc("complete_empyr_push_notification", {
           p_id: id,
           p_success: true,
           p_error: null,
@@ -244,7 +251,7 @@ Deno.serve(async (req: Request) => {
       } catch (error) {
         const message = error instanceof Error ? error.message : "Push delivery failed";
         console.error("Push outbox delivery failed", { outboxId: id, message });
-        await supabaseRpc("complete_empyr_push_notification", {
+        await completeRpc("complete_empyr_push_notification", {
           p_id: id,
           p_success: false,
           p_error: message.slice(0, 500),
