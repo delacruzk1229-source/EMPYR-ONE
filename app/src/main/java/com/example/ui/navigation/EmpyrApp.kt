@@ -798,7 +798,7 @@ private fun AuthenticatedEmpyrShell(
                                         onUpdatePhoto = viewModel::updateOwnPhoto,
                                         onUpdateBirthday = viewModel::updateOwnBirthday,
                                         onOpenVerifyQr = { token -> navController.navigate(EmpyrRoutes.verify(token)) },
-                                        onOpenAdmin = { navController.navigate(EmpyrRoutes.admin("OVERVIEW")) },
+                                        onOpenAdmin = { navController.navigate(EmpyrRoutes.admin("MEMBERS")) },
                                         onMessage = { msg -> shellScope.launch { snackbarHostState.showSnackbar(msg) } },
                                         onSignedOut = onSignedOut
                                     )
