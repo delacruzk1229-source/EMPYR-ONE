@@ -172,7 +172,7 @@ fun CommunityFeedScreen(
             .background(cs.background)
     ) {
         EmpyrTopBar(
-            title = "Community",
+            title = "Feed",
             subtitle = "EMPYR INTERNATIONAL photo feed",
             trailing = {
                 if (isApprovedMember) {
