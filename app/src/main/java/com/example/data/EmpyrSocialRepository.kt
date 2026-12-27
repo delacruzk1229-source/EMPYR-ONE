@@ -727,150 +727,130 @@ class EmpyrSocialRepository(
         }
     }
     suspend fun openOrCreateConversation(
-        myUid: String,
-        myScreenName: String,
-        myInitials: String,
-        otherUid: String,
-        otherScreenName: String,
-        otherInitials: String,
-        myPhotoData: String? = null,
-        otherPhotoData: String? = null
+        myUid: String, myScreenName: String, myInitials: String, otherUid: String, otherScreenName: String,
+        otherInitials: String, myPhotoData: String? = null, otherPhotoData: String? = null
     ): Result<String> {
-        if (otherUid.isBlank() || otherUid == myUid) {
+        if (otherUid.isBlank() || otherUid == myUid || myUid != auth.currentUser?.uid) {
             return Result.failure(IllegalArgumentException("Select another approved member to message."))
         }
         val uids = listOf(myUid, otherUid).sorted()
         val baseId = "conv_${uids[0].take(16)}_${uids[1].take(16)}"
         return try {
-            // Only reuse conversations that already contain a real message.
-            // Merely opening a DM must not create a Firestore record visible to the recipient.
-            val existing = db.collection("conversations")
-                .whereArrayContains("participantUids", myUid)
-                .get().await()
-                .toObjects(Conversation::class.java)
-                .firstOrNull { conversation ->
-                    val isGroupConversation = conversation.isGroup ||
-                        conversation.id.startsWith("grp_") ||
-                        !conversation.groupName.isNullOrBlank()
-                    !isGroupConversation &&
-                        conversation.participantUids.toSet() == uids.toSet() &&
-                        myUid !in conversation.deletedFor &&
-                        conversation.lastMessage.isNotBlank() &&
-                        conversation.lastSenderUid.isNotBlank()
+            val client = SupabaseRestClient(auth)
+            val participantRows = client.select("conversation_participants", mapOf("user_id" to "eq.$myUid"), limit = 1000)
+            val ids = buildList {
+                for (i in 0 until participantRows.length()) {
+                    participantRows.optJSONObject(i)?.optString("conversation_id")?.takeIf { it.isNotBlank() }?.let(::add)
                 }
-
-            if (existing != null) {
-                Result.success(existing.id)
-            } else {
-                // Reuse an old empty draft document only for this exact pair. It is
-                // hidden from inboxes until the first message is sent.
-                val baseRef = db.collection("conversations").document(baseId)
-                val baseSnap = baseRef.get().await()
-                val existingUids = (baseSnap.get("participantUids") as? List<*>)?.filterIsInstance<String>()?.toSet()
-                val baseDeletedFor = (baseSnap.get("deletedFor") as? List<*>)?.filterIsInstance<String>().orEmpty()
-                val reusableEmptyDraft = baseSnap.exists() &&
-                    existingUids == uids.toSet() &&
-                    baseSnap.getString("lastMessage").isNullOrBlank() &&
-                    myUid !in baseDeletedFor
-                val convId = if (!baseSnap.exists() || reusableEmptyDraft) {
-                    baseId
-                } else {
-                    "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}"
-                }
-                Result.success(convId)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.GET, "conversations/$baseId")
-            Result.failure(e)
-        }
+            val existing = if (ids.isEmpty()) null else {
+                val rows = client.select("conversations", mapOf("id" to "in.(${ids.joinToString(",")})"), limit = 1000)
+                (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.firstOrNull { row ->
+                    val p = row.optJSONObject("payload") ?: JSONObject()
+                    val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray()
+                    val participantSet = (0 until participants.length()).map { participants.optString(it) }.toSet()
+                    val deleted = p.optJSONArray("deletedFor") ?: org.json.JSONArray()
+                    val isDeleted = (0 until deleted.length()).any { deleted.optString(it) == myUid }
+                    !row.optBoolean("is_group") && participantSet == uids.toSet() && !isDeleted &&
+                        p.optString("lastMessage").isNotBlank() && p.optString("lastSenderUid").isNotBlank()
+                }
+            }
+            if (existing != null) {
+                Result.success(existing.optString("id"))
+            } else {
+                val draft = client.select("conversations", mapOf("id" to "eq.$baseId"), limit = 1).optJSONObject(0)
+                val p = draft?.optJSONObject("payload") ?: JSONObject()
+                val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray()
+                val participantSet = (0 until participants.length()).map { participants.optString(it) }.toSet()
+                val deleted = p.optJSONArray("deletedFor") ?: org.json.JSONArray()
+                val isDeleted = (0 until deleted.length()).any { deleted.optString(it) == myUid }
+                val reusable = draft != null && participantSet == uids.toSet() &&
+                    p.optString("lastMessage").isBlank() && !isDeleted
+                Result.success(if (draft == null || reusable) baseId else "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}")
+            }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     private suspend fun ensureConversationDocument(conv: Conversation) {
-        val ref = db.collection("conversations").document(conv.id)
-        val snapshot = ref.get().await()
-        if (!snapshot.exists()) {
-            ref.set(
-                mapOf(
-                    "isGroup" to conv.isGroup,
-                    "groupName" to conv.groupName,
-                    "groupPhotoData" to conv.groupPhotoData,
-                    "createdByUid" to conv.createdByUid,
-                    "participantUids" to conv.participantUids,
-                    "participantNames" to conv.participantNames,
-                    "participantInitials" to conv.participantInitials,
-                    "participantPhotos" to conv.participantPhotos,
-                    "lastMessage" to "",
-                    "lastSenderUid" to "",
-                    "unreadCounts" to conv.participantUids.associateWith { 0L },
-                    "deletedFor" to emptyList<String>(),
-                    "archivedFor" to emptyList<String>(),
-                    "pinnedFor" to emptyList<String>(),
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+        val uid = requireUserId()
+        val client = SupabaseRestClient(auth)
+        val existing = client.select("conversations", mapOf("id" to "eq.${conv.id}"), select = "id", limit = 1)
+        if (existing.length() > 0) return
+        val creatorUid = uid
+        val payload = JSONObject()
+            .put("isGroup", conv.isGroup).put("groupName", conv.groupName ?: JSONObject.NULL)
+            .put("groupPhotoData", conv.groupPhotoData ?: JSONObject.NULL)
+            .put("createdByUid", creatorUid).put("participantUids", org.json.JSONArray(conv.participantUids))
+            .put("participantNames", JSONObject(conv.participantNames))
+            .put("participantInitials", JSONObject(conv.participantInitials))
+            .put("participantPhotos", JSONObject(conv.participantPhotos))
+            .put("lastMessage", "").put("lastSenderUid", "")
+            .put("unreadCounts", JSONObject(conv.participantUids.associateWith { 0L }))
+            .put("deletedFor", org.json.JSONArray()).put("archivedFor", org.json.JSONArray()).put("pinnedFor", org.json.JSONArray())
+        client.insert("conversations", JSONObject().put("id", conv.id).put("is_group", conv.isGroup)
+            .put("created_by_uid", creatorUid).put("payload", payload))
+        try {
+            conv.participantUids.distinct().forEach { participantUid ->
+                client.insert("conversation_participants", JSONObject()
+                    .put("conversation_id", conv.id).put("user_id", participantUid)
+                    .put("display_name", conv.participantNames[participantUid].orEmpty())
+                    .put("initials", conv.participantInitials[participantUid].orEmpty())
+                    .put("photo_data", conv.participantPhotos[participantUid] ?: JSONObject.NULL)
+                    .put("unread_count", 0).put("deleted_for", false).put("archived", false).put("pinned", false))
+            }
+        } catch (e: Exception) {
+            runCatching { client.delete("conversations", mapOf("id" to "eq.${conv.id}")) }
+            throw e
         }
     }
-
     suspend fun createGroupConversation(
-        myUid: String,
-        myScreenName: String,
-        myInitials: String,
-        groupName: String,
-        groupPhotoBase64: String?,
-        members: List<DirectoryMember>,
-        myPhotoData: String? = null
+        myUid: String, myScreenName: String, myInitials: String, groupName: String,
+        groupPhotoBase64: String?, members: List<DirectoryMember>, myPhotoData: String? = null
     ): Result<String> {
+        if (myUid != auth.currentUser?.uid) return Result.failure(IllegalStateException("Please sign in again."))
         val cleanName = groupName.trim().take(60)
         if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Please enter a group chat name."))
         val distinctMembers = members.filter { it.ownerUid.isNotBlank() && it.ownerUid != myUid }.distinctBy { it.ownerUid }
-        if (distinctMembers.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Select at least one member for the group chat."))
-        }
+        if (distinctMembers.isEmpty()) return Result.failure(IllegalArgumentException("Select at least one member for the group chat."))
         val uids = (listOf(myUid) + distinctMembers.map { it.ownerUid }).distinct().sorted()
         val names = mutableMapOf(myUid to myScreenName.take(100))
         val initials = mutableMapOf(myUid to myInitials.take(4))
-        val unread = mutableMapOf(myUid to 0L)
         val photos = mutableMapOf<String, String>(myUid to myPhotoData.orEmpty())
-        distinctMembers.forEach { m ->
-            names[m.ownerUid] = m.publicScreenName.take(100)
-            initials[m.ownerUid] = m.avatarInitials.ifBlank { "EM" }.take(4)
-            photos[m.ownerUid] = m.photoData.orEmpty()
-            unread[m.ownerUid] = 0L
+        distinctMembers.forEach { member ->
+            names[member.ownerUid] = member.publicScreenName.take(100)
+            initials[member.ownerUid] = member.avatarInitials.ifBlank { "EM" }.take(4)
+            photos[member.ownerUid] = member.photoData.orEmpty()
         }
         val convId = "grp_${shortId()}"
-        val path = "conversations/$convId"
         return try {
-            val payload = mutableMapOf<String, Any?>(
-                "isGroup" to true,
-                "groupName" to cleanName,
-                "createdByUid" to myUid,
-                "participantUids" to uids,
-                "participantNames" to names,
-                "participantInitials" to initials,
-                "participantPhotos" to photos,
-                "lastMessage" to "$myScreenName created the group \"$cleanName\"",
-                "lastSenderUid" to myUid,
-                "unreadCounts" to unread,
-                "deletedFor" to emptyList<String>(),
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (!groupPhotoBase64.isNullOrBlank()) {
-                payload["groupPhotoData"] = groupPhotoBase64
+            val client = SupabaseRestClient(auth)
+            val payload = JSONObject()
+                .put("isGroup", true).put("groupName", cleanName)
+                .put("groupPhotoData", groupPhotoBase64 ?: JSONObject.NULL)
+                .put("createdByUid", myUid).put("participantUids", org.json.JSONArray(uids))
+                .put("participantNames", JSONObject(names)).put("participantInitials", JSONObject(initials))
+                .put("participantPhotos", JSONObject(photos))
+                .put("lastMessage", "$myScreenName created the group \"$cleanName\"")
+                .put("lastSenderUid", myUid).put("unreadCounts", JSONObject(uids.associateWith { 0L }))
+                .put("deletedFor", org.json.JSONArray()).put("archivedFor", org.json.JSONArray()).put("pinnedFor", org.json.JSONArray())
+            client.insert("conversations", JSONObject().put("id", convId).put("is_group", true)
+                .put("created_by_uid", myUid).put("payload", payload)
+                .put("last_message_at", java.time.Instant.now().toString()))
+            try {
+                uids.forEach { participantUid ->
+                    client.insert("conversation_participants", JSONObject()
+                        .put("conversation_id", convId).put("user_id", participantUid)
+                        .put("display_name", names[participantUid].orEmpty()).put("initials", initials[participantUid].orEmpty())
+                        .put("photo_data", photos[participantUid].orEmpty()).put("unread_count", 0)
+                        .put("deleted_for", false).put("archived", false).put("pinned", false))
+                }
+            } catch (e: Exception) {
+                runCatching { client.delete("conversation_participants", mapOf("conversation_id" to "eq.$convId")) }
+                runCatching { client.delete("conversations", mapOf("id" to "eq.$convId")) }
+                throw e
             }
-            db.collection("conversations").document(convId).set(payload).await()
             Result.success(convId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun addGroupMembers(
         convId: String,
         members: List<DirectoryMember>
@@ -1001,84 +981,66 @@ class EmpyrSocialRepository(
         val uid = requireUserId()
         val clean = body.trim().take(2000)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
-        if (replyTo != null && (replyTo.senderUid == uid || replyTo.conversationId != conv.id)) return Result.failure(IllegalArgumentException("You can only reply to another member's message in this conversation."))
+        if (replyTo != null && (replyTo.senderUid == uid || replyTo.conversationId != conv.id)) {
+            return Result.failure(IllegalArgumentException("You can only reply to another member's message in this conversation."))
+        }
         val msgId = "msg_${shortId()}"
-        val path = "conversations/${conv.id}/messages/$msgId"
         return try {
             ensureConversationDocument(conv)
-            db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(
-                mapOf(
-                    "conversationId" to conv.id,
-                    "participantUids" to conv.participantUids,
-                    "senderUid" to uid,
-                    "senderScreenName" to senderScreenName.take(100),
-                    "body" to clean,
-                    "replyToMessageId" to replyTo?.id,
-                    "replyToSenderUid" to replyTo?.senderUid,
-                    "replyToSenderScreenName" to replyTo?.senderScreenName,
-                    "replyToBody" to replyTo?.body?.take(300),
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            val newUnread = conv.unreadCounts.toMutableMap()
-            conv.participantUids.forEach { participantId ->
-                if (participantId == uid) {
-                    newUnread[participantId] = 0L
-                } else {
-                    newUnread[participantId] = (newUnread[participantId] ?: 0L) + 1L
-                }
+            val client = SupabaseRestClient(auth)
+            val conversationRow = client.select("conversations", mapOf("id" to "eq.${conv.id}"), limit = 1).optJSONObject(0)
+                ?: throw IllegalStateException("Conversation not found.")
+            val currentPayload = conversationRow.optJSONObject("payload") ?: JSONObject()
+            val unreadObj = currentPayload.optJSONObject("unreadCounts") ?: JSONObject()
+            val newUnread = JSONObject()
+            val participantIds = currentPayload.optJSONArray("participantUids") ?: org.json.JSONArray(conv.participantUids)
+            for (i in 0 until participantIds.length()) {
+                val participantUid = participantIds.optString(i)
+                newUnread.put(participantUid, if (participantUid == uid) 0 else unreadObj.optLong(participantUid, 0L) + 1L)
             }
+            val messagePayload = JSONObject()
+                .put("participantUids", participantIds)
+                .put("senderScreenName", senderScreenName.trim().take(100))
+                .put("replyToMessageId", replyTo?.id ?: JSONObject.NULL)
+                .put("replyToSenderUid", replyTo?.senderUid ?: JSONObject.NULL)
+                .put("replyToSenderScreenName", replyTo?.senderScreenName ?: JSONObject.NULL)
+                .put("replyToBody", replyTo?.body?.take(300) ?: JSONObject.NULL)
+            client.insert("chat_messages", JSONObject().put("id", msgId).put("conversation_id", conv.id)
+                .put("sender_uid", uid).put("body", clean).put("payload", messagePayload))
             val preview = if (conv.isGroup) "${senderScreenName.take(24)}: ${clean.take(150)}" else clean.take(180)
-            db.collection("conversations").document(conv.id).update(
-                mapOf(
-                    "lastMessage" to preview,
-                    "lastSenderUid" to uid,
-                    "lastMessageAt" to FieldValue.serverTimestamp(),
-                    "unreadCounts" to newUnread,
-                    "deletedFor" to emptyList<String>(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            currentPayload.put("lastMessage", preview).put("lastSenderUid", uid)
+                .put("unreadCounts", newUnread).put("deletedFor", org.json.JSONArray())
+            val updated = client.update("conversations", mapOf("id" to "eq.${conv.id}"),
+                JSONObject().put("payload", currentPayload)
+                    .put("last_message_at", java.time.Instant.now().toString())
+                    .put("updated_at", java.time.Instant.now().toString()))
+            if (updated.length() == 0) throw IllegalStateException("Message sent, but conversation preview could not be updated.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun editOwnMessage(convId: String, message: ChatMessage, newBody: String): Result<Unit> {
         val uid = requireUserId()
         val clean = newBody.trim().take(2000)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
         if (message.senderUid != uid || message.imageBase64 != null) return Result.failure(IllegalArgumentException("Only your own text messages can be edited."))
         return try {
-            db.collection("conversations").document(convId).collection("messages").document(message.id)
-                .update(mapOf("body" to clean, "editedAt" to FieldValue.serverTimestamp())).await()
+            val updated = SupabaseRestClient(auth).update("chat_messages",
+                mapOf("id" to "eq.${message.id}", "conversation_id" to "eq.$convId", "sender_uid" to "eq.$uid"),
+                JSONObject().put("body", clean).put("edited_at", java.time.Instant.now().toString()))
+            if (updated.length() == 0) throw IllegalStateException("Message not found or permission denied.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, "conversations/$convId/messages/${message.id}")
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun deleteOwnMessage(convId: String, message: ChatMessage): Result<Unit> {
         val uid = requireUserId()
         if (message.senderUid != uid) return Result.failure(IllegalArgumentException("You can only delete your own messages."))
         return try {
-            db.collection("conversations").document(convId).collection("messages").document(message.id).delete().await()
+            val deleted = SupabaseRestClient(auth).delete("chat_messages",
+                mapOf("id" to "eq.${message.id}", "conversation_id" to "eq.$convId", "sender_uid" to "eq.$uid"))
+            if (deleted.length() == 0) throw IllegalStateException("Message not found or permission denied.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, "conversations/$convId/messages/${message.id}")
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun sendImageMessages(
         conv: Conversation,
         senderScreenName: String,
