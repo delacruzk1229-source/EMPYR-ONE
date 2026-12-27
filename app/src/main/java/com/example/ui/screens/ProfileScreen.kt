@@ -739,13 +739,17 @@ private fun EditBirthdayDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
-    var monthText by remember { mutableStateOf(profile.birthdayMonth?.toString().orEmpty()) }
-    var dayText by remember { mutableStateOf(profile.birthdayDay?.toString().orEmpty()) }
+    var selectedBirthdayMillis by remember {
+        mutableStateOf(
+            if (profile.birthdayMonth != null && profile.birthdayDay != null) {
+                empyrDateMillis(2000, profile.birthdayMonth!!.toInt(), profile.birthdayDay!!.toInt())
+            } else null
+        )
+    }
     var hidden by remember { mutableStateOf(profile.hideBirthday ?: false) }
 
-    val month = monthText.toLongOrNull()
-    val day = dayText.toLongOrNull()
-    val valid = month != null && month in 1L..12L && day != null && day in 1L..31L
+    val birthdayParts = selectedBirthdayMillis?.let(::empyrDateParts)
+    val valid = birthdayParts != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -758,24 +762,13 @@ private fun EditBirthdayDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = monthText,
-                        onValueChange = { if (it.length <= 2) monthText = it.filter(Char::isDigit) },
-                        label = { Text("Month (1-12)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = dayText,
-                        onValueChange = { if (it.length <= 2) dayText = it.filter(Char::isDigit) },
-                        label = { Text("Day (1-31)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                EmpyrCalendarDateField(
+                    value = selectedBirthdayMillis?.let(::empyrFormatDate).orEmpty(),
+                    initialDateMillis = selectedBirthdayMillis,
+                    label = "Birthday",
+                    onDateSelected = { selectedBirthdayMillis = it },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = hidden,
@@ -788,7 +781,7 @@ private fun EditBirthdayDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { if (valid) onSave(month!!, day!!, hidden) },
+                onClick = { birthdayParts?.let { onSave(it.first, it.second, hidden) } },
                 enabled = valid
             ) { Text("SAVE", color = if (dark) EmpyrGoldBright else cs.primary) }
         },
