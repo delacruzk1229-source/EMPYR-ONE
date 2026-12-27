@@ -644,7 +644,7 @@ private fun AuthenticatedEmpyrShell(
                                         )
                                     }
                                 },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp)) },
+                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp)) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = if (dark) EmpyrGoldBright else cs.primary,
                                     selectedTextColor = if (dark) EmpyrGoldBright else cs.primary,
