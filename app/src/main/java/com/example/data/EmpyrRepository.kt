@@ -311,71 +311,9 @@ class EmpyrRepository(
     // --- PROFILE & ONBOARDING ---
 
     suspend fun ensureUserProfileExists(displayName: String?, email: String?): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val path = "users/$uid"
-        return try {
-            val docRef = db.collection("users").document(uid)
-            val existing = docRef.get().await()
-            if (!existing.exists()) {
-                val adminBootstrap = isBootstrappedAdmin()
-                val cleanName = displayName?.takeIf { it.isNotBlank() }
-                    ?: email?.substringBefore("@")?.replace(".", " ")?.split(" ")
-                        ?.joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
-                    ?: "EMPYR Member"
-                val initials = computeInitials(cleanName)
-                val shortCode = uid.take(4).uppercase()
-                val token = "tok_${uid.take(10).replace(Regex("[^a-zA-Z0-9]"), "")}_${shortId().take(8)}"
-                val payload = mapOf(
-                    "userId" to uid,
-                    "displayName" to cleanName.take(100),
-                    "fullName" to cleanName.take(100),
-                    "empyrScreenName" to cleanName.take(100),
-                    "memberId" to if (adminBootstrap) "EMP-2021-0001" else "EMP-2026-$shortCode",
-                    "role" to if (adminBootstrap) "ADMIN" else "MEMBER",
-                    "membershipStatus" to if (adminBootstrap) "ACTIVE" else "PENDING",
-                    "tier" to if (adminBootstrap) "FOUNDER" else "APPLICANT",
-                    "starshipId" to OFFICIAL_STARSHIP_ID,
-                    "starshipName" to OFFICIAL_STARSHIP_NAME,
-                    "position" to if (adminBootstrap) "Director General" else "Member Candidate",
-                    "bio" to if (adminBootstrap) {
-                        "Executive administrator of EMPYR INTERNATIONAL."
-                    } else {
-                        "New member applicant awaiting approval."
-                    },
-                    "joinedYear" to if (adminBootstrap) 2021L else 2026L,
-                    "avatarInitials" to initials,
-                    "email" to email?.take(160),
-                    "verificationToken" to token,
-                    "profileCompleted" to adminBootstrap,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null }
-                docRef.set(payload).await()
-                db.collection("verificationTokens").document(token).set(
-                    mapOf(
-                        "token" to token,
-                        "userId" to uid,
-                        "empyrScreenName" to cleanName.take(100),
-                        "memberId" to if (adminBootstrap) "EMP-2021-0001" else "EMP-2026-$shortCode",
-                        "membershipStatus" to if (adminBootstrap) "ACTIVE" else "PENDING",
-                        "starshipName" to OFFICIAL_STARSHIP_NAME,
-                        "position" to if (adminBootstrap) "Director General" else "Member Candidate",
-                        "avatarInitials" to initials,
-                        "valid" to adminBootstrap,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
+        if (auth.currentUser == null) return Result.failure(IllegalStateException("Not signed in"))
+        return SupabaseProfileSync.ensureProfile(auth, displayName)
     }
-
     suspend fun ensureOfficialStarshipExists(commanderName: String): Result<Unit> {
         requireUserId()
         return try {
