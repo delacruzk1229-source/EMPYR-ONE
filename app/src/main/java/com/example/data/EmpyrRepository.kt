@@ -470,33 +470,7 @@ class EmpyrRepository(
         val path = "name_change_requests"
         return try {
             if (canEditDirectly) {
-                // Keep the existing privileged edit workflow until its full admin profile path is migrated.
-                val userRef = db.collection("users").document(uid)
-                val user = userRef.get().await()
-                require(user.exists()) { "Your member profile could not be found." }
-                val currentValue = if (field == "FULL_NAME") user.getString("fullName").orEmpty()
-                    else user.getString("empyrScreenName").orEmpty()
-                if (currentValue == cleanValue) return Result.success(Unit)
-                if (field == "FULL_NAME" && user.getBoolean("fullNameEditUsed") == true) {
-                    return Result.failure(IllegalStateException("Your one-time Full Name edit has already been used."))
-                }
-                val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
-                if (field == "FULL_NAME") {
-                    updates["fullName"] = cleanValue
-                    updates["fullNameEditUsed"] = true
-                } else {
-                    updates["empyrScreenName"] = cleanValue
-                    updates["displayName"] = cleanValue
-                    updates["avatarInitials"] = computeInitials(cleanValue)
-                }
-                userRef.update(updates).await()
-                val payload = if (field == "FULL_NAME") JSONObject().put("fullName", cleanValue)
-                    .put("fullNameEditUsed", true)
-                else JSONObject().put("empyrScreenName", cleanValue).put("displayName", cleanValue)
-                    .put("avatarInitials", computeInitials(cleanValue))
-                val sync = syncEditableProfile(payload)
-                if (sync.isFailure) Log.w("EmpyrRepository", "Admin name change Supabase sync pending", sync.exceptionOrNull())
-                return Result.success(Unit)
+                return SupabaseProfileSync.adminEditMemberName(auth, field, cleanValue)
             }
 
             val client = SupabaseRestClient(auth)
