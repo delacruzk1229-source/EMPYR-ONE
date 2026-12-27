@@ -365,14 +365,14 @@ fun ProfileScreen(
                                     onAction = { showEditDialog = true }
                                 )
                                 Spacer(Modifier.height(6.dp))
-                                DetailInfoRow("Full Name", profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName)
-                                DetailInfoRow("EMPYR Screen Name", profile.publicScreenName)
+                                DetailInfoRow("Full Name", (profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName).formalDisplayText())
+                                DetailInfoRow("EMPYR Screen Name", profile.publicScreenName.formalDisplayText())
                                 DetailInfoRow("Username", profile.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Not set")
                                 DetailInfoRow("Member ID", profile.memberId)
-                                DetailInfoRow("Position", profile.position)
+                                DetailInfoRow("Position", profile.position.formalDisplayText())
                                 DetailInfoRow("Starship", OFFICIAL_STARSHIP_NAME)
-                                DetailInfoRow("Tier", profile.tier)
-                                DetailInfoRow("Status", profile.membershipStatus)
+                                DetailInfoRow("Tier", profile.tier.formalDisplayText())
+                                DetailInfoRow("Status", profile.membershipStatus.formalDisplayText())
                                 DetailInfoRow("Email", profile.email ?: "Not provided")
                                 DetailInfoRow("Phone", profile.phone?.takeIf { it.isNotBlank() } ?: "Not provided")
                                 val bdayText = if (profile.birthdayMonth != null && profile.birthdayDay != null) {
@@ -787,4 +787,9 @@ private fun EditBirthdayDialog(
             TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) }
         }
     )
+}
+
+
+private fun String.formalDisplayText(): String = trim().split(Regex("\\s+")).joinToString(" ") { word ->
+    if (word.isNotEmpty() && word == word.uppercase()) word.lowercase().replaceFirstChar { it.uppercase() } else word
 }
