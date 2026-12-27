@@ -379,7 +379,7 @@ fun DashboardScreen(
             if (isAdmin) {
                 item {
                     EmpyrSurfaceCard(
-                        featured = true,
+                        featured = false,
                         onClick = onOpenAdmin,
                         modifier = Modifier.testTag("dashboard_admin_card")
                     ) {
@@ -429,7 +429,7 @@ fun DashboardScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickAccessTile("Members", Icons.Default.Groups, onOpenDirectory, Modifier.weight(1f).testTag("quick_directory"))
-                        QuickAccessTile("Starship", Icons.Default.RocketLaunch, onOpenStarships, Modifier.weight(1f).testTag("quick_starships"))
+                        Spacer(Modifier.weight(1f))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickAccessTile("Events", Icons.Default.Event, onOpenEvents, Modifier.weight(1f).testTag("quick_events"))
@@ -638,7 +638,7 @@ private fun MetricTile(
 
     Surface(
         modifier = modifier
-            .heightIn(min = 76.dp)
+            .heightIn(min = 62.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .shadow(if (dark) 6.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = EmpyrGold.copy(alpha = 0.16f))
             .clip(RoundedCornerShape(14.dp))
@@ -657,13 +657,13 @@ private fun MetricTile(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 12.dp),
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 MetallicShimmerText(
                     text = value,
-                    style = MaterialTheme.typography.headlineLarge.copy(
+                    style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = CinzelFontFamily,
                         fontWeight = FontWeight.Bold
                     ),
