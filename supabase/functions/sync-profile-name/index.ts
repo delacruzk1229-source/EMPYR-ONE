@@ -97,7 +97,8 @@ Deno.serve(async (req: Request) => {
       profile.birthdayDay = birthdayDay;
     }
     if (birthdayYear !== undefined) {
-      if (!Number.isInteger(birthdayYear) || birthdayYear < 1900 || birthdayYear > 2026) {
+      const currentYear = new Date().getUTCFullYear();
+      if (!Number.isInteger(birthdayYear) || birthdayYear < 1900 || birthdayYear > currentYear) {
         return json({ error: "Birthday year is invalid" }, 400);
       }
       profile.birthdayYear = birthdayYear;
