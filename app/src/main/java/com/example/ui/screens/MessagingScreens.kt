@@ -209,7 +209,7 @@ fun MessagingInboxScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(54.dp),
                 shape = RoundedCornerShape(12.dp)
             )
         }
@@ -305,11 +305,19 @@ fun MessagingInboxScreen(
                                                     latestMessage.body.isNotBlank() -> latestMessage.body
                                                     else -> "No messages yet"
                                                 }
+                                                val groupPreview = if (isGroupConversation) {
+                                                    val senderName = latestMessage?.senderUid
+                                                        ?.let { conv.participantNames[it] }
+                                                        ?.takeIf { it.isNotBlank() }
+                                                        ?: "Member"
+                                                    "$senderName: $previewText"
+                                                } else previewText
                                                 Text(
-                                                    text = if (isGroupConversation) "${conv.participantUids.size} members • $previewText" else previewText,
-                                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                                    text = groupPreview,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                                                     color = cs.onSurfaceVariant,
-                                                    maxLines = 1
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                                 )
                                             }
                                         }
