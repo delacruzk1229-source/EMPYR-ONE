@@ -142,14 +142,14 @@ fun StarshipsScreen(
                                         letterSpacing = 2.sp,
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = EmpyrGoldBright,
+                                    color = empyrGoldTextColor(),
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = "TOGETHER WE RISE.",
                                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp),
-                                    color = EmpyrWhite.copy(alpha = 0.9f),
+                                    color = empyrPrimaryTextColor().copy(alpha = 0.9f),
                                     textAlign = TextAlign.Center
                                 )
                             }
