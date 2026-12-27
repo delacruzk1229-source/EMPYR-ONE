@@ -54,55 +54,56 @@ class MainActivity : ComponentActivity() {
             val updateManager = remember { AppUpdateManager(this@MainActivity) }
             val updateScope = rememberCoroutineScope()
 
-            // Check on launch and when the user returns to the foreground. The cooldown
-            // avoids repeated network requests or reopening a prompt after a quick resume.
-            DisposableEffect(this@MainActivity) {
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        val now = SystemClock.elapsedRealtime()
-                        val cooldownElapsed = lastUpdateCheckAt == 0L ||
-                            now - lastUpdateCheckAt >= UPDATE_CHECK_COOLDOWN_MS
-                        if (updateState == null && !isCheckingForUpdate && cooldownElapsed) {
-                            isCheckingForUpdate = true
-                            lastUpdateCheckAt = now
-                            updateScope.launch {
-                                try {
-                                    // Let the existing startup screen finish before showing a prompt.
-                                    delay(5_000L)
+            // Start a check explicitly after composition: ON_RESUME may have fired
+            // before this observer is registered on the first launch.
+            fun startUpdateCheck() {
+                val now = SystemClock.elapsedRealtime()
+                val cooldownElapsed = lastUpdateCheckAt == 0L ||
+                    now - lastUpdateCheckAt >= UPDATE_CHECK_COOLDOWN_MS
+                if (updateState != null || isCheckingForUpdate || !cooldownElapsed) return
 
-                                    // Suspend without polling if the app is backgrounded.
+                isCheckingForUpdate = true
+                lastUpdateCheckAt = now
+                updateScope.launch {
+                    try {
+                        // Let the existing startup screen finish before showing a prompt.
+                        delay(5_000L)
+                        awaitResumed()
+                        lastUpdateCheckAt = SystemClock.elapsedRealtime()
+
+                        if (updateState == null) {
+                            val result = runCatching { updateManager.checkForUpdate() }
+                            result.onSuccess { info ->
+                                if (info != null) {
+                                    // Do not display the prompt while the app is backgrounded.
                                     awaitResumed()
-                                    // Start the cooldown when the check actually begins in
-                                    // the foreground, not while the app is backgrounded.
-                                    lastUpdateCheckAt = SystemClock.elapsedRealtime()
-
                                     if (updateState == null) {
-                                        val result = runCatching { updateManager.checkForUpdate() }
-                                        result.onSuccess { info ->
-                                            if (info != null) {
-                                                // The network request may finish after the user
-                                                // backgrounds the app. Wait for foreground again
-                                                // before displaying the update prompt.
-                                                awaitResumed()
-                                                if (updateState == null) {
-                                                    updateState = AppUpdateUiState(
-                                                        info,
-                                                        AppUpdateStage.AVAILABLE
-                                                    )
-                                                }
-                                            }
-                                        }.onFailure {
-                                            // Retry on a later foreground transition after a
-                                            // temporary network or manifest error.
-                                            lastUpdateCheckAt = 0L
-                                        }
+                                        updateState = AppUpdateUiState(
+                                            info,
+                                            AppUpdateStage.AVAILABLE
+                                        )
                                     }
-                                } finally {
-                                    isCheckingForUpdate = false
                                 }
+                            }.onFailure {
+                                // Retry on a later foreground transition after a temporary error.
+                                lastUpdateCheckAt = 0L
                             }
                         }
+                    } finally {
+                        isCheckingForUpdate = false
                     }
+                }
+            }
+
+            // The explicit launch trigger covers the first frame even if ON_RESUME was missed.
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                startUpdateCheck()
+            }
+
+            // Also check again when the user returns to the foreground, respecting the cooldown.
+            DisposableEffect(this@MainActivity) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) startUpdateCheck()
                 }
                 lifecycle.addObserver(observer)
                 onDispose { lifecycle.removeObserver(observer) }
