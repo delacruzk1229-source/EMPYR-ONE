@@ -91,22 +91,32 @@ internal class SupabaseRestClient(
         prefer = "return=representation",
     ) as? JSONArray ?: throw IOException("Supabase returned an unexpected response type.")
 
+    suspend fun rpc(functionName: String, args: JSONObject): JSONObject =
+        requestJson(
+            method = "POST",
+            table = functionName,
+            body = args,
+            rpc = true,
+        ) as? JSONObject ?: throw IOException("Supabase returned an unexpected RPC response type.")
+
     private suspend fun requestJson(
         method: String,
         table: String,
         query: Map<String, String> = emptyMap(),
         body: JSONObject? = null,
         prefer: String? = null,
+        rpc: Boolean = false,
     ): Any = withContext(Dispatchers.IO) {
         require(table.matches(Regex("^[a-z][a-z0-9_]{0,62}$"))) {
-            "Invalid EMPYR table name."
+            if (rpc) "Invalid EMPYR RPC name." else "Invalid EMPYR table name."
         }
+        val resource = if (rpc) "rpc/$table" else table
         val token = auth.currentUser?.getIdToken(false)?.await()?.token
             ?: throw IllegalStateException("Please sign in before accessing EMPYR CONNECT.")
         val queryString = query.entries.joinToString("&") { (key, value) ->
             "${encode(key)}=${encode(value)}"
         }
-        val endpoint = "$BASE_URL/rest/v1/$table" +
+        val endpoint = "$BASE_URL/rest/v1/$resource" +
             if (queryString.isBlank()) "" else "?$queryString"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = method
