@@ -1071,6 +1071,11 @@ class EmpyrRepository(
     private fun shortId(): String = UUID.randomUUID().toString().replace("-", "").take(16)
 
     companion object {
+        private const val SUPABASE_PROFILE_SYNC_URL =
+            "https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/sync-profile-name"
+        private const val SUPABASE_PUBLISHABLE_KEY =
+            "sb_publishable_VoZRNB-cmtqN2IsHwT9ctg_r-l0IQRi"
+
         fun computeInitials(name: String): String {
             val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
             return when {
@@ -1081,10 +1086,4 @@ class EmpyrRepository(
         }
     }
 
-    companion object {
-        private const val SUPABASE_PROFILE_SYNC_URL =
-            "https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/sync-profile-name"
-        private const val SUPABASE_PUBLISHABLE_KEY =
-            "sb_publishable_VoZRNB-cmtqN2IsHwT9ctg_r-l0IQRi"
-    }
 }
