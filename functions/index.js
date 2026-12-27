@@ -4,6 +4,8 @@ const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { defineSecret } = require("firebase-functions/params");
 
 initializeApp();
 
@@ -404,3 +406,147 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
     }
   }
 );
+
+// Supabase-backed push delivery. Set this Firebase Secret once with:
+// firebase functions:secrets:set SUPABASE_SERVICE_ROLE_KEY
+const SUPABASE_SERVICE_ROLE_KEY = defineSecret("SUPABASE_SERVICE_ROLE_KEY");
+const SUPABASE_URL = "https://zdcwyzkkhkhzsykrkwwy.supabase.co";
+
+async function supabaseRpc(functionName, args, serviceKey) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${functionName}`, {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Content-Type": "application/json",
+      "Content-Profile": "public",
+      "Accept-Profile": "public",
+    },
+    body: JSON.stringify(args),
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error(`Supabase RPC ${functionName} failed with HTTP ${response.status}`);
+  }
+  return body ? JSON.parse(body) : null;
+}
+
+async function fetchSupabaseFcmTokens(userId, serviceKey) {
+  const query = new URLSearchParams({
+    user_id: `eq.${userId}`,
+    select: "id,token",
+  });
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/user_fcm_tokens?${query.toString()}`, {
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Accept-Profile": "empyr_app",
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`Supabase FCM token lookup failed with HTTP ${response.status}`);
+  }
+  return (await response.json()).filter((row) => row && row.id && row.token);
+}
+
+async function deleteInvalidSupabaseFcmTokens(ids, serviceKey) {
+  if (!ids.length) return;
+  const query = new URLSearchParams({
+    id: `in.(${ids.join(",")})`,
+  });
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/user_fcm_tokens?${query.toString()}`, {
+    method: "DELETE",
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Accept-Profile": "empyr_app",
+      "Content-Profile": "empyr_app",
+      Prefer: "return=minimal",
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`Supabase invalid-token cleanup failed with HTTP ${response.status}`);
+  }
+}
+
+async function deliverSupabasePushItem(item, serviceKey) {
+  const rows = await fetchSupabaseFcmTokens(item.user_id, serviceKey);
+  if (rows.length === 0) return;
+
+  let deliveryError = null;
+  const invalidTokenIds = [];
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    const batch = rows.slice(offset, offset + 500);
+    const tokens = batch.map((row) => row.token);
+    const type = item.notification_type || "general";
+    const response = await messaging.sendEachForMulticast({
+      tokens,
+      notification: {
+        title: item.title || "EMPYR CONNECT",
+        body: item.body || "",
+      },
+      data: {
+        title: item.title || "EMPYR CONNECT",
+        body: item.body || "",
+        type,
+      },
+      android: {
+        priority: "high",
+        notification: {
+          channelId: type === "message" ? "empyr_messages" : "empyr_general",
+        },
+      },
+    });
+
+    response.responses.forEach((result, index) => {
+      if (result.success) return;
+      const code = result.error?.code || "";
+      if (
+        code === "messaging/registration-token-not-registered" ||
+        code === "messaging/invalid-registration-token"
+      ) {
+        invalidTokenIds.push(batch[index].id);
+      } else {
+        deliveryError = code || "FCM delivery failed";
+      }
+    });
+  }
+
+  await deleteInvalidSupabaseFcmTokens(invalidTokenIds, serviceKey);
+  if (deliveryError) throw new Error(deliveryError);
+}
+
+exports.dispatchSupabasePushNotifications = onSchedule(
+  {
+    schedule: "every 1 minutes",
+    timeZone: "UTC",
+    region: "us-central1",
+    maxInstances: 1,
+    secrets: [SUPABASE_SERVICE_ROLE_KEY],
+  },
+  async () => {
+    const serviceKey = SUPABASE_SERVICE_ROLE_KEY.value();
+    const batch = await supabaseRpc("claim_empyr_push_notifications", { p_limit: 100 }, serviceKey);
+    if (!Array.isArray(batch) || batch.length === 0) return;
+
+    for (const item of batch) {
+      try {
+        await deliverSupabasePushItem(item, serviceKey);
+        await supabaseRpc(
+          "complete_empyr_push_notification",
+          { p_id: item.id, p_success: true, p_error: null },
+          serviceKey
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Push delivery failed";
+        console.error("Supabase push delivery attempt failed", { outboxId: item.id, message });
+        await supabaseRpc(
+          "complete_empyr_push_notification",
+          { p_id: item.id, p_success: false, p_error: message.slice(0, 500) },
+          serviceKey
+        );
+      }
+    }
+  }
+);
+
