@@ -20,6 +20,7 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.tasks.await
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -267,7 +268,7 @@ class SharedMessagingRepository(
     }
 
     private suspend fun firebaseToken(): String =
-        Firebase.auth.currentUser?.getIdToken(false)?.token
+        Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
             ?.takeIf { it.isNotBlank() }
             ?: error("Please sign in to continue.")
 
