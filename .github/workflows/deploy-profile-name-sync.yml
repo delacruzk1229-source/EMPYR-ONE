@@ -1,0 +1,54 @@
+name: Deploy EMPYR Profile Name Sync Function
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "functions/index.js"
+      - "functions/package.json"
+      - "firebase.json"
+      - ".github/workflows/deploy-profile-name-sync.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-profile-name-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Firebase Functions dependencies
+        run: npm ci --prefix functions
+
+      - name: Deploy only the profile-name sync function
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          if [ -n "${FIREBASE_TOKEN}" ]; then
+            npx --yes firebase-tools@latest deploy \
+              --only functions:syncMemberNameAcrossApp \
+              --project gen-lang-client-0921431379 \
+              --token "${FIREBASE_TOKEN}"
+          elif [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON}" ] || [ -n "${FIREBASE_SERVICE_ACCOUNT}" ]; then
+            mkdir -p "$RUNNER_TEMP/firebase"
+            printf '%s' "${FIREBASE_SERVICE_ACCOUNT_JSON:-${FIREBASE_SERVICE_ACCOUNT}}" > "$RUNNER_TEMP/firebase/service-account.json"
+            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase/service-account.json"
+            npx --yes firebase-tools@latest deploy \
+              --only functions:syncMemberNameAcrossApp \
+              --project gen-lang-client-0921431379
+            rm -f "$RUNNER_TEMP/firebase/service-account.json"
+          else
+            echo "::error::Firebase deployment credentials are not configured. Add FIREBASE_TOKEN or FIREBASE_SERVICE_ACCOUNT_JSON as a repository Actions secret."
+            exit 1
+          fi
