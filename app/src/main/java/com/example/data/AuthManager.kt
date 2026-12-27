@@ -17,7 +17,6 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Co
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
-import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -26,22 +25,6 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private const val AUTH_TAG = "Auth"
-
-/** Adds the standard Supabase role claim without changing Firebase sign-in. */
-private suspend fun ensureSupabaseAuthenticatedRole() {
-    val user = Firebase.auth.currentUser ?: return
-    try {
-        FirebaseFunctions.getInstance("us-central1")
-            .getHttpsCallable("ensureSupabaseAuthenticatedRole")
-            .call()
-            .await()
-        user.getIdToken(true).await()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(AUTH_TAG, "Supabase role claim could not be refreshed yet: " + e.message)
-    }
-}
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -58,7 +41,6 @@ fun attemptAutoSignIn(
 ) {
     if (Firebase.auth.currentUser != null) {
         scope.launch {
-            ensureSupabaseAuthenticatedRole()
             onAuthSuccess()
         }
         return
@@ -87,7 +69,6 @@ fun attemptAutoSignIn(
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-                ensureSupabaseAuthenticatedRole()
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
