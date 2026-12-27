@@ -301,15 +301,29 @@ fun MessagingInboxScreen(
                                                 val previewText = when {
                                                     latestMessage == null -> "No messages yet"
                                                     !latestMessage.imageBase64.isNullOrBlank() || latestMessage.body.equals("Photo", ignoreCase = true) ->
-                                                        if (latestMessage.senderUid == currentUserId) "You sent a photo" else "You received a photo"
+                                                        if (latestMessage.senderUid == currentUserId) "sent a photo" else "sent a photo"
                                                     latestMessage.body.isNotBlank() -> latestMessage.body
                                                     else -> "No messages yet"
                                                 }
+                                                val previewSenderName = latestMessage?.let { message ->
+                                                    if (message.senderUid == currentUserId) "You"
+                                                    else conv.participantNames[message.senderUid]
+                                                        ?: directoryMembers.firstOrNull { it.ownerUid == message.senderUid }?.publicScreenName
+                                                        ?: "Member"
+                                                }
+                                                val conversationPreview = if (isGroupConversation && latestMessage != null) {
+                                                    "$previewSenderName: $previewText"
+                                                } else if (isGroupConversation && latestMessage == null) {
+                                                    "No messages yet"
+                                                } else if (latestMessage != null && (!latestMessage.imageBase64.isNullOrBlank() || latestMessage.body.equals("Photo", ignoreCase = true))) {
+                                                    if (latestMessage.senderUid == currentUserId) "You sent a photo" else "You received a photo"
+                                                } else previewText
                                                 Text(
-                                                    text = if (isGroupConversation) "${conv.participantUids.size} members • $previewText" else previewText,
-                                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                                    text = conversationPreview,
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                                                     color = cs.onSurfaceVariant,
-                                                    maxLines = 1
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                                 )
                                             }
                                         }
