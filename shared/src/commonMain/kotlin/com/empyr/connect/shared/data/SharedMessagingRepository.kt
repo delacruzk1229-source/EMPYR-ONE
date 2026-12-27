@@ -4,7 +4,7 @@ import com.empyr.connect.shared.model.ChatMessage
 import com.empyr.connect.shared.model.Conversation
 import com.empyr.connect.shared.model.DirectoryMember
 import dev.gitlive.firebase.Firebase
-import dev.gitlive.firebase.auth
+import dev.gitlive.firebase.auth.auth
 import io.ktor.client.HttpClient
 import io.ktor.client.request.accept
 import io.ktor.client.request.header
@@ -20,7 +20,6 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.tasks.await
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -265,7 +264,7 @@ class SharedMessagingRepository(
     }
 
     private suspend fun firebaseToken(): String =
-        Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
+        Firebase.auth.currentUser?.getIdToken(false)
             ?.takeIf { it.isNotBlank() }
             ?: error("Please sign in to continue.")
 
