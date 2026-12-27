@@ -395,8 +395,8 @@ data class EmpyrNotification(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
-const val OFFICIAL_DOWNLOAD_URL = "https://download.empyrinternational.com"
-const val DEFAULT_ANDROID_APK_URL = "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/latest/download/EMPYR-CONNECT.apk"
+const val OFFICIAL_DOWNLOAD_URL = "https://empyrconnect-download.github.io/"
+const val DEFAULT_ANDROID_APK_URL = "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/latest/EMPYR-CONNECT.apk"
 
 @Keep
 @IgnoreExtraProperties

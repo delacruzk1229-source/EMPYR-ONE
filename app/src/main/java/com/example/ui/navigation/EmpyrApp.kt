@@ -5,10 +5,11 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -67,9 +68,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -131,6 +134,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 object EmpyrRoutes {
     const val MAIN = "main"
@@ -167,7 +171,7 @@ private val primaryTabs = listOf(
     PrimaryTab(0, "HOME", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
     PrimaryTab(1, "MEMBERS", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_directory"),
     PrimaryTab(2, "MESSAGES", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_messages"),
-    PrimaryTab(3, "COMMUNITY", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary, "nav_community"),
+    PrimaryTab(3, "FEED", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary, "nav_community"),
     PrimaryTab(4, "PROFILE", Icons.Filled.Badge, Icons.Outlined.Badge, "nav_profile")
 )
 
@@ -295,6 +299,12 @@ private fun AuthenticatedEmpyrShell(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { primaryTabs.size })
+    var tabCoverVisible by remember { mutableStateOf(false) }
+    val tabCoverAlpha by animateFloatAsState(
+        targetValue = if (tabCoverVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 140),
+        label = "direct_tab_transition_cover"
+    )
 
     val snackbarHostState = remember { SnackbarHostState() }
     val shellScope = rememberCoroutineScope()
@@ -416,7 +426,15 @@ private fun AuthenticatedEmpyrShell(
             navController.popBackStack(EmpyrRoutes.MAIN, inclusive = false)
         }
         shellScope.launch {
-            pagerState.animateScrollToPage(index.coerceIn(0, primaryTabs.lastIndex))
+            val target = index.coerceIn(0, primaryTabs.lastIndex)
+            if (target == pagerState.currentPage) return@launch
+            // Briefly cover the pager so a distant tab jump never visibly travels through
+            // intermediate tabs. The cover fades away after the destination is in place.
+            tabCoverVisible = true
+            delay(160)
+            pagerState.scrollToPage(target)
+            delay(45)
+            tabCoverVisible = false
         }
     }
 
@@ -572,7 +590,7 @@ private fun AuthenticatedEmpyrShell(
                                     label = {
                                         Text(
                                             text = tab.label,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                                             maxLines = 1
                                         )
                                     },
@@ -627,7 +645,7 @@ private fun AuthenticatedEmpyrShell(
                                         )
                                     }
                                 },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp)) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = if (dark) EmpyrGoldBright else cs.primary,
                                     selectedTextColor = if (dark) EmpyrGoldBright else cs.primary,
@@ -652,19 +670,19 @@ private fun AuthenticatedEmpyrShell(
                         modifier = Modifier.fillMaxSize().background(cs.background),
                         enterTransition = {
                             fadeIn(animationSpec = tween(240)) +
-                                slideInHorizontally(initialOffsetX = { width -> width / 12 }, animationSpec = tween(280))
+                                scaleIn(initialScale = 0.985f, animationSpec = tween(260))
                         },
                         exitTransition = {
-                            fadeOut(animationSpec = tween(170)) +
-                                slideOutHorizontally(targetOffsetX = { width -> -width / 18 }, animationSpec = tween(220))
+                            fadeOut(animationSpec = tween(180)) +
+                                scaleOut(targetScale = 1.008f, animationSpec = tween(200))
                         },
                         popEnterTransition = {
                             fadeIn(animationSpec = tween(240)) +
-                                slideInHorizontally(initialOffsetX = { width -> -width / 12 }, animationSpec = tween(280))
+                                scaleIn(initialScale = 0.985f, animationSpec = tween(260))
                         },
                         popExitTransition = {
-                            fadeOut(animationSpec = tween(170)) +
-                                slideOutHorizontally(targetOffsetX = { width -> width / 18 }, animationSpec = tween(220))
+                            fadeOut(animationSpec = tween(180)) +
+                                scaleOut(targetScale = 1.008f, animationSpec = tween(200))
                         }
                     ) {
                         // Main 5-tab swipeable HorizontalPager: Swipe LEFT = Next, Swipe RIGHT = Previous
@@ -731,6 +749,7 @@ private fun AuthenticatedEmpyrShell(
                                             currentUserId = currentUserId,
                                             conversationsState = conversationsState,
                                             directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
+                                            observeMessages = viewModel::observeMessages,
                                             isRefreshing = isRefreshing,
                                             onRefresh = viewModel::triggerRefresh,
                                             onStartChatWithMember = { member ->
@@ -917,6 +936,7 @@ private fun AuthenticatedEmpyrShell(
                                     currentUserId = currentUserId,
                                     conversationsState = conversationsState,
                                     directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
+                                    observeMessages = viewModel::observeMessages,
                                     isRefreshing = isRefreshing,
                                     onRefresh = viewModel::triggerRefresh,
                                     onStartChatWithMember = { member ->
@@ -1055,6 +1075,14 @@ private fun AuthenticatedEmpyrShell(
                         MemberProfilePopup(
                             member = selectedProfile,
                             onDismiss = { selectedMemberProfileUid = null }
+                        )
+                    }
+                    if (tabCoverAlpha > 0.001f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = tabCoverAlpha }
+                                .background(cs.background)
                         )
                     }
                 }

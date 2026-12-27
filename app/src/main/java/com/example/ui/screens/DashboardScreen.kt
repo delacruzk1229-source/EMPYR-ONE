@@ -144,7 +144,7 @@ fun DashboardScreen(
         initialValue = -1.15f,
         targetValue = 2.15f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5600, easing = LinearEasing),
+            animation = tween(durationMillis = 2200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "home_welcome_sheen_offset"
@@ -202,10 +202,10 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        MetallicEmblem3D(size = 44.dp, showLightSweep = true, ringWidth = 2.dp)
+                        MetallicEmblem3D(size = 44.dp, showLightSweep = false, ringWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            MetallicShimmerText(
+                            Text(
                                 text = "EMPYR CONNECT",
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontFamily = CinzelFontFamily,
@@ -213,9 +213,8 @@ fun DashboardScreen(
                                     letterSpacing = 1.4.sp,
                                     fontWeight = FontWeight.Black
                                 ),
-                                maxLines = 1,
-                                durationMillis = 3800,
-                                boldEmboss = true
+                                color = if (dark) EmpyrGoldBright else cs.primary,
+                                maxLines = 1
                             )
                             Text(
                                 text = OFFICIAL_STARSHIP_NAME,
@@ -293,22 +292,29 @@ fun DashboardScreen(
                             shape = RoundedCornerShape(20.dp)
                         )
                 ) {
+                    AsyncBannerImage(
+                        resId = R.drawable.img_empyr_hero,
+                        contentDescription = "EMPYR premium dark gold welcome background",
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.42f }
+                    )
                     Box(
                         modifier = Modifier.fillMaxSize().background(
-                            Brush.radialGradient(colors = listOf(Color(0xFF242424), Color(0xFF101010), Color(0xFF030303)))
+                            Brush.verticalGradient(
+                                listOf(Color(0xCC050505), Color(0xA6101010), Color(0xE6050505))
+                            )
                         )
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .width(86.dp)
+                            .width(190.dp)
                             .graphicsLayer {
                                 translationX = welcomeSheen * 420.dp.toPx()
                                 rotationZ = 18f
                             }
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color.Transparent, EmpyrGold.copy(alpha = 0.06f), EmpyrGoldBright.copy(alpha = 0.16f), EmpyrSilverLight.copy(alpha = 0.08f), Color.Transparent)
+                                    listOf(Color.Transparent, EmpyrGold.copy(alpha = 0.025f), EmpyrGoldBright.copy(alpha = 0.075f), EmpyrSilverLight.copy(alpha = 0.035f), Color.Transparent)
                                 )
                             )
                     )
@@ -379,7 +385,8 @@ fun DashboardScreen(
             if (isAdmin) {
                 item {
                     EmpyrSurfaceCard(
-                        featured = true,
+                        featured = false,
+                        goldAccent = true,
                         onClick = onOpenAdmin,
                         modifier = Modifier.testTag("dashboard_admin_card")
                     ) {
@@ -429,7 +436,7 @@ fun DashboardScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickAccessTile("Members", Icons.Default.Groups, onOpenDirectory, Modifier.weight(1f).testTag("quick_directory"))
-                        QuickAccessTile("Starship", Icons.Default.RocketLaunch, onOpenStarships, Modifier.weight(1f).testTag("quick_starships"))
+                        Spacer(Modifier.weight(1f))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QuickAccessTile("Events", Icons.Default.Event, onOpenEvents, Modifier.weight(1f).testTag("quick_events"))
@@ -638,7 +645,7 @@ private fun MetricTile(
 
     Surface(
         modifier = modifier
-            .heightIn(min = 76.dp)
+            .heightIn(min = 62.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .shadow(if (dark) 6.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = EmpyrGold.copy(alpha = 0.16f))
             .clip(RoundedCornerShape(14.dp))
@@ -657,18 +664,18 @@ private fun MetricTile(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 12.dp),
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                MetallicShimmerText(
+                Text(
                     text = value,
-                    style = MaterialTheme.typography.headlineLarge.copy(
+                    style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = CinzelFontFamily,
                         fontWeight = FontWeight.Bold
                     ),
-                    maxLines = 1,
-                    durationMillis = 5200
+                    color = if (dark) EmpyrGoldBright else cs.primary,
+                    maxLines = 1
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(

@@ -96,6 +96,8 @@ import com.example.ui.theme.EmpyrGold
 import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrUrgent
 import com.example.ui.theme.LocalEmpyrDarkTheme
+import java.text.DateFormatSymbols
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -211,8 +213,8 @@ fun ProfileScreen(
                                             OutlinedGoldButton(
                                                 text = when {
                                                     uploadingPhoto -> "Uploading..."
-                                                    !profile.photoData.isNullOrBlank() -> "Change Photo"
-                                                    else -> "Upload Photo"
+                                                    !profile.photoData.isNullOrBlank() -> "CHANGE PHOTO"
+                                                    else -> "UPLOAD PHOTO"
                                                 },
                                                 icon = Icons.Default.AddAPhoto,
                                                 onClick = {
@@ -252,19 +254,6 @@ fun ProfileScreen(
                                 modifier = Modifier.testTag("digital_membership_card")
                             )
                             Spacer(Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Flip, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "Tap card to ${if (cardFlipped) "view front" else "view back"}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant
-                                )
-                            }
                         }
 
                         // Card Actions: Save Both Sides PNG + Verify QR
@@ -368,31 +357,33 @@ fun ProfileScreen(
                         }
 
                         item {
-                            EmpyrSurfaceCard(featured = true) {
+                            EmpyrSurfaceCard(featured = false) {
                                 SectionHeader(
                                     title = "Account Details",
                                     actionLabel = "Edit",
                                     onAction = { showEditDialog = true }
                                 )
                                 Spacer(Modifier.height(6.dp))
-                                DetailInfoRow("Full Name", profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName)
-                                DetailInfoRow("EMPYR Screen Name", profile.publicScreenName)
-                                DetailInfoRow("Username", profile.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Not set")
+                                DetailInfoRow("Full Name", (profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName).formalDisplayText())
+                                DetailInfoRow("EMPYR Screen Name", profile.publicScreenName.formalDisplayText())
+                                DetailInfoRow("Username", profile.username?.takeIf { it.isNotBlank() }?.lowercase()?.let { "@$it" } ?: "Not set")
                                 DetailInfoRow("Member ID", profile.memberId)
-                                DetailInfoRow("Position", profile.position)
+                                DetailInfoRow("Position", profile.position.formalDisplayText())
                                 DetailInfoRow("Starship", OFFICIAL_STARSHIP_NAME)
-                                DetailInfoRow("Tier", profile.tier)
-                                DetailInfoRow("Status", profile.membershipStatus)
-                                DetailInfoRow("Email", profile.email ?: "Not provided")
+                                DetailInfoRow("Tier", profile.tier.formalDisplayText())
+                                DetailInfoRow("Status", profile.membershipStatus.formalDisplayText())
+                                DetailInfoRow("Email", profile.email?.lowercase() ?: "Not provided")
                                 DetailInfoRow("Phone", profile.phone?.takeIf { it.isNotBlank() } ?: "Not provided")
                                 val bdayText = if (profile.birthdayMonth != null && profile.birthdayDay != null) {
-                                    "${birthdayLabel(profile.birthdayMonth, profile.birthdayDay)}${if (profile.hideBirthday == true) " (Hidden)" else ""}"
+                                    val monthName = DateFormatSymbols.getInstance(Locale.getDefault())
+                                        .months.getOrNull(profile.birthdayMonth!!.toInt() - 1).orEmpty()
+                                    "$monthName ${profile.birthdayDay}${if (profile.hideBirthday == true) " (Hidden)" else ""}"
                                 } else "Not set"
                                 DetailInfoRow("Birthday", bdayText)
                                 Spacer(Modifier.height(10.dp))
                                 GoldHairlineDivider()
                                 Spacer(Modifier.height(10.dp))
-                                Text("BIO", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGold else cs.primary)
+                                Text("Bio", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGold else cs.primary)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     profile.bio.ifBlank { "Add a short bio to personalize your profile." },
@@ -794,4 +785,9 @@ private fun EditBirthdayDialog(
             TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) }
         }
     )
+}
+
+
+private fun String.formalDisplayText(): String = trim().split(Regex("\\s+")).joinToString(" ") { word ->
+    word.lowercase().replaceFirstChar { it.uppercase() }
 }

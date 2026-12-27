@@ -290,7 +290,7 @@ fun DirectoryScreen(
                                     ) {
                                         IconButton(
                                             onClick = { onMessageMember(member) },
-                                            modifier = Modifier.testTag("message_member_${member.id}")
+                                            modifier = Modifier.size(48.dp).testTag("message_member_${member.id}")
                                         ) {
                                             Icon(
                                                 Icons.Default.Chat,

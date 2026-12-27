@@ -50,6 +50,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.DoneAll
@@ -75,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -116,6 +120,7 @@ fun MessagingInboxScreen(
     currentUserId: String,
     conversationsState: UiState<List<Conversation>>,
     directoryMembers: List<DirectoryMember>,
+    observeMessages: (String) -> Flow<List<ChatMessage>>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onStartChatWithMember: (DirectoryMember) -> Unit,
@@ -139,11 +144,19 @@ fun MessagingInboxScreen(
     var showCreateGroup by remember { mutableStateOf(false) }
     var selectedConversationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
+    var pendingDeleteConversation by remember { mutableStateOf<Conversation?>(null) }
     var showArchived by remember { mutableStateOf(false) }
+    var conversationQuery by remember { mutableStateOf("") }
 
     val conversations = (conversationsState as? UiState.Success)?.data.orEmpty()
     val selectionMode = selectedConversationIds.isNotEmpty()
-    val visibleConversations = conversations.filter { (currentUserId in it.archivedFor) == showArchived }
+    val visibleConversations = conversations.filter { conv ->
+        val query = conversationQuery.trim()
+        (currentUserId in conv.archivedFor) == showArchived && (query.isBlank() ||
+            conv.groupName.orEmpty().contains(query, ignoreCase = true) ||
+            conv.participantNames.values.any { it.contains(query, ignoreCase = true) } ||
+            conv.lastMessage.contains(query, ignoreCase = true))
+    }
     val selectedConversations = visibleConversations.filter { it.id in selectedConversationIds }
     Column(
         modifier = Modifier
@@ -189,6 +202,16 @@ fun MessagingInboxScreen(
                 TextButton(onClick = { showArchived = false; selectedConversationIds = emptySet() }) { Text(if (!showArchived) "• Inbox" else "Inbox") }
                 TextButton(onClick = { showArchived = true; selectedConversationIds = emptySet() }) { Text(if (showArchived) "• Archived" else "Archived") }
             }
+            OutlinedTextField(
+                value = conversationQuery,
+                onValueChange = { conversationQuery = it },
+                placeholder = { Text("Search messages", fontSize = 14.sp, maxLines = 1) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp),
+                shape = RoundedCornerShape(12.dp)
+            )
         }
 
         if (selectionMode) {
@@ -223,6 +246,8 @@ fun MessagingInboxScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(visibleConversations, key = { it.id }) { conv ->
+                                val conversationMessages by observeMessages(conv.id).collectAsStateWithLifecycle(initialValue = emptyList())
+                                val latestMessage = conversationMessages.lastOrNull()
                                 val otherUid = conv.participantUids.firstOrNull { it != currentUserId }.orEmpty()
                                 val isGroupConversation = conv.isGroup || conv.id.startsWith("grp_") || !conv.groupName.isNullOrBlank()
                                 val displayName = if (isGroupConversation) {
@@ -273,13 +298,16 @@ fun MessagingInboxScreen(
                                                     maxLines = 1,
                                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                                 )
+                                                val previewText = when {
+                                                    latestMessage == null -> "No messages yet"
+                                                    !latestMessage.imageBase64.isNullOrBlank() || latestMessage.body.equals("Photo", ignoreCase = true) ->
+                                                        if (latestMessage.senderUid == currentUserId) "You sent a photo" else "You received a photo"
+                                                    latestMessage.body.isNotBlank() -> latestMessage.body
+                                                    else -> "No messages yet"
+                                                }
                                                 Text(
-                                                    text = if (isGroupConversation) {
-                                                        "${conv.participantUids.size} members • ${conv.lastMessage.ifBlank { "No messages yet" }}"
-                                                    } else {
-                                                        conv.lastMessage.ifBlank { "No messages yet" }
-                                                    },
-                                                    style = MaterialTheme.typography.bodySmall,
+                                                    text = if (isGroupConversation) "${conv.participantUids.size} members • $previewText" else previewText,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                                     color = cs.onSurfaceVariant,
                                                     maxLines = 1
                                                 )
@@ -291,7 +319,21 @@ fun MessagingInboxScreen(
                                                 StatusPill(label = "$unread", tone = StatusTone.GOLD)
                                             }
                                             if (!selectionMode) {
-                                                IconButton(onClick = { onPin(conv, currentUserId !in conv.pinnedFor) }) { Icon(Icons.Default.PushPin, contentDescription = "Pin or unpin", tint = if (currentUserId in conv.pinnedFor) EmpyrGold else cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
+                                                var menuExpanded by remember(conv.id) { mutableStateOf(false) }
+                                                androidx.compose.foundation.layout.Box {
+                                                    IconButton(onClick = { menuExpanded = true }) {
+                                                        Icon(Icons.Default.MoreVert, contentDescription = "Conversation options", tint = cs.onSurfaceVariant)
+                                                    }
+                                                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                                        DropdownMenuItem(text = { Text(if (currentUserId in conv.pinnedFor) "Unpin conversation" else "Pin conversation") }, onClick = { onPin(conv, currentUserId !in conv.pinnedFor); menuExpanded = false })
+                                                        DropdownMenuItem(text = { Text(if (showArchived) "Restore to inbox" else "Archive conversation") }, onClick = { onArchive(conv, !showArchived); menuExpanded = false })
+                                                        DropdownMenuItem(text = { Text("Mark as read") }, onClick = { onMarkRead(conv); menuExpanded = false })
+                                                        if (!isGroupConversation && otherUid.isNotBlank()) {
+                                                            DropdownMenuItem(text = { Text("View member profile") }, onClick = { onOpenMemberProfile(otherUid); menuExpanded = false })
+                                                        }
+                                                        DropdownMenuItem(text = { Text("Delete for me", color = cs.error) }, onClick = { pendingDeleteConversation = conv; menuExpanded = false })
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -314,6 +356,24 @@ fun MessagingInboxScreen(
     }
 
 
+
+    pendingDeleteConversation?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteConversation = null },
+            containerColor = cs.surface,
+            title = { Text("Delete conversation?", color = cs.onSurface) },
+            text = { Text("This removes the conversation from your inbox. Other participants may retain their message history.", color = cs.onSurfaceVariant) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteForSelf(target)
+                    pendingDeleteConversation = null
+                }) { Text("Delete", color = cs.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteConversation = null }) { Text("Cancel") }
+            }
+        )
+    }
 
     if (showNewChat) {
         var memberQuery by remember { mutableStateOf("") }
@@ -495,6 +555,13 @@ fun ChatDetailScreen(
     val visibleMessages = remember(messages) {
         messages.filterIndexed { index, message ->
             message.imageGroupId.isNullOrBlank() || index == 0 || messages[index - 1].imageGroupId != message.imageGroupId
+        }
+    }
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+
+    LaunchedEffect(imeBottom, visibleMessages.size) {
+        if (imeBottom > 0 && visibleMessages.isNotEmpty()) {
+            listState.animateScrollToItem(visibleMessages.lastIndex)
         }
     }
 

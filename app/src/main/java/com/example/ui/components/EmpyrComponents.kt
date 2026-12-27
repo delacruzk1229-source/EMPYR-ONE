@@ -398,7 +398,7 @@ fun EmpyrTopBar(
                 Spacer(Modifier.width(12.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                MetallicShimmerText(
+                Text(
                     text = title.uppercase(),
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = CinzelFontFamily,
@@ -406,9 +406,9 @@ fun EmpyrTopBar(
                         letterSpacing = 1.5.sp,
                         fontWeight = FontWeight.Bold
                     ),
+                    color = empyrGoldTextColor(),
                     maxLines = 1,
-                    durationMillis = 5200,
-                    boldEmboss = true
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Spacer(Modifier.height(3.dp))
@@ -490,6 +490,7 @@ fun EmpyrSurfaceCard(
     featured: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
+    goldAccent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(18.dp)
@@ -542,7 +543,7 @@ fun EmpyrSurfaceCard(
             end = Offset(sheenProgress * 1100f + 220f, 900f)
         )
     }
-    val border = if (featured) {
+    val border = if (featured || goldAccent) {
         BorderStroke(
             1.dp,
             Brush.linearGradient(
@@ -569,10 +570,10 @@ fun EmpyrSurfaceCard(
                 translationY = pressOffsetY * density
             }
             .shadow(
-                elevation = if (featured) 8.dp else if (isDark) 4.dp else 2.dp,
+                elevation = if (featured || goldAccent) 8.dp else if (isDark) 4.dp else 2.dp,
                 shape = shape,
-                ambientColor = if (featured) EmpyrGold.copy(alpha = 0.25f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f),
-                spotColor = if (featured) EmpyrGold.copy(alpha = 0.28f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f)
+                ambientColor = if (featured || goldAccent) EmpyrGold.copy(alpha = 0.25f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f),
+                spotColor = if (featured || goldAccent) EmpyrGold.copy(alpha = 0.28f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f)
             )
             .clip(shape)
             .then(
@@ -613,7 +614,7 @@ fun EmpyrSurfaceCard(
                         .height(1.dp)
                         .background(
                             Brush.horizontalGradient(
-                                if (featured) listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.45f), Color.Transparent)
+                                if (featured || goldAccent) listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.45f), Color.Transparent)
                                 else listOf(Color.Transparent, EmpyrSilverLight.copy(alpha = 0.16f), Color.Transparent)
                             )
                         )
@@ -1041,7 +1042,7 @@ fun DigitalMembershipCard(
             initialValue = -0.8f,
             targetValue = 1.8f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 5200, easing = LinearEasing),
+                animation = tween(durationMillis = 2400, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "card_sheen_x"
@@ -1298,7 +1299,7 @@ fun DigitalMembershipCard(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("STANDING", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
-                            Text(profile.membershipStatus, style = MaterialTheme.typography.titleMedium, color = empyrIvoryTextColor())
+                            Text(profile.membershipStatus, style = MaterialTheme.typography.titleSmall, color = empyrIvoryTextColor())
                             Spacer(Modifier.height(10.dp))
                             Text("POSITION", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
                             Text(profile.position.ifBlank { "Member" }, style = MaterialTheme.typography.titleSmall, color = empyrGoldTextColor())
@@ -1348,7 +1349,7 @@ private fun GoldEmvChip(modifier: Modifier = Modifier) {
             cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
         )
         drawRoundRect(
-            color = Color(0xFFF4F1E8),
+            brush = Brush.linearGradient(listOf(EmpyrGoldSpecular, EmpyrGoldBright, EmpyrGold, EmpyrGoldDeep)),
             topLeft = Offset(inset, inset),
             size = Size(w - inset * 2f, h - inset * 2f),
             cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())

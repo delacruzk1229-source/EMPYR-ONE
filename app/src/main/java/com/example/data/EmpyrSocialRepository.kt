@@ -446,7 +446,7 @@ class EmpyrSocialRepository(
         val postId = "post_${shortId()}"
         val path = "communityPosts/$postId"
         return try {
-            require(images.isNotEmpty()) { "Please select at least one photo." }
+            require(caption.isNotBlank() || images.isNotEmpty()) { "Write a message or select at least one photo." }
             val imageIds = mutableListOf<String>()
             images.take(5).forEach { (base64, ratio) ->
                 val imgId = "img_${shortId()}"
@@ -460,7 +460,7 @@ class EmpyrSocialRepository(
                 ).await()
                 imageIds.add(imgId)
             }
-            val firstRatio = images.first().second.toDouble().coerceIn(0.4, 3.0)
+            val firstRatio = images.firstOrNull()?.second?.toDouble()?.coerceIn(0.4, 3.0) ?: 1.0
             db.collection("communityPosts").document(postId).set(
                 mapOf(
                     "authorUid" to uid,

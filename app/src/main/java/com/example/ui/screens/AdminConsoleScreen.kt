@@ -160,12 +160,11 @@ fun AdminConsoleScreen(
             onBack = onBack
         )
 
-        EmpyrSurfaceCard(featured = true) {
+        EmpyrSurfaceCard(featured = false) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = "Quick Actions")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedGoldButton(text = "New Starship", icon = Icons.Default.Add, onClick = { showCreateStarship = true }, modifier = Modifier.weight(1f))
-                    OutlinedGoldButton(text = "Broadcast", icon = Icons.Default.Add, onClick = { showPublishAnnouncement = true }, modifier = Modifier.weight(1f))
+                    OutlinedGoldButton(text = "Broadcast", icon = Icons.Default.Add, onClick = { showPublishAnnouncement = true }, modifier = Modifier.fillMaxWidth())
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedGoldButton(text = "New Event", icon = Icons.Default.Add, onClick = { showCreateEvent = true }, modifier = Modifier.weight(1f))
@@ -175,29 +174,37 @@ fun AdminConsoleScreen(
             }
         }
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            items(tabs) { tab ->
-                FilterChip(
-                    selected = selectedTab == tab,
-                    onClick = { selectedTab = tab },
-                    label = { Text(tab) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("admin_tab_${tab.lowercase().replace(" ", "_")}"),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        labelColor = empyrSecondaryTextColor(),
-                        selectedContainerColor = EmpyrGoldContainer,
-                        selectedLabelColor = empyrGoldTextColor()
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = selectedTab == tab,
-                        borderColor = MaterialTheme.colorScheme.outlineVariant,
-                        selectedBorderColor = EmpyrGold
-                    )
-                )
+            tabs.chunked(3).forEach { tabRow ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    tabRow.forEach { tab ->
+                        FilterChip(
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
+                            label = { Text(tab, maxLines = 1) },
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("admin_tab_${tab.lowercase().replace(" ", "_")}"),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                labelColor = empyrSecondaryTextColor(),
+                                selectedContainerColor = EmpyrGoldContainer,
+                                selectedLabelColor = empyrGoldTextColor()
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedTab == tab,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                selectedBorderColor = EmpyrGold
+                            )
+                        )
+                    }
+                    if (tabRow.size < 3) repeat(3 - tabRow.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
 
@@ -242,14 +249,6 @@ fun AdminConsoleScreen(
                 }
 
                 "STARSHIPS" -> {
-                    item {
-                        MetallicGoldButton(
-                            text = "Charter New Starship",
-                            icon = Icons.Default.Add,
-                            onClick = { showCreateStarship = true },
-                            modifier = Modifier.fillMaxWidth().testTag("admin_new_starship_btn")
-                        )
-                    }
                     items(starships, key = { it.id }) { ship ->
                         EmpyrSurfaceCard {
                             Row(
@@ -387,7 +386,7 @@ fun AdminConsoleScreen(
 
                 "HONORS & DOCS" -> {
                     item {
-                        EmpyrSurfaceCard(featured = true) {
+                        EmpyrSurfaceCard(featured = false) {
                             SectionHeader(title = "Recognition & Governance")
                             Spacer(Modifier.height(12.dp))
                             MetallicGoldButton(

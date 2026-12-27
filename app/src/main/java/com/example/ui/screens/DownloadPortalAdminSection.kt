@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.DownloadPortalConfig
 import com.example.data.OFFICIAL_DOWNLOAD_URL
+import com.example.data.DEFAULT_ANDROID_APK_URL
 import com.example.ui.components.EmpyrSurfaceCard
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.components.MetallicGoldButton
@@ -71,7 +72,13 @@ fun DownloadPortalAdminSection(
     var minRequirements by remember(config.minRequirements) { mutableStateOf(config.minRequirements) }
     var releaseNotes by remember(config.releaseNotes) { mutableStateOf(config.releaseNotes) }
     var androidStatus by remember(config.androidStatus) { mutableStateOf(config.androidStatus) }
-    var androidUrl by remember(config.androidUrl) { mutableStateOf(config.androidUrl) }
+    var androidUrl by remember(config.androidUrl) {
+        mutableStateOf(
+            if (config.androidUrl.isBlank() || config.androidUrl.contains("download.empyrinternational.com", ignoreCase = true)) {
+                DEFAULT_ANDROID_APK_URL
+            } else config.androidUrl
+        )
+    }
     var iosStatus by remember(config.iosStatus) { mutableStateOf(config.iosStatus) }
     var iosUrl by remember(config.iosUrl) { mutableStateOf(config.iosUrl) }
     var webStatus by remember(config.webStatus) { mutableStateOf(config.webStatus) }
