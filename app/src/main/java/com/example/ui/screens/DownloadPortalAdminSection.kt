@@ -19,7 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -62,6 +64,7 @@ fun DownloadPortalAdminSection(
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
+    var showResetConfirm by remember { mutableStateOf(false) }
 
     var latestVersion by remember(config.latestVersion) { mutableStateOf(config.latestVersion) }
     var releaseDate by remember(config.releaseDate) { mutableStateOf(config.releaseDate) }
@@ -244,7 +247,41 @@ fun DownloadPortalAdminSection(
                 },
                 modifier = Modifier.fillMaxWidth().testTag("admin_save_portal_btn")
             )
+            Spacer(Modifier.height(8.dp))
+            OutlinedGoldButton(
+                text = "Reset Portal to Official Defaults",
+                onClick = { showResetConfirm = true },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
+    }
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset Portal Settings?") },
+            text = { Text("This restores the official EMPYR CONNECT portal defaults. It does not delete or disable the portal.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val defaults = DownloadPortalConfig()
+                    latestVersion = defaults.latestVersion
+                    releaseDate = defaults.releaseDate
+                    releaseNotes = defaults.releaseNotes
+                    minRequirements = defaults.minRequirements
+                    androidStatus = defaults.androidStatus
+                    androidUrl = defaults.androidUrl
+                    iosStatus = defaults.iosStatus
+                    iosUrl = defaults.iosUrl
+                    webStatus = defaults.webStatus
+                    webUrl = defaults.webUrl
+                    onSave(defaults)
+                    onMessage("Portal settings reset to official defaults.")
+                    showResetConfirm = false
+                }) { Text("RESET", color = MaterialTheme.colorScheme.primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("CANCEL") }
+            }
+        )
     }
 }
 
