@@ -128,18 +128,15 @@ class SharedMessagingRepository(
         require(participantIds.size >= 2) { "Select at least one member for the group chat." }
 
         val id = "grp_${newId()}"
-        val result = requestJson(
-            path = "rpc/create_empyr_group_conversation",
-            method = HttpMethod.Post,
-            profile = "public",
-            body = buildJsonObject {
-                put("p_conversation_id", JsonPrimitive(id))
-                put("p_group_name", JsonPrimitive(cleanName))
-                put("p_group_photo_data", groupPhotoData?.let(::JsonPrimitive) ?: JsonNull)
-                put("p_member_uids", JsonArray(participantIds.map(::JsonPrimitive)))
+        callFunction(
+            "create-group-conversation",
+            buildJsonObject {
+                put("conversationId", JsonPrimitive(id))
+                put("groupName", JsonPrimitive(cleanName))
+                put("groupPhotoData", groupPhotoData?.let(::JsonPrimitive) ?: JsonNull)
+                put("memberUids", JsonArray(participantIds.map(::JsonPrimitive)))
             },
-        ).asObjectOrNull()
-        if (result?.boolean("ok") != true) error("Supabase did not confirm group creation.")
+        )
         return id
     }
     suspend fun addGroupMembers(
