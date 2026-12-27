@@ -430,7 +430,7 @@ private fun AuthenticatedEmpyrShell(
             // Briefly cover the pager so a distant tab jump never visibly travels through
             // intermediate tabs. The cover fades away after the destination is in place.
             tabCoverVisible = true
-            delay(100)
+            delay(160)
             pagerState.scrollToPage(target)
             delay(45)
             tabCoverVisible = false
