@@ -76,6 +76,7 @@ internal class SupabaseRealtimeClient(
     }
 
     private fun observeOnce(subscriptions: List<RealtimeSubscription>): Flow<RealtimeSignal> = callbackFlow {
+        val channel = this
         val token = try {
             auth.currentUser?.getIdToken(false)?.await()?.token
                 ?: throw IllegalStateException("Please sign in to receive live updates.")
@@ -105,7 +106,7 @@ internal class SupabaseRealtimeClient(
                     "phx_reply" -> {
                         val payload = message.optJSONObject("payload") ?: JSONObject()
                         if (payload.optString("status") == "ok") {
-                            trySend(RealtimeSignal.Connected)
+                            channel.trySend(RealtimeSignal.Connected)
                             if (heartbeatJob.get() == null) {
                                 val job = scope.launch {
                                     var ref = 2L
@@ -124,32 +125,32 @@ internal class SupabaseRealtimeClient(
                                 if (!heartbeatJob.compareAndSet(null, job)) job.cancel()
                             }
                         } else if (payload.optString("status") == "error") {
-                            close(IOException(
+                            channel.close(IOException(
                                 payload.optJSONObject("response")?.optString("reason")
                                     ?.takeIf { it.isNotBlank() }
                                     ?: "Supabase Realtime rejected the subscription."
                             ))
                         }
                     }
-                    "postgres_changes" -> trySend(RealtimeSignal.Changed)
-                    "phx_error", "phx_close" -> close(IOException("Supabase Realtime channel closed."))
+                    "postgres_changes" -> channel.trySend(RealtimeSignal.Changed)
+                    "phx_error", "phx_close" -> channel.close(IOException("Supabase Realtime channel closed."))
                     "system" -> {
                         val payload = message.optJSONObject("payload") ?: JSONObject()
                         if (payload.optString("status") == "error" &&
                             payload.optString("extension") != "postgres_changes"
                         ) {
-                            close(IOException("Supabase Realtime reported a channel error."))
+                            channel.close(IOException("Supabase Realtime reported a channel error."))
                         }
                     }
                 }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                close(t)
+                channel.close(t)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                close()
+                channel.close()
             }
         })
 
