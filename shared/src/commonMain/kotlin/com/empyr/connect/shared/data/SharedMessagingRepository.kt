@@ -119,79 +119,28 @@ class SharedMessagingRepository(
     ): String {
         val cleanName = groupName.trim().take(60)
         require(cleanName.isNotEmpty()) { "Please enter a group chat name." }
-        val additions = members
-            .filter { it.ownerUid.isNotBlank() && it.ownerUid != creatorUid }
-            .distinctBy { it.ownerUid }
-        require(additions.isNotEmpty()) { "Select at least one member for the group chat." }
-
-        val participantIds = (listOf(creatorUid) + additions.map { it.ownerUid }).distinct().sorted()
-        val names = mutableMapOf(creatorUid to creatorScreenName.take(100))
-        val initials = mutableMapOf(creatorUid to creatorInitials.take(4))
-        val photos = mutableMapOf(creatorUid to creatorPhotoData.orEmpty())
-        additions.forEach { member ->
-            names[member.ownerUid] = (member.empyrScreenName?.takeIf { it.isNotBlank() } ?: member.fullName).take(100)
-            initials[member.ownerUid] = member.avatarInitials.ifBlank { "EM" }.take(4)
-            photos[member.ownerUid] = member.photoData.orEmpty()
-        }
+        val participantIds = (listOf(creatorUid) + members
+            .map { it.ownerUid }
+            .filter { it.isNotBlank() && it != creatorUid })
+            .distinct()
+            .sorted()
+        require(participantIds.size >= 2) { "Select at least one member for the group chat." }
 
         val id = "grp_${newId()}"
-        val payload = buildJsonObject {
-            put("isGroup", JsonPrimitive(true))
-            put("groupName", JsonPrimitive(cleanName))
-            put("groupPhotoData", groupPhotoData?.let(::JsonPrimitive) ?: JsonNull)
-            put("createdByUid", JsonPrimitive(creatorUid))
-            put("participantUids", JsonArray(participantIds.map(::JsonPrimitive)))
-            put("participantNames", names.toStringJsonObject())
-            put("participantInitials", initials.toStringJsonObject())
-            put("participantPhotos", photos.toStringJsonObject())
-            put("lastMessage", JsonPrimitive("${creatorScreenName.take(24)} created the group $cleanName"))
-            put("lastSenderUid", JsonPrimitive(creatorUid))
-            put("unreadCounts", participantIds.associateWith { JsonPrimitive(0) }.toPrimitiveJsonObject())
-            put("deletedFor", JsonArray(emptyList()))
-            put("archivedFor", JsonArray(emptyList()))
-            put("pinnedFor", JsonArray(emptyList()))
-        }
-        requestJson(
-            path = "conversations",
+        val result = requestJson(
+            path = "rpc/create_empyr_group_conversation",
             method = HttpMethod.Post,
+            profile = "public",
             body = buildJsonObject {
-                put("id", JsonPrimitive(id))
-                put("is_group", JsonPrimitive(true))
-                put("created_by_uid", JsonPrimitive(creatorUid))
-                put("payload", payload)
+                put("p_conversation_id", JsonPrimitive(id))
+                put("p_group_name", JsonPrimitive(cleanName))
+                put("p_group_photo_data", groupPhotoData?.let(::JsonPrimitive) ?: JsonNull)
+                put("p_member_uids", JsonArray(participantIds.map(::JsonPrimitive)))
             },
-        )
-
-        try {
-            val participantRows = JsonArray(
-                participantIds.map { uid ->
-                    buildJsonObject {
-                        put("conversation_id", JsonPrimitive(id))
-                        put("user_id", JsonPrimitive(uid))
-                        put("display_name", JsonPrimitive(names[uid].orEmpty()))
-                        put("initials", JsonPrimitive(initials[uid].orEmpty()))
-                        put("photo_data", JsonPrimitive(photos[uid].orEmpty()))
-                        put("unread_count", JsonPrimitive(0))
-                        put("deleted_for", JsonPrimitive(false))
-                        put("archived", JsonPrimitive(false))
-                        put("pinned", JsonPrimitive(false))
-                    }
-                }
-            )
-            requestJson("conversation_participants", HttpMethod.Post, body = participantRows)
-        } catch (error: Exception) {
-            runCatching {
-                requestJson(
-                    "conversations",
-                    HttpMethod.Delete,
-                    query = mapOf("id" to "eq.$id"),
-                )
-            }
-            throw error
-        }
+        ).asObjectOrNull()
+        if (result?.boolean("ok") != true) error("Supabase did not confirm group creation.")
         return id
     }
-
     suspend fun addGroupMembers(
         conversationId: String,
         callerUid: String,
