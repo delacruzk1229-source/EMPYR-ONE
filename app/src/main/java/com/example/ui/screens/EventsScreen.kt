@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.empyrBaseGoldTextColor
+
 import com.example.ui.theme.empyrGoldTextColor
 import com.example.ui.theme.empyrPrimaryTextColor
 import com.example.ui.theme.empyrIvoryTextColor
@@ -225,13 +227,13 @@ fun EventsScreen(
                                 Text(event.description, style = MaterialTheme.typography.bodyMedium, color = empyrSecondaryTextColor(), maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(10.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = empyrBaseGoldTextColor(), modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("${formatEventDateLabel(event.dateLabel)} • ${event.timeLabel}", style = MaterialTheme.typography.titleSmall, color = empyrIvoryTextColor())
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = empyrBaseGoldTextColor(), modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(event.location, style = MaterialTheme.typography.bodySmall, color = empyrSecondaryTextColor())
                                 }
@@ -250,7 +252,7 @@ fun EventsScreen(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(999.dp)),
-                                    color = EmpyrGold,
+                                    color = empyrBaseGoldTextColor(),
                                     trackColor = EmpyrDivider
                                 )
 
