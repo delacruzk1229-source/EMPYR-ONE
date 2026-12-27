@@ -202,7 +202,7 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        MetallicEmblem3D(size = 44.dp, showLightSweep = true, ringWidth = 2.dp)
+                        MetallicEmblem3D(size = 44.dp, showLightSweep = false, ringWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
