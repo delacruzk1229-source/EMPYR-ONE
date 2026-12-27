@@ -13,6 +13,23 @@ const val BOOTSTRAPPED_ADMIN_EMAIL = "darylaxl28@gmail.com"
 
 @Keep
 @IgnoreExtraProperties
+data class NameChangeRequest(
+    @DocumentId val id: String = "",
+    val requesterUid: String = "",
+    val requesterName: String = "",
+    val field: String = "",
+    val currentValue: String = "",
+    val requestedValue: String = "",
+    val status: String = "PENDING",
+    val reviewerUid: String? = null,
+    val reviewerName: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+
+@Keep
+@IgnoreExtraProperties
 data class UserProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
