@@ -108,6 +108,7 @@ class SharedMessagingRepository(
         if (result !is JsonObject) error("Supabase did not confirm the message.")
     }
 
+    @Suppress("UNUSED_PARAMETER")
     suspend fun createGroupConversation(
         creatorUid: String,
         creatorScreenName: String,
