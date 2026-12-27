@@ -29,8 +29,8 @@ import com.empyr.connect.shared.model.Conversation
 import kotlinx.coroutines.launch
 
 /**
- * Shared native messaging feature. Uses the existing Firestore conversations
- * and messages paths through SharedMessagingRepository; no local/demo messages.
+ * Shared native messaging feature. Uses Supabase conversations and chat_messages
+ * through SharedMessagingRepository with Firebase-token authorization and RLS.
  *
  * The platform host must pass the authenticated Firebase UID and display name.
  */
