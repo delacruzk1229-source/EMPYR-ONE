@@ -17,6 +17,8 @@ CREATE INDEX IF NOT EXISTS name_change_requests_requester_created_idx
   ON empyr_app.name_change_requests (requester_uid, created_at DESC);
 CREATE INDEX IF NOT EXISTS name_change_requests_status_created_idx
   ON empyr_app.name_change_requests (status, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS name_change_requests_one_pending_per_field_idx
+  ON empyr_app.name_change_requests (requester_uid, field) WHERE status = 'PENDING';
 
 ALTER TABLE empyr_app.name_change_requests ENABLE ROW LEVEL SECURITY;
 
