@@ -380,7 +380,7 @@ fun CreateEventDialog(
     var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "SUMMIT") }
     var dressCode by remember(initial?.id) { mutableStateOf(initial?.dressCode ?: "Black Tie & Gold") }
     var capacity by remember(initial?.id) { mutableStateOf((initial?.capacity ?: 120L).toString()) }
-    var starshipId by remember { mutableStateOf(starships.firstOrNull()?.id.orEmpty()) }
+    var starshipId by remember(initial?.id) { mutableStateOf(initial?.starshipId ?: starships.firstOrNull()?.id.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
