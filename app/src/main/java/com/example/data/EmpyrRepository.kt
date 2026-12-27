@@ -136,6 +136,178 @@ class EmpyrRepository(
         }
     }
 
+    fun observeDirectory(uid: String, asAdmin: Boolean): Flow<List<DirectoryMember>> = flow {
+        require(requireUserId() == uid)
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val filters = if (asAdmin) emptyMap() else mapOf("directory_status" to "eq.PUBLISHED")
+            val rows = client.select("directory_members", filters, order = "created_at.desc", limit = 1000)
+            emit(buildList {
+                for (i in 0 until rows.length()) {
+                    val r = rows.optJSONObject(i) ?: continue; val p = rowPayload(r)
+                    add(DirectoryMember(
+                        id=r.optString("id"), ownerUid=r.optString("owner_uid"), fullName=p.optString("fullName"),
+                        empyrScreenName=p.optString("empyrScreenName").takeIf { it.isNotBlank() }, memberId=p.optString("memberId"),
+                        position=p.optString("position"), starshipId=p.optString("starshipId", OFFICIAL_STARSHIP_ID),
+                        starshipName=p.optString("starshipName", OFFICIAL_STARSHIP_NAME), division=p.optString("division", "Member"),
+                        tier=p.optString("tier", "MEMBER"), status=r.optString("status", "ACTIVE"),
+                        directoryStatus=r.optString("directory_status", "PUBLISHED"), joinedYear=p.optLong("joinedYear", 2026L),
+                        awardsCount=p.optLong("awardsCount", 0L), bio=p.optString("bio"), avatarInitials=p.optString("avatarInitials", "EM"),
+                        photoData=p.optString("photoData").takeIf { it.isNotBlank() },
+                        createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                    ))
+                }
+            }.sortedBy { it.fullName.lowercase() })
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+
+    fun observeStarships(uid: String, asAdmin: Boolean): Flow<List<Starship>> = flow {
+        require(requireUserId() == uid)
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val filters = if (asAdmin) emptyMap() else mapOf("status" to "in.(ACTIVE,CHARTERING)")
+            val rows = client.select("starships", filters, order = "code.asc", limit = 500)
+            emit(buildList {
+                for (i in 0 until rows.length()) {
+                    val r = rows.optJSONObject(i) ?: continue; val p = rowPayload(r)
+                    add(Starship(
+                        id=r.optString("id"), name=p.optString("name", OFFICIAL_STARSHIP_NAME),
+                        code=r.optString("code", p.optString("code","EMP-01")), region=p.optString("region","International"),
+                        motto=p.optString("motto","TOGETHER WE RISE."), description=p.optString("description"),
+                        commanderName=p.optString("commanderName"), memberCount=p.optLong("memberCount",0L),
+                        foundedYear=p.optLong("foundedYear",2021L), specialty=p.optString("specialty"),
+                        headquarters=p.optString("headquarters","International"), status=r.optString("status","ACTIVE"),
+                        createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                    ))
+                }
+            }.sortedBy { it.code })
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+
+    fun observeAnnouncements(uid: String, asAdmin: Boolean): Flow<List<Announcement>> = flow {
+        require(requireUserId() == uid)
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val filters = if (asAdmin) emptyMap() else mapOf("status" to "eq.PUBLISHED")
+            val rows = client.select("announcements", filters, order = "created_at.desc", limit = 500)
+            emit(buildList {
+                for (i in 0 until rows.length()) {
+                    val r = rows.optJSONObject(i) ?: continue; val p = rowPayload(r)
+                    add(Announcement(
+                        id=r.optString("id"), title=p.optString("title"), body=p.optString("body"),
+                        category=p.optString("category","EXECUTIVE"), priority=p.optString("priority","STANDARD"),
+                        authorName=p.optString("authorName"), authorRole=p.optString("authorRole"), authorUid=r.optString("author_uid"),
+                        status=r.optString("status","PUBLISHED"), pinned=r.optBoolean("pinned",false),
+                        publishedLabel=p.optString("publishedLabel"), timeLabel=p.optString("timeLabel").takeIf { it.isNotBlank() },
+                        attachmentLabel=p.optString("attachmentLabel").takeIf { it.isNotBlank() },
+                        createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                    ))
+                }
+            }.sortedWith(compareByDescending<Announcement>{it.pinned}.thenByDescending{it.createdAt?.seconds ?: 0L}))
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+
+    fun observeEvents(uid: String, asAdmin: Boolean): Flow<List<EmpyrEvent>> = flow {
+        require(requireUserId() == uid)
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val filters = if (asAdmin) emptyMap() else mapOf("status" to "in.(UPCOMING,COMPLETED)")
+            val rows = client.select("events", filters, order = "created_at.desc", limit = 500)
+            emit(buildList {
+                for (i in 0 until rows.length()) {
+                    val r=rows.optJSONObject(i) ?: continue; val p=rowPayload(r)
+                    add(EmpyrEvent(
+                        id=r.optString("id"), title=p.optString("title"), description=p.optString("description"),
+                        dateLabel=p.optString("dateLabel"), timeLabel=p.optString("timeLabel"), location=p.optString("location"),
+                        category=p.optString("category","SUMMIT"), starshipId=r.optString("starship_id",p.optString("starshipId",OFFICIAL_STARSHIP_ID)),
+                        capacity=r.optLong("capacity",100L), registeredCount=r.optLong("registered_count",0L),
+                        dressCode=p.optString("dressCode","Smart Formal"), status=r.optString("status","UPCOMING"),
+                        startEpochMillis=if(p.has("startEpochMillis")) p.optLong("startEpochMillis") else null,
+                        endEpochMillis=if(p.has("endEpochMillis")) p.optLong("endEpochMillis") else null,
+                        originTimeZoneId=p.optString("originTimeZoneId").takeIf{it.isNotBlank()},
+                        onlinePlatform=p.optString("onlinePlatform").takeIf{it.isNotBlank()},
+                        attachmentLabel=p.optString("attachmentLabel").takeIf{it.isNotBlank()}, photoUrl=p.optString("photoUrl"),
+                        createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                    ))
+                }
+            }.sortedWith(compareBy<EmpyrEvent>{if(it.status=="UPCOMING") 0 else 1}.thenBy{it.dateLabel}))
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+
+    private fun mapRegistration(r: JSONObject): EventRegistration {
+        val p=rowPayload(r)
+        return EventRegistration(
+            id=r.optString("id"), userId=r.optString("user_id"), eventId=r.optString("event_id"),
+            eventTitle=p.optString("eventTitle"), memberName=p.optString("memberName"), memberId=p.optString("memberId"),
+            attendanceStatus=r.optString("attendance_status","REGISTERED"),
+            createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+        )
+    }
+
+    fun observeUserRegistrations(uid: String): Flow<List<EventRegistration>> = flow {
+        require(requireUserId() == uid); val client=SupabaseRestClient(auth)
+        while(true) {
+            val rows=client.select("event_registrations",mapOf("user_id" to "eq.$uid"),order="created_at.desc",limit=1000)
+            emit(buildList { for(i in 0 until rows.length()){ rows.optJSONObject(i)?.let{add(mapRegistration(it))} } })
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+
+    fun observeAllRegistrations(uid: String): Flow<List<EventRegistration>> = flow {
+        require(requireUserId() == uid); val client=SupabaseRestClient(auth)
+        while(true) {
+            val rows=client.select("event_registrations",order="updated_at.desc",limit=1000)
+            emit(buildList { for(i in 0 until rows.length()){ rows.optJSONObject(i)?.let{add(mapRegistration(it))} } })
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+
+    fun observeRecognitions(uid: String, asAdmin: Boolean): Flow<List<Recognition>> = flow {
+        require(requireUserId() == uid); val client=SupabaseRestClient(auth)
+        while(true) {
+            val filters=if(asAdmin) emptyMap() else mapOf("status" to "eq.PUBLISHED")
+            val rows=client.select("recognitions",filters,order="created_at.desc",limit=500)
+            emit(buildList {
+                for(i in 0 until rows.length()){
+                    val r=rows.optJSONObject(i) ?: continue; val p=rowPayload(r)
+                    add(Recognition(
+                        id=r.optString("id"), recipientName=p.optString("recipientName"),
+                        recipientMemberId=p.optString("recipientMemberId"), starshipName=p.optString("starshipName",OFFICIAL_STARSHIP_NAME),
+                        awardTitle=p.optString("awardTitle"), category=p.optString("category","EXCELLENCE"),
+                        citation=p.optString("citation"), seasonLabel=p.optString("seasonLabel"), status=r.optString("status","PUBLISHED"),
+                        createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                    ))
+                }
+            })
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+
+    fun observeResources(uid: String, asAdmin: Boolean): Flow<List<ResourceDocument>> = flow {
+        require(requireUserId() == uid); val client=SupabaseRestClient(auth)
+        while(true) {
+            val filters=if(asAdmin) emptyMap() else mapOf("status" to "eq.PUBLISHED")
+            val rows=client.select("resources",filters,order="reference_code.asc",limit=500)
+            emit(buildList {
+                for(i in 0 until rows.length()){
+                    val r=rows.optJSONObject(i) ?: continue; val p=rowPayload(r)
+                    add(ResourceDocument(
+                        id=r.optString("id"), title=p.optString("title"), description=p.optString("description"),
+                        category=p.optString("category","GUIDELINES"), fileType=p.optString("fileType","PDF"),
+                        fileSizeLabel=p.optString("fileSizeLabel","1.0 MB"), version=p.optString("version","v1.0"),
+                        referenceCode=r.optString("reference_code",p.optString("referenceCode")), downloadUrl=p.optString("downloadUrl"),
+                        status=r.optString("status","PUBLISHED"), createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                    ))
+                }
+            }.sortedBy{it.referenceCode})
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+
     // --- PROFILE & ONBOARDING ---
 
     suspend fun ensureUserProfileExists(displayName: String?, email: String?): Result<Unit> {
