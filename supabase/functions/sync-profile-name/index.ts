@@ -89,8 +89,9 @@ Deno.serve(async (req: Request) => {
     const birthdayYear = body.birthdayYear;
     const hideBirthday = body.hideBirthday;
     if (birthdayMonth !== undefined || birthdayDay !== undefined) {
-      if (!Number.isInteger(birthdayMonth) || birthdayMonth < 1 || birthdayMonth > 12 ||
-          !Number.isInteger(birthdayDay) || birthdayDay < 1 || birthdayDay > 31) {
+      const validMonth = Number.isInteger(birthdayMonth) && birthdayMonth >= 1 && birthdayMonth <= 12;
+      const maxDay = validMonth ? new Date(Date.UTC(2000, birthdayMonth, 0)).getUTCDate() : 0;
+      if (!validMonth || !Number.isInteger(birthdayDay) || birthdayDay < 1 || birthdayDay > maxDay) {
         return json({ error: "Birthday month or day is invalid" }, 400);
       }
       profile.birthdayMonth = birthdayMonth;
