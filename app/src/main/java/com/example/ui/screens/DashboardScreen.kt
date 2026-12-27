@@ -144,7 +144,7 @@ fun DashboardScreen(
         initialValue = -1.15f,
         targetValue = 2.15f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            animation = tween(durationMillis = 4800, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "home_welcome_sheen_offset"
@@ -314,7 +314,7 @@ fun DashboardScreen(
                             }
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color.Transparent, EmpyrGold.copy(alpha = 0.025f), EmpyrGoldBright.copy(alpha = 0.075f), EmpyrSilverLight.copy(alpha = 0.035f), Color.Transparent)
+                                    listOf(Color.Transparent, EmpyrGold.copy(alpha = 0.025f), EmpyrGoldBright.copy(alpha = 0.13f), EmpyrSilverLight.copy(alpha = 0.06f), Color.Transparent)
                                 )
                             )
                     )
