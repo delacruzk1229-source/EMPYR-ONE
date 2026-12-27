@@ -305,34 +305,82 @@ class EmpyrSocialRepository(
         }
     }
 
+    private fun String.toTimestampOrNull(): com.google.firebase.Timestamp? =
+        takeIf { it.isNotBlank() }?.let {
+            runCatching {
+                com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(it)))
+            }.getOrNull()
+        }
+
     // --- BIRTHDAYS ---
 
     fun observeBirthdays(uid: String): Flow<List<BirthdayRecord>> = flow {
-        val path = "birthdays"
-        emitAll(
-            db.collection("birthdays")
-                .whereEqualTo("hidden", false)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(BirthdayRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedWith(compareBy({ it.month }, { it.day }))
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val rows = client.select(
+                "birthdays",
+                filters = mapOf("hidden" to "eq.false"),
+                order = "month.asc,day.asc",
+                limit = 1000
+            )
+            val records = buildList {
+                for (index in 0 until rows.length()) {
+                    val row = rows.optJSONObject(index) ?: continue
+                    val payload = row.optJSONObject("payload") ?: JSONObject()
+                    val createdAt = row.optString("created_at").toTimestampOrNull()
+                    val updatedAt = row.optString("updated_at").toTimestampOrNull()
+                    add(
+                        BirthdayRecord(
+                            id = row.optString("user_id"),
+                            userId = row.optString("user_id"),
+                            empyrScreenName = payload.optString("empyrScreenName"),
+                            avatarInitials = payload.optString("avatarInitials", "EM"),
+                            photoData = payload.optString("photoData").takeIf { it.isNotBlank() },
+                            month = row.optLong("month", 1L),
+                            day = row.optLong("day", 1L),
+                            hidden = row.optBoolean("hidden", false),
+                            createdAt = createdAt,
+                            updatedAt = updatedAt
+                        )
+                    )
                 }
-                .logErrors(OperationType.LIST, path, uid)
-        )
+            }.sortedWith(compareBy({ it.month }, { it.day }))
+            emit(records)
+            kotlinx.coroutines.delay(15_000)
+        }
     }
 
     fun observeBirthdayGreetings(recipientUid: String): Flow<List<BirthdayGreeting>> = flow {
-        val path = "birthdayGreetings"
-        emitAll(
-            db.collection("birthdayGreetings")
-                .whereEqualTo("recipientUid", recipientUid)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(BirthdayGreeting::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+        val ownerUid = requireUserId()
+        require(ownerUid == recipientUid) { "You can only view your own birthday greetings." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val rows = client.select(
+                "birthday_greetings",
+                filters = mapOf("recipient_uid" to "eq.$recipientUid"),
+                order = "created_at.desc",
+                limit = 500
+            )
+            val greetings = buildList {
+                for (index in 0 until rows.length()) {
+                    val row = rows.optJSONObject(index) ?: continue
+                    val payload = row.optJSONObject("payload") ?: JSONObject()
+                    add(
+                        BirthdayGreeting(
+                            id = row.optString("id"),
+                            recipientUid = row.optString("recipient_uid"),
+                            senderUid = row.optString("sender_uid"),
+                            senderScreenName = payload.optString("senderScreenName"),
+                            message = payload.optString("message"),
+                            year = payload.optLong("year", 2026L),
+                            createdAt = row.optString("created_at").toTimestampOrNull()
+                        )
+                    )
                 }
-                .logErrors(OperationType.LIST, path, recipientUid)
-        )
+            }
+            emit(greetings)
+            kotlinx.coroutines.delay(15_000)
+        }
     }
 
     suspend fun upsertOwnBirthday(
@@ -343,54 +391,37 @@ class EmpyrSocialRepository(
         hidden: Boolean
     ): Result<Unit> {
         val uid = requireUserId()
-        val path = "birthdays/$uid"
         return try {
-            val ref = db.collection("birthdays").document(uid)
-            val existing = ref.get().await()
-            if (existing.exists()) {
-                ref.update(
-                    mapOf(
-                        "empyrScreenName" to screenName.take(100),
-                        "avatarInitials" to initials.take(4),
-                        "month" to month.coerceIn(1L, 12L),
-                        "day" to day.coerceIn(1L, 31L),
-                        "hidden" to hidden,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } else {
-                ref.set(
-                    mapOf(
-                        "userId" to uid,
-                        "empyrScreenName" to screenName.take(100),
-                        "avatarInitials" to initials.take(4),
-                        "month" to month.coerceIn(1L, 12L),
-                        "day" to day.coerceIn(1L, 31L),
-                        "hidden" to hidden,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-            // The Profile screen reads birthday fields from users/{uid}, not only birthdays/{uid}.
-            // Keep the canonical member profile in sync so the saved birthday appears immediately.
-            db.collection("users").document(uid).update(
-                mapOf(
-                    "birthdayMonth" to month.coerceIn(1L, 12L),
-                    "birthdayDay" to day.coerceIn(1L, 31L),
-                    "hideBirthday" to hidden,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-
+            val safeMonth = month.coerceIn(1L, 12L)
+            val safeDay = day.coerceIn(1L, 31L)
+            val safeName = screenName.trim().take(100)
+            val safeInitials = initials.trim().take(4).ifBlank { "EM" }
+            SupabaseRestClient(auth).upsert(
+                "birthdays",
+                JSONObject()
+                    .put("user_id", uid)
+                    .put("month", safeMonth)
+                    .put("day", safeDay)
+                    .put("hidden", hidden)
+                    .put(
+                        "payload",
+                        JSONObject()
+                            .put("empyrScreenName", safeName)
+                            .put("avatarInitials", safeInitials)
+                            .put("birthdayMonth", safeMonth)
+                            .put("birthdayDay", safeDay)
+                            .put("hideBirthday", hidden)
+                    ),
+                onConflict = "user_id"
+            )
             val sync = SupabaseProfileSync.sync(
                 auth,
                 JSONObject()
-                    .put("displayName", screenName.take(100))
-                    .put("empyrScreenName", screenName.take(100))
-                    .put("avatarInitials", initials.take(4))
-                    .put("birthdayMonth", month.coerceIn(1L, 12L))
-                    .put("birthdayDay", day.coerceIn(1L, 31L))
+                    .put("displayName", safeName)
+                    .put("empyrScreenName", safeName)
+                    .put("avatarInitials", safeInitials)
+                    .put("birthdayMonth", safeMonth)
+                    .put("birthdayDay", safeDay)
                     .put("hideBirthday", hidden)
             )
             if (sync.isFailure) return Result.failure(sync.exceptionOrNull()!!)
@@ -398,7 +429,6 @@ class EmpyrSocialRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
@@ -411,23 +441,26 @@ class EmpyrSocialRepository(
     ): Result<Unit> {
         val uid = requireUserId()
         val id = "bg_${shortId()}"
-        val path = "birthdayGreetings/$id"
         return try {
-            db.collection("birthdayGreetings").document(id).set(
-                mapOf(
-                    "recipientUid" to recipientUid,
-                    "senderUid" to uid,
-                    "senderScreenName" to senderScreenName.take(100),
-                    "message" to message.trim().ifBlank { "Happy Birthday from EMPYR INTERNATIONAL!" }.take(400),
-                    "year" to year,
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            require(recipientUid.isNotBlank()) { "Birthday recipient is required." }
+            SupabaseRestClient(auth).insert(
+                "birthday_greetings",
+                JSONObject()
+                    .put("id", id)
+                    .put("sender_uid", uid)
+                    .put("recipient_uid", recipientUid)
+                    .put(
+                        "payload",
+                        JSONObject()
+                            .put("senderScreenName", senderScreenName.trim().take(100))
+                            .put("message", message.trim().ifBlank { "Happy Birthday from EMPYR INTERNATIONAL!" }.take(400))
+                            .put("year", year)
+                    )
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
     }
