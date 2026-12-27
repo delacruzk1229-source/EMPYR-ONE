@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.empyrGoldTextColor
+import com.example.ui.theme.empyrPrimaryTextColor
+import com.example.ui.theme.empyrIvoryTextColor
+import com.example.ui.theme.empyrSecondaryTextColor
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
