@@ -179,6 +179,52 @@ internal object SupabaseProfileSync {
         Result.failure(e)
     }
 
+    suspend fun manageGroupMembers(
+        auth: FirebaseAuth,
+        conversationId: String,
+        action: String,
+        targetUids: List<String>
+    ): Result<Unit> = try {
+        require(conversationId.isNotBlank() && conversationId.length <= 128) { "Invalid conversation." }
+        require(action in setOf("ADD", "REMOVE") && targetUids.isNotEmpty() && targetUids.size <= 50) {
+            "Invalid group member selection."
+        }
+        val token = auth.currentUser?.getIdToken(true)?.await()?.token
+            ?: throw IllegalStateException("A valid sign-in token is required for this action.")
+        withContext(Dispatchers.IO) {
+            val connection = (URL("https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/manage-group-members")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 25_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            try {
+                val body = JSONObject().put("conversationId", conversationId).put("action", action)
+                    .put("targetUids", org.json.JSONArray(targetUids))
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val result = runCatching { JSONObject(response) }.getOrNull()
+                if (status !in 200..299 || result?.optBoolean("ok") != true) {
+                    throw IllegalStateException(result?.optString("error")?.takeIf { it.isNotBlank() }
+                        ?: "Group membership update failed (HTTP $status).")
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+        Result.success(Unit)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     suspend fun adminEditMemberName(auth: FirebaseAuth, field: String, value: String): Result<Unit> = try {
         require(field in setOf("FULL_NAME", "EMPYR_SCREEN_NAME") && value.trim().length in 2..100) {
             "Invalid member name update."
