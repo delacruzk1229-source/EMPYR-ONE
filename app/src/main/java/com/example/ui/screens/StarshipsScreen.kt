@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.empyrBaseGoldTextColor
+
 import com.example.ui.theme.empyrGoldTextColor
 import com.example.ui.theme.empyrPrimaryTextColor
 import com.example.ui.theme.empyrIvoryTextColor
@@ -196,7 +198,7 @@ fun StarshipsScreen(
                     item {
                         EmpyrSurfaceCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Campaign, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Campaign, contentDescription = null, tint = empyrBaseGoldTextColor(), modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Text("No official announcements available.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                             }
@@ -224,7 +226,7 @@ fun StarshipsScreen(
                     item {
                         EmpyrSurfaceCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Event, contentDescription = null, tint = EmpyrGold, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Event, contentDescription = null, tint = empyrBaseGoldTextColor(), modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Text("No upcoming activities scheduled yet.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                             }
