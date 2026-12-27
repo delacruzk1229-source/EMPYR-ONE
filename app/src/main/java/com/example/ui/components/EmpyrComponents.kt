@@ -490,6 +490,7 @@ fun EmpyrSurfaceCard(
     featured: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
+    goldAccent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(18.dp)
@@ -542,7 +543,7 @@ fun EmpyrSurfaceCard(
             end = Offset(sheenProgress * 1100f + 220f, 900f)
         )
     }
-    val border = if (featured) {
+    val border = if (featured || goldAccent) {
         BorderStroke(
             1.dp,
             Brush.linearGradient(
@@ -569,10 +570,10 @@ fun EmpyrSurfaceCard(
                 translationY = pressOffsetY * density
             }
             .shadow(
-                elevation = if (featured) 8.dp else if (isDark) 4.dp else 2.dp,
+                elevation = if (featured || goldAccent) 8.dp else if (isDark) 4.dp else 2.dp,
                 shape = shape,
-                ambientColor = if (featured) EmpyrGold.copy(alpha = 0.25f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f),
-                spotColor = if (featured) EmpyrGold.copy(alpha = 0.28f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f)
+                ambientColor = if (featured || goldAccent) EmpyrGold.copy(alpha = 0.25f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f),
+                spotColor = if (featured || goldAccent) EmpyrGold.copy(alpha = 0.28f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f)
             )
             .clip(shape)
             .then(
@@ -613,7 +614,7 @@ fun EmpyrSurfaceCard(
                         .height(1.dp)
                         .background(
                             Brush.horizontalGradient(
-                                if (featured) listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.45f), Color.Transparent)
+                                if (featured || goldAccent) listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.45f), Color.Transparent)
                                 else listOf(Color.Transparent, EmpyrSilverLight.copy(alpha = 0.16f), Color.Transparent)
                             )
                         )
