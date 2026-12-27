@@ -90,6 +90,51 @@ internal object SupabaseProfileSync {
         Result.failure(e)
     }
 
+    suspend fun adminUpdateMember(
+        auth: FirebaseAuth,
+        targetUid: String,
+        status: String,
+        tier: String,
+        position: String,
+        role: String
+    ): Result<Unit> = try {
+        require(targetUid.isNotBlank() && targetUid.length <= 128) { "Invalid target member." }
+        val token = auth.currentUser?.getIdToken(true)?.await()?.token
+            ?: throw IllegalStateException("A valid sign-in token is required for this action.")
+        withContext(Dispatchers.IO) {
+            val connection = (URL("https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/admin-update-member")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 25_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            try {
+                val body = JSONObject().put("targetUid", targetUid).put("status", status)
+                    .put("tier", tier).put("position", position).put("role", role)
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val statusCode = connection.responseCode
+                val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val result = runCatching { JSONObject(response) }.getOrNull()
+                if (statusCode !in 200..299 || result?.optBoolean("ok") != true) {
+                    throw IllegalStateException(result?.optString("error")?.takeIf { it.isNotBlank() }
+                        ?: "Member update failed (HTTP $statusCode).")
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+        Result.success(Unit)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     suspend fun reviewNameChange(
         auth: FirebaseAuth,
         requestId: String,
