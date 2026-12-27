@@ -128,6 +128,7 @@ fun onGoogleSignInClicked(
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+                ensureSupabaseAuthenticatedRole()
                 onAuthSuccess()
             } else {
                 onAuthError("Unexpected credential type returned.")
