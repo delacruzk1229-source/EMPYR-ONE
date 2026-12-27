@@ -607,48 +607,62 @@ class EmpyrRepository(
     suspend fun seedSampleDataIfNeeded(adminName: String, force: Boolean = false): Result<Int> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         return try {
-            if (!force) {
-                val existing = db.collection("starships").limit(1).get().await()
-                if (!existing.isEmpty) {
-                    return Result.success(0)
-                }
-            }
-            val batch = db.batch()
+            val client = SupabaseRestClient(auth)
+            if (!force && client.select("starships", limit = 1).length() > 0) return Result.success(0)
+            fun payload(data: Map<String, Any>): JSONObject =
+                JSONObject(data.filterKeys { it != "createdAt" && it != "updatedAt" })
             var count = 0
             SampleDataProvider.starships().forEach { (id, data) ->
-                batch.set(db.collection("starships").document(id), data)
+                val p = payload(data)
+                client.upsert("starships", JSONObject().put("id", id).put("code", p.optString("code"))
+                    .put("status", p.optString("status", "ACTIVE")).put("payload", p)
+                    .put("updated_at", java.time.Instant.now().toString()), onConflict = "id")
                 count++
             }
             SampleDataProvider.directoryMembers().forEach { (id, data) ->
-                batch.set(db.collection("directory").document(id), data)
+                val p = payload(data)
+                client.upsert("directory_members", JSONObject().put("id", id).put("owner_uid", p.optString("ownerUid"))
+                    .put("directory_status", p.optString("directoryStatus", "PUBLISHED"))
+                    .put("status", p.optString("status", "ACTIVE")).put("starship_id", p.optString("starshipId"))
+                    .put("payload", p).put("updated_at", java.time.Instant.now().toString()), onConflict = "id")
                 count++
             }
             SampleDataProvider.announcements(uid, adminName).forEach { (id, data) ->
-                batch.set(db.collection("announcements").document(id), data)
+                val p = payload(data)
+                client.upsert("announcements", JSONObject().put("id", id).put("author_uid", p.optString("authorUid"))
+                    .put("status", p.optString("status", "PUBLISHED")).put("pinned", p.optBoolean("pinned"))
+                    .put("payload", p).put("updated_at", java.time.Instant.now().toString()), onConflict = "id")
                 count++
             }
             SampleDataProvider.events().forEach { (id, data) ->
-                batch.set(db.collection("events").document(id), data)
+                val p = payload(data)
+                client.upsert("events", JSONObject().put("id", id).put("status", p.optString("status", "UPCOMING"))
+                    .put("starship_id", p.optString("starshipId")).put("capacity", p.optLong("capacity", 100L).toInt())
+                    .put("registered_count", p.optLong("registeredCount", 0L).toInt()).put("payload", p)
+                    .put("updated_at", java.time.Instant.now().toString()), onConflict = "id")
                 count++
             }
             SampleDataProvider.recognitions().forEach { (id, data) ->
-                batch.set(db.collection("recognitions").document(id), data)
+                val p = payload(data)
+                client.upsert("recognitions", JSONObject().put("id", id).put("status", p.optString("status", "PUBLISHED"))
+                    .put("recipient_member_id", p.optString("recipientMemberId")).put("payload", p)
+                    .put("updated_at", java.time.Instant.now().toString()), onConflict = "id")
                 count++
             }
             SampleDataProvider.resources().forEach { (id, data) ->
-                batch.set(db.collection("resources").document(id), data)
+                val p = payload(data)
+                client.upsert("resources", JSONObject().put("id", id).put("status", p.optString("status", "PUBLISHED"))
+                    .put("reference_code", p.optString("referenceCode")).put("payload", p)
+                    .put("updated_at", java.time.Instant.now().toString()), onConflict = "id")
                 count++
             }
-            batch.commit().await()
             Result.success(count)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "sample_seed")
             Result.failure(e)
         }
     }
-
     suspend fun adminUpdateMember(
         targetUser: UserProfile, status: String, tier: String, starshipId: String, starshipName: String,
         position: String, adminName: String, role: String = targetUser.role
