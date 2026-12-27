@@ -1,75 +1,33 @@
 package com.example.data
 
-import android.util.Log
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
-import org.json.JSONArray
-import org.json.JSONObject
 
-enum class OperationType(val value: String) {
-    CREATE("create"),
-    UPDATE("update"),
-    DELETE("delete"),
-    LIST("list"),
-    GET("get"),
-    WRITE("write"),
-}
-
-fun handleFirestoreError(
-    exception: Throwable,
-    operationType: OperationType,
-    path: String?
-): String {
-    val causes = generateSequence(exception) { it.cause }
-    val rootError = causes.firstOrNull { it is FirebaseFirestoreException }
-        ?: causes.firstOrNull { it !is CancellationException }
-        ?: exception
-
-    val currentUser = try {
-        FirebaseAuth.getInstance().currentUser
-    } catch (_: Exception) {
-        null
-    }
-
-    val providerInfoList = currentUser?.providerData?.map { provider ->
-        JSONObject().apply {
-            put("providerId", provider.providerId)
-            put("email", provider.email)
-        }
-    } ?: emptyList()
-
-    val authInfoJson = JSONObject().apply {
-        put("userId", currentUser?.uid)
-        put("email", currentUser?.email)
-        put("emailVerified", currentUser?.isEmailVerified)
-        put("tenantId", currentUser?.tenantId)
-        put("providerInfo", JSONArray(providerInfoList))
-    }
-
-    val errorInfoJson = JSONObject().apply {
-        put("error", rootError.message ?: rootError.toString())
-        put("operationType", operationType.value)
-        put("path", path)
-        put("authInfo", authInfoJson)
-    }
-
-    val jsonString = errorInfoJson.toString()
-    Log.e("FirestoreError", "Firestore Error: $jsonString")
-    return jsonString
-}
-
-fun friendlyFirestoreMessage(error: Throwable): String {
-    val firestoreError = generateSequence(error) { it.cause }
-        .filterIsInstance<FirebaseFirestoreException>()
+/**
+ * Converts errors from the current Supabase-backed data layer into concise UI messages.
+ * Firebase Authentication remains the identity provider; Firestore is no longer the app data source.
+ */
+fun friendlyDataSourceMessage(error: Throwable): String {
+    val cancellation = generateSequence(error) { it.cause }
+        .filterIsInstance<CancellationException>()
         .firstOrNull()
-    return when (firestoreError?.code) {
-        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+    if (cancellation != null) throw cancellation
+
+    val root = generateSequence(error) { it.cause }.lastOrNull() ?: error
+    val message = (root.localizedMessage ?: error.localizedMessage)
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: return "An unexpected error occurred."
+
+    val normalized = message.lowercase()
+    return when {
+        "permission denied" in normalized || "forbidden" in normalized ||
+            "http 401" in normalized || "http 403" in normalized ->
             "Access restricted. Please confirm your account permissions."
-        FirebaseFirestoreException.Code.UNAVAILABLE ->
+        "timeout" in normalized || "unavailable" in normalized ||
+            "network" in normalized || "connection" in normalized ->
             "Connection temporarily unavailable. Check your network and retry."
-        FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED ->
-            "Daily database quota reached. Please try again later."
-        else -> firestoreError?.localizedMessage ?: error.localizedMessage ?: "An unexpected error occurred."
+        "http 429" in normalized || "rate limit" in normalized ->
+            "The service is temporarily busy. Please try again shortly."
+        else -> message
     }
 }
