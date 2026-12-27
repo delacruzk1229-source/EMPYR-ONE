@@ -255,6 +255,8 @@ private fun AuthenticatedEmpyrShell(
 
     val profileState by viewModel.userProfile.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
+    val canApproveNameChanges by viewModel.canApproveNameChanges.collectAsStateWithLifecycle()
+    val nameChangeRequestsState by viewModel.nameChangeRequests.collectAsStateWithLifecycle()
     val isApprovedMember by viewModel.isApprovedMember.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
@@ -759,6 +761,8 @@ private fun AuthenticatedEmpyrShell(
                                         onRefresh = viewModel::triggerRefresh,
                                         profileState = profileState,
                                         isAdmin = isAdmin,
+                                        canApproveNameChanges = canApproveNameChanges,
+                                        nameChangeRequestsState = nameChangeRequestsState,
                                         isDarkTheme = isDarkTheme,
                                         onToggleTheme = { darkNow ->
                                             val mode = if (darkNow) "DARK" else "LIGHT"
@@ -767,6 +771,8 @@ private fun AuthenticatedEmpyrShell(
                                         },
                                         registrationsState = userRegsState,
                                         onUpdateProfile = viewModel::updateOwnProfile,
+                                        onSubmitNameChange = viewModel::submitOwnNameChange,
+                                        onReviewNameChangeRequest = viewModel::reviewNameChangeRequest,
                                         onUpdatePhoto = viewModel::updateOwnPhoto,
                                         onUpdateBirthday = viewModel::updateOwnBirthday,
                                         onOpenVerifyQr = { token -> navController.navigate(EmpyrRoutes.verify(token)) },
