@@ -1,25 +1,34 @@
 # Supabase push delivery setup
 
-The Android app writes FCM tokens to Supabase. Database triggers now enqueue push events in the private Supabase outbox, and the scheduled Firebase Function `dispatchSupabasePushNotifications` drains that queue and sends through Firebase Cloud Messaging.
+The Android app stores FCM tokens in Supabase. Database triggers enqueue push events in the private Supabase outbox. Supabase Cron calls the deployed `dispatch-push-notifications` Edge Function, which sends through Firebase Cloud Messaging HTTP v1.
 
-## One-time secret setup
+This design does **not** add a Firebase scheduled function or require Firebase Cloud Scheduler.
 
-From the Firebase project directory, run:
+## One-time Firebase credential setup
 
-```bash
-firebase functions:secrets:set SUPABASE_SERVICE_ROLE_KEY
+Create or use a Firebase service-account JSON key for the Firebase project `gen-lang-client-0921431379`. It must be allowed to send Firebase Cloud Messaging messages (FCM HTTP v1).
+
+In the Supabase Dashboard, open **Project Settings → Edge Functions → Secrets** and add:
+
+- Name: `FCM_SERVICE_ACCOUNT_JSON`
+- Value: the complete service-account JSON document
+
+Do not commit this JSON, put it in the Android app, or send it in a chat message. The dispatcher checks that the service-account `project_id` matches the EMPYR CONNECT Firebase project before processing any queued messages.
+
+## Enable the one-minute dispatcher
+
+After the secret is saved, run this SQL once in the Supabase SQL Editor:
+
+```sql
+select cron.schedule(
+  'empyr-push-dispatcher',
+  '* * * * *',
+  $$ select empyr_private.invoke_empyr_push_dispatcher(); $$
+);
 ```
 
-Paste the Supabase project's **service-role key** only into the secure CLI prompt. Do not put it in this repository, an Android build, or a chat message.
+The internal request token is already stored in Supabase Vault. The Edge Function verifies it server-side before claiming outbox rows.
 
-## Deploy the worker
+The worker claims up to 100 rows per run, sends to the user's active FCM tokens, removes unregistered tokens, and retries transient failures up to five attempts. Monitor runs in the Supabase Dashboard under **Integrations → Cron**.
 
-After the secret is set:
-
-```bash
-firebase deploy --only functions:dispatchSupabasePushNotifications
-```
-
-The worker runs once per minute, claims up to 100 pending rows, sends to the user's current FCM tokens, removes invalid tokens, and retries transient failures up to five attempts.
-
-The older Firestore-triggered functions remain in place for backward compatibility with older app builds. They should only be removed after the old Firestore write paths are retired and the new Supabase push worker has been deployed and verified.
+The older Firestore-triggered functions remain for backward compatibility with older app builds. Do not remove them until the old Firestore write paths are retired and the Supabase dispatcher has been configured and verified.
