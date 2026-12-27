@@ -1122,26 +1122,27 @@ class EmpyrSocialRepository(
     }
     // --- OFFICIAL DOWNLOAD PORTAL CONFIGURATION (ADMIN-ONLY WRITE) ---
 
-    fun observeDownloadPortalConfig(): Flow<DownloadPortalConfig> = flow {
+    fun observeDownloadPortalConfig(): Flow<DownloadPortalConfig> {
         val client = SupabaseRestClient(auth)
-        while (true) {
+        return observeRealtimeCollection(
+            listOf(RealtimeSubscription("app_config", "id=eq.downloadPortal"))
+        ) {
             val row = client.select("app_config", mapOf("id" to "eq.downloadPortal"), limit = 1).optJSONObject(0)
-            val p = row?.optJSONObject("payload") ?: JSONObject()
-            emit(DownloadPortalConfig(
+            val payload = row?.optJSONObject("payload") ?: JSONObject()
+            DownloadPortalConfig(
                 id = "downloadPortal",
-                latestVersion = p.optString("latestVersion", "1.0"),
-                releaseDate = p.optString("releaseDate", "December 2026"),
-                releaseNotes = p.optString("releaseNotes", DownloadPortalConfig().releaseNotes),
-                minRequirements = p.optString("minRequirements", "Android 7.0 (API 24) or higher"),
-                androidStatus = p.optString("androidStatus", "APK"),
-                androidUrl = p.optString("androidUrl", DEFAULT_ANDROID_APK_URL),
-                iosStatus = p.optString("iosStatus", "COMING_SOON"),
-                iosUrl = p.optString("iosUrl"),
-                webStatus = p.optString("webStatus", "COMING_SOON"),
-                webUrl = p.optString("webUrl"),
+                latestVersion = payload.optString("latestVersion", "1.0"),
+                releaseDate = payload.optString("releaseDate", "December 2026"),
+                releaseNotes = payload.optString("releaseNotes", DownloadPortalConfig().releaseNotes),
+                minRequirements = payload.optString("minRequirements", "Android 7.0 (API 24) or higher"),
+                androidStatus = payload.optString("androidStatus", "APK"),
+                androidUrl = payload.optString("androidUrl", DEFAULT_ANDROID_APK_URL),
+                iosStatus = payload.optString("iosStatus", "COMING_SOON"),
+                iosUrl = payload.optString("iosUrl"),
+                webStatus = payload.optString("webStatus", "COMING_SOON"),
+                webUrl = payload.optString("webUrl"),
                 updatedAt = row?.optString("updated_at")?.toTimestampOrNull()
-            ))
-            kotlinx.coroutines.delay(15_000)
+            )
         }
     }
     suspend fun saveDownloadPortalConfig(config: DownloadPortalConfig): Result<Unit> {
