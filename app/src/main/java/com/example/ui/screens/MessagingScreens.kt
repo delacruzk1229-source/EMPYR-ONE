@@ -716,17 +716,34 @@ fun ChatDetailScreen(
                                             shape = RoundedCornerShape(14.dp),
                                             color = if (mine) EmpyrGold else cs.surfaceVariant
                                         ) {
-                                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 if (!msg.replyToMessageId.isNullOrBlank()) {
-                                                    Text("Replying to ${msg.replyToSenderScreenName.orEmpty()}", style = MaterialTheme.typography.labelSmall, color = if (mine) EmpyrObsidian.copy(alpha = 0.75f) else cs.primary)
-                                                    Text(msg.replyToBody.orEmpty(), style = MaterialTheme.typography.bodySmall, color = if (mine) EmpyrObsidian.copy(alpha = 0.75f) else cs.onSurfaceVariant, maxLines = 2)
+                                                    val quotedMine = msg.replyToSenderUid == currentUserId
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = if (quotedMine) EmpyrGold else cs.surfaceVariant
+                                                    ) {
+                                                        Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                                            Text(
+                                                                "Replying to ${msg.replyToSenderScreenName.orEmpty()}",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = if (quotedMine) EmpyrObsidian.copy(alpha = 0.75f) else cs.onSurfaceVariant
+                                                            )
+                                                            Text(
+                                                                msg.replyToBody.orEmpty(),
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = if (quotedMine) EmpyrObsidian else cs.onSurface,
+                                                                maxLines = 2
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                                 Text(
-                                                text = msg.body,
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-                                                color = if (mine) EmpyrObsidian else cs.onSurface
-                                            )
+                                                    text = msg.body,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                                                    color = if (mine) EmpyrObsidian else cs.onSurface
+                                                )
                                             }
                                         }
                                     } else if (msg.imageBase64.isNullOrBlank()) {
