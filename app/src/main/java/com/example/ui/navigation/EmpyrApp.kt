@@ -589,7 +589,7 @@ private fun AuthenticatedEmpyrShell(
                                     label = {
                                         Text(
                                             text = tab.label,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                                             maxLines = 1
                                         )
                                     },
