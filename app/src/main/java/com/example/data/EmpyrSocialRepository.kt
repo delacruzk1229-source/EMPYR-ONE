@@ -665,7 +665,7 @@ class EmpyrSocialRepository(
                         if (participant.optBoolean("archived")) archived.add(uid) else archived.remove(uid)
                         if (participant.optBoolean("pinned")) pinned.add(uid) else pinned.remove(uid)
                         val unread = longMap("unreadCounts").toMutableMap()
-                        if (!unread.hasKey(uid)) unread[uid] = participant.optLong("unread_count", 0L)
+                        if (!unread.has(uid)) unread[uid] = participant.optLong("unread_count", 0L)
                         add(Conversation(
                             id = row.optString("id"), isGroup = row.optBoolean("is_group", p.optBoolean("isGroup", false)),
                             groupName = p.optString("groupName").takeIf { it.isNotBlank() },
