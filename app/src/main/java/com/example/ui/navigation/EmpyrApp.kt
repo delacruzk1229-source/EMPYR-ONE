@@ -731,6 +731,7 @@ private fun AuthenticatedEmpyrShell(
                                             currentUserId = currentUserId,
                                             conversationsState = conversationsState,
                                             directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
+                                            observeMessages = viewModel::observeMessages,
                                             isRefreshing = isRefreshing,
                                             onRefresh = viewModel::triggerRefresh,
                                             onStartChatWithMember = { member ->
