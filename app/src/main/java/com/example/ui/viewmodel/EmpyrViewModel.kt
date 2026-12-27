@@ -766,12 +766,13 @@ class EmpyrViewModel(
         category: String,
         starshipId: String,
         capacity: Long,
-        dressCode: String
+        dressCode: String,
+        photoUrl: String = ""
     ) {
         runAction("Event \"$title\" created.") {
             repository.createEvent(
                 title, description, dateLabel, timeLabel, location,
-                category, OFFICIAL_STARSHIP_ID, capacity, dressCode, currentMemberName()
+                category, OFFICIAL_STARSHIP_ID, capacity, dressCode, currentMemberName(), photoUrl
             )
         }
     }
