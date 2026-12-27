@@ -144,12 +144,12 @@ class SharedMessagingRepository(
             put("groupPhotoData", groupPhotoData?.let(::JsonPrimitive) ?: JsonNull)
             put("createdByUid", JsonPrimitive(creatorUid))
             put("participantUids", JsonArray(participantIds.map(::JsonPrimitive)))
-            put("participantNames", names.toJsonObject())
-            put("participantInitials", initials.toJsonObject())
-            put("participantPhotos", photos.toJsonObject())
+            put("participantNames", names.toStringJsonObject())
+            put("participantInitials", initials.toStringJsonObject())
+            put("participantPhotos", photos.toStringJsonObject())
             put("lastMessage", JsonPrimitive("${creatorScreenName.take(24)} created the group $cleanName"))
             put("lastSenderUid", JsonPrimitive(creatorUid))
-            put("unreadCounts", participantIds.associateWith { JsonPrimitive(0) }.toJsonObject())
+            put("unreadCounts", participantIds.associateWith { JsonPrimitive(0) }.toPrimitiveJsonObject())
             put("deletedFor", JsonArray(emptyList()))
             put("archivedFor", JsonArray(emptyList()))
             put("pinnedFor", JsonArray(emptyList()))
@@ -362,10 +362,10 @@ class SharedMessagingRepository(
         )
     }
 
-    private fun Map<String, String>.toJsonObject(): JsonObject =
+    private fun Map<String, String>.toStringJsonObject(): JsonObject =
         JsonObject(mapValues { JsonPrimitive(it.value) })
 
-    private fun Map<String, JsonPrimitive>.toJsonObject(): JsonObject = JsonObject(this)
+    private fun Map<String, JsonPrimitive>.toPrimitiveJsonObject(): JsonObject = JsonObject(this)
 
     private fun JsonElement?.asArray(): JsonArray = this as? JsonArray ?: JsonArray(emptyList())
     private fun JsonElement?.asObjectOrNull(): JsonObject? = this as? JsonObject
