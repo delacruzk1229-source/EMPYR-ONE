@@ -150,6 +150,7 @@ data class Announcement(
     val publishedLabel: String = "",
     val timeLabel: String? = null,
     val attachmentLabel: String? = null,
+    val photoUrl: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
