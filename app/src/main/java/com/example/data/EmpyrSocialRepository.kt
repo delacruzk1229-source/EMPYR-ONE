@@ -851,107 +851,20 @@ class EmpyrSocialRepository(
             Result.success(convId)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-    suspend fun addGroupMembers(
-        convId: String,
-        members: List<DirectoryMember>
-    ): Result<Unit> {
+    suspend fun addGroupMembers(convId: String, members: List<DirectoryMember>): Result<Unit> {
         val uid = requireUserId()
-        val additions = members.filter { it.ownerUid.isNotBlank() && it.ownerUid != uid }
-            .distinctBy { it.ownerUid }
+        val additions = members.filter { it.ownerUid.isNotBlank() && it.ownerUid != uid }.distinctBy { it.ownerUid }
         if (additions.isEmpty()) return Result.failure(IllegalArgumentException("Select at least one new member."))
-        val ref = db.collection("conversations").document(convId)
-        return try {
-            db.runTransaction { transaction ->
-                val snapshot = transaction.get(ref)
-                val conversation = snapshot.toObject(Conversation::class.java)
-                    ?: throw IllegalStateException("This group chat could not be found.")
-                if (!conversation.isGroup && !convId.startsWith("grp_") && conversation.groupName.isNullOrBlank()) {
-                    throw IllegalArgumentException("Members can only be added to group chats.")
-                }
-                if (uid !in conversation.participantUids) {
-                    throw IllegalStateException("You must be a member of this group to add people.")
-                }
-                val newMembers = additions.filter { it.ownerUid !in conversation.participantUids }
-                if (newMembers.isEmpty()) {
-                    throw IllegalArgumentException("All selected members are already in this group.")
-                }
-                val uids = (conversation.participantUids + newMembers.map { it.ownerUid }).distinct()
-                val names = conversation.participantNames.toMutableMap()
-                val initials = conversation.participantInitials.toMutableMap()
-                val photos = conversation.participantPhotos.toMutableMap()
-                val unread = conversation.unreadCounts.toMutableMap()
-                newMembers.forEach { member ->
-                    names[member.ownerUid] = member.publicScreenName.take(100)
-                    initials[member.ownerUid] = member.avatarInitials.ifBlank { "EM" }.take(4)
-                    photos[member.ownerUid] = member.photoData.orEmpty()
-                    unread[member.ownerUid] = 0L
-                }
-                transaction.update(ref, mapOf(
-                    "participantUids" to uids,
-                    "participantNames" to names,
-                    "participantInitials" to initials,
-                    "participantPhotos" to photos,
-                    "unreadCounts" to unread,
-                    "deletedFor" to (conversation.deletedFor - newMembers.map { it.ownerUid }.toSet()),
-                    "lastMessage" to "${newMembers.size} member${if (newMembers.size == 1) "" else "s"} added",
-                    "lastSenderUid" to uid,
-                    "lastMessageAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ))
-                Unit
-            }.await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, "conversations/$convId")
-            Result.failure(e)
-        }
+        return SupabaseProfileSync.manageGroupMembers(auth, convId, "ADD", additions.map { it.ownerUid })
     }
-
 
     suspend fun removeGroupMember(convId: String, targetUid: String): Result<Unit> {
         val callerUid = requireUserId()
         if (targetUid.isBlank() || targetUid == callerUid) {
             return Result.failure(IllegalArgumentException("Select another member to remove."))
         }
-        val ref = db.collection("conversations").document(convId)
-        return try {
-            db.runTransaction { transaction ->
-                val snapshot = transaction.get(ref)
-                val conversation = snapshot.toObject(Conversation::class.java)
-                    ?: throw IllegalStateException("This group chat could not be found.")
-                if (!conversation.isGroup && !convId.startsWith("grp_") && conversation.groupName.isNullOrBlank()) {
-                    throw IllegalArgumentException("Members can only be removed from group chats.")
-                }
-                if (callerUid !in conversation.participantUids) {
-                    throw IllegalStateException("You must be a member of this group to remove people.")
-                }
-                if (targetUid !in conversation.participantUids) {
-                    throw IllegalArgumentException("That member is no longer in this group.")
-                }
-                transaction.update(ref, mapOf(
-                    "participantUids" to (conversation.participantUids - targetUid),
-                    "participantNames" to (conversation.participantNames - targetUid),
-                    "participantInitials" to (conversation.participantInitials - targetUid),
-                    "participantPhotos" to (conversation.participantPhotos - targetUid),
-                    "unreadCounts" to (conversation.unreadCounts - targetUid),
-                    "lastMessage" to "A member was removed from the group",
-                    "lastSenderUid" to callerUid,
-                    "lastMessageAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ))
-                Unit
-            }.await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, "conversations/$convId")
-            Result.failure(e)
-        }
+        return SupabaseProfileSync.manageGroupMembers(auth, convId, "REMOVE", listOf(targetUid))
     }
-
     suspend fun updateGroupDetails(convId: String, groupName: String, groupPhotoBase64: String?): Result<Unit> {
         requireUserId()
         val cleanName = groupName.trim().take(60)
