@@ -427,6 +427,14 @@ service cloud.firestore {
                            incoming().tier == existing().tier &&
                            incoming().awardsCount == existing().awardsCount &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'bio', 'position', 'avatarInitials', 'photoData', 'updatedAt'])
+                         ) ||
+                         (
+                           isNameChangeApprover() &&
+                           incoming().ownerUid == existing().ownerUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'empyrScreenName', 'avatarInitials', 'updatedAt']) &&
+                           incoming().fullName == get(/databases/$(database)/documents/users/$(existing().ownerUid)).data.fullName &&
+                           incoming().empyrScreenName == get(/databases/$(database)/documents/users/$(existing().ownerUid)).data.empyrScreenName &&
+                           incoming().avatarInitials == get(/databases/$(database)/documents/users/$(existing().ownerUid)).data.avatarInitials
                          )
                        );
 
