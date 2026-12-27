@@ -96,8 +96,7 @@ import com.example.ui.theme.EmpyrGold
 import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrUrgent
 import com.example.ui.theme.LocalEmpyrDarkTheme
-import java.time.Month
-import java.time.format.TextStyle
+import java.text.DateFormatSymbols
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -376,9 +375,8 @@ fun ProfileScreen(
                                 DetailInfoRow("Email", profile.email?.lowercase() ?: "Not provided")
                                 DetailInfoRow("Phone", profile.phone?.takeIf { it.isNotBlank() } ?: "Not provided")
                                 val bdayText = if (profile.birthdayMonth != null && profile.birthdayDay != null) {
-                                    val monthName = runCatching {
-                                        Month.of(profile.birthdayMonth!!.toInt()).getDisplayName(TextStyle.FULL, Locale.getDefault())
-                                    }.getOrDefault("")
+                                    val monthName = DateFormatSymbols.getInstance(Locale.getDefault())
+                                        .months.getOrNull(profile.birthdayMonth!!.toInt() - 1).orEmpty()
                                     "$monthName ${profile.birthdayDay}${if (profile.hideBirthday == true) " (Hidden)" else ""}"
                                 } else "Not set"
                                 DetailInfoRow("Birthday", bdayText)
