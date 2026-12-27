@@ -1,0 +1,157 @@
+package com.example.data
+
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/**
+ * Authenticated PostgREST transport for the EMPYR app schema.
+ *
+ * Firebase remains the identity provider. Every request uses the current Firebase
+ * ID token as the bearer token; the Supabase publishable key is only the project
+ * identifier and grants no data access by itself. RLS remains the authorization layer.
+ *
+ * This transport deliberately does not expose service-role credentials or bypass RLS.
+ */
+internal class SupabaseRestClient(
+    private val auth: FirebaseAuth,
+) {
+    companion object {
+        private const val BASE_URL = "https://zdcwyzkkhkhzsykrkwwy.supabase.co"
+        private const val PUBLISHABLE_KEY = "sb_publishable_VoZRNB-cmtqN2IsHwT9ctg_r-l0IQRi"
+        private const val SCHEMA = "empyr_app"
+        private const val CONNECT_TIMEOUT_MS = 15_000
+        private const val READ_TIMEOUT_MS = 25_000
+    }
+
+    suspend fun select(
+        table: String,
+        filters: Map<String, String> = emptyMap(),
+        select: String = "*",
+        order: String? = null,
+        limit: Int? = null,
+    ): JSONArray = requestJson(
+        method = "GET",
+        table = table,
+        query = buildMap {
+            put("select", select)
+            filters.forEach { (key, value) -> put(key, value) }
+            order?.let { put("order", it) }
+            limit?.let { put("limit", it.coerceIn(1, 1000).toString()) }
+        },
+    ) as? JSONArray ?: JSONArray()
+
+    suspend fun insert(table: String, row: JSONObject): JSONArray =
+        requestJson("POST", table, body = row, prefer = "return=representation") as? JSONArray
+            ?: JSONArray()
+
+    suspend fun upsert(
+        table: String,
+        row: JSONObject,
+        onConflict: String? = null,
+    ): JSONArray {
+        val query = buildMap {
+            onConflict?.let { put("on_conflict", it) }
+        }
+        return requestJson(
+            method = "POST",
+            table = table,
+            query = query,
+            body = row,
+            prefer = "resolution=merge-duplicates,return=representation",
+        ) as? JSONArray ?: JSONArray()
+    }
+
+    suspend fun update(
+        table: String,
+        filters: Map<String, String>,
+        patch: JSONObject,
+    ): JSONArray = requestJson(
+        method = "PATCH",
+        table = table,
+        query = filters,
+        body = patch,
+        prefer = "return=representation",
+    ) as? JSONArray ?: JSONArray()
+
+    suspend fun delete(
+        table: String,
+        filters: Map<String, String>,
+    ): JSONArray = requestJson(
+        method = "DELETE",
+        table = table,
+        query = filters,
+        prefer = "return=representation",
+    ) as? JSONArray ?: JSONArray()
+
+    private suspend fun requestJson(
+        method: String,
+        table: String,
+        query: Map<String, String> = emptyMap(),
+        body: JSONObject? = null,
+        prefer: String? = null,
+    ): Any = withContext(Dispatchers.IO) {
+        require(table.matches(Regex("^[a-z][a-z0-9_]{0,62}$"))) {
+            "Invalid EMPYR table name."
+        }
+        val token = auth.currentUser?.getIdToken(false)?.await()?.token
+            ?: throw IllegalStateException("Please sign in before accessing EMPYR CONNECT.")
+        val queryString = query.entries.joinToString("&") { (key, value) ->
+            "${encode(key)}=${encode(value)}"
+        }
+        val endpoint = "$BASE_URL/rest/v1/$table" +
+            if (queryString.isBlank()) "" else "?$queryString"
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            setRequestProperty("apikey", PUBLISHABLE_KEY)
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept-Profile", SCHEMA)
+            setRequestProperty("Content-Profile", SCHEMA)
+            setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connectionOutputPlaceholder()
+            }
+            if (prefer != null) setRequestProperty("Prefer", prefer)
+        }
+        try {
+            if (body != null) {
+                connection.outputStream.use {
+                    it.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val detail = runCatching { JSONObject(response).optString("message") }
+                    .getOrDefault("")
+                throw IOException(detail.ifBlank { "Supabase request failed (HTTP $status)." })
+            }
+            when {
+                response.isBlank() -> JSONArray()
+                response.trimStart().startsWith("[") -> JSONArray(response)
+                response.trimStart().startsWith("{") -> JSONObject(response)
+                else -> response
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun encode(value: String): String =
+        URLEncoder.encode(value, Charsets.UTF_8.name())
+
+    // Keeps the request configuration block free of any credential mutation.
+    private fun HttpURLConnection.connectionOutputPlaceholder() = Unit
+}
