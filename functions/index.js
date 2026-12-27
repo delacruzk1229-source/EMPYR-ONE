@@ -305,11 +305,11 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
         ),
         updateQueryDocuments(
           db.collection("communityPosts").where("authorUid", "==", userId),
-          () => ({ authorScreenName: newName, updatedAt })
+          () => ({ authorScreenName: newName, authorInitials: newInitials, updatedAt })
         ),
         updateQueryDocuments(
           db.collectionGroup("comments").where("authorUid", "==", userId),
-          () => ({ authorScreenName: newName })
+          () => ({ authorScreenName: newName, authorInitials: newInitials })
         ),
         updateQueryDocuments(
           db.collectionGroup("messages").where("senderUid", "==", userId),
@@ -328,6 +328,7 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
         await legacyDirectoryRef.update({
           fullName: newName,
           empyrScreenName: newName,
+          avatarInitials: newInitials,
           updatedAt,
         });
       }
@@ -362,7 +363,7 @@ exports.syncMemberNameAcrossApp = onDocumentUpdated(
           const updates = { participantNames: names, participantInitials: initials, updatedAt };
           // Group-chat previews include the sender's name. Keep the message text
           // intact and replace only the old name prefix when it is still present.
-          const oldPrefix = oldName ? `${oldName}: ` : "";
+          const oldPrefix = oldName ? `${oldName.slice(0, 24)}: ` : "";
           if (
             data.isGroup === true &&
             data.lastSenderUid === userId &&
