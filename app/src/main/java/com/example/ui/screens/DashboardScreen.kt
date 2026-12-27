@@ -146,7 +146,6 @@ fun DashboardScreen(
             ?: fallbackDisplayName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
             ?: "Member"
     }
-    val starships = (starshipsState as? UiState.Success)?.data.orEmpty()
     val members = (directoryState as? UiState.Success)?.data.orEmpty()
     val announcements = (announcementsState as? UiState.Success)?.data.orEmpty()
     val events = (eventsState as? UiState.Success)?.data.orEmpty()
@@ -155,7 +154,6 @@ fun DashboardScreen(
 
     val activeMembersCount = members.count { it.status.equals("ACTIVE", ignoreCase = true) }
     val upcomingEventsCount = events.count { it.status == "UPCOMING" }
-    val starshipDisplayCount = if (starships.isEmpty()) 1 else 1
     val pinnedAnnouncement = announcements.firstOrNull { it.pinned } ?: announcements.firstOrNull()
     val featuredEvent = events.firstOrNull { it.status == "UPCOMING" }
 
@@ -339,7 +337,6 @@ fun DashboardScreen(
                     ) {
                         MetricTile("Members", members.size.toString(), Modifier.weight(1f), onOpenDirectory)
                         MetricTile("Active", activeMembersCount.toString(), Modifier.weight(1f), onOpenDirectory)
-                        MetricTile("Starship", starshipDisplayCount.toString(), Modifier.weight(1f), onOpenStarships)
                         MetricTile("Events", upcomingEventsCount.toString(), Modifier.weight(1f), onOpenEvents)
                     }
                 }
