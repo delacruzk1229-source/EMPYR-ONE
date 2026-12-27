@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           if [ -n "${FIREBASE_TOKEN}" ]; then
             npx --yes firebase-tools@latest deploy \
-              --only functions:syncMemberNameAcrossApp,functions:ensureSupabaseAuthenticatedRole \
+              --only functions:syncMemberNameAcrossApp \
               --project gen-lang-client-0921431379 \
               --token "${FIREBASE_TOKEN}"
           elif [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON}" ] || [ -n "${FIREBASE_SERVICE_ACCOUNT}" ]; then
@@ -45,7 +45,7 @@ jobs:
             printf '%s' "${FIREBASE_SERVICE_ACCOUNT_JSON:-${FIREBASE_SERVICE_ACCOUNT}}" > "$RUNNER_TEMP/firebase/service-account.json"
             export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase/service-account.json"
             npx --yes firebase-tools@latest deploy \
-              --only functions:syncMemberNameAcrossApp,functions:ensureSupabaseAuthenticatedRole \
+              --only functions:syncMemberNameAcrossApp \
               --project gen-lang-client-0921431379
             rm -f "$RUNNER_TEMP/firebase/service-account.json"
           else
