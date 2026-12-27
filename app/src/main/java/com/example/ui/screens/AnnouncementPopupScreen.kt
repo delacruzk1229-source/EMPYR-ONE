@@ -141,7 +141,7 @@ fun AnnouncementPopupScreen(
                                     Icon(
                                         Icons.Default.PushPin,
                                         contentDescription = "Pinned",
-                                        tint = EmpyrGoldBright,
+                                        tint = empyrGoldTextColor(),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -172,9 +172,9 @@ fun AnnouncementPopupScreen(
 
                         current.attachmentLabel?.takeIf { it.isNotBlank() }?.let { att ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.AttachFile, contentDescription = null, tint = EmpyrGoldBright, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.AttachFile, contentDescription = null, tint = empyrGoldTextColor(), modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(att, style = MaterialTheme.typography.bodySmall, color = EmpyrGoldBright)
+                                Text(att, style = MaterialTheme.typography.bodySmall, color = empyrGoldTextColor())
                             }
                         }
 
