@@ -1,4 +1,4 @@
-const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
@@ -224,5 +224,163 @@ exports.adminDeleteMember = onCall(
     }
 
     return { success: true, deletedUid: targetUid, authIdentityRetained: true, conversationsPreserved: true };
+  }
+);
+
+
+// 5. Keep every live name snapshot in sync when a member edits their screen name.
+// The users/{uid} profile remains the source of truth. Admin SDK writes are used
+// because several historical/public snapshots are intentionally not client-editable.
+async function updateQueryDocuments(query, makeUpdates) {
+  let page = query.limit(450);
+  while (true) {
+    const snapshot = await page.get();
+    if (snapshot.empty) break;
+
+    const batch = db.batch();
+    let writes = 0;
+    snapshot.docs.forEach((doc) => {
+      const updates = makeUpdates(doc);
+      if (updates && Object.keys(updates).length > 0) {
+        batch.update(doc.ref, updates);
+        writes += 1;
+      }
+    });
+    if (writes > 0) await batch.commit();
+
+    if (snapshot.size < 450) break;
+    page = query.startAfter(snapshot.docs[snapshot.docs.length - 1]).limit(450);
+  }
+}
+
+exports.syncMemberNameAcrossApp = onDocumentUpdated(
+  {
+    document: "users/{userId}",
+    database: DATABASE_ID,
+  },
+  async (event) => {
+    const before = event.data?.before?.data() || {};
+    const after = event.data?.after?.data() || {};
+    const userId = event.params.userId;
+
+    const oldName = String(
+      before.empyrScreenName || before.displayName || before.fullName || ""
+    ).trim().slice(0, 100);
+    const newName = String(
+      after.empyrScreenName || after.displayName || after.fullName || ""
+    ).trim().slice(0, 100);
+
+    if (!newName || newName === oldName) return;
+
+    const initialsParts = newName.split(/\s+/).filter(Boolean);
+    const newInitials = initialsParts.length === 0
+      ? "EM"
+      : initialsParts.length === 1
+        ? initialsParts[0].slice(0, 2).toUpperCase()
+        : (initialsParts[0][0] + initialsParts[initialsParts.length - 1][0]).toUpperCase();
+    const updatedAt = FieldValue.serverTimestamp();
+
+    try {
+      // Public directory, birthday list, event roster, and QR verification.
+      await Promise.all([
+        updateQueryDocuments(
+          db.collection("directory").where("ownerUid", "==", userId),
+          () => ({ fullName: newName, empyrScreenName: newName, avatarInitials: newInitials, updatedAt })
+        ),
+        updateQueryDocuments(
+          db.collection("eventRegistrations").where("userId", "==", userId),
+          () => ({ memberName: newName, updatedAt })
+        ),
+        updateQueryDocuments(
+          db.collection("verificationTokens").where("userId", "==", userId),
+          () => ({ empyrScreenName: newName, avatarInitials: newInitials, updatedAt })
+        ),
+        updateQueryDocuments(
+          db.collection("birthdayGreetings").where("senderUid", "==", userId),
+          () => ({ senderScreenName: newName })
+        ),
+        updateQueryDocuments(
+          db.collection("announcements").where("authorUid", "==", userId),
+          () => ({ authorName: newName, updatedAt })
+        ),
+        updateQueryDocuments(
+          db.collection("communityPosts").where("authorUid", "==", userId),
+          () => ({ authorScreenName: newName, authorInitials: newInitials, updatedAt })
+        ),
+        updateQueryDocuments(
+          db.collectionGroup("comments").where("authorUid", "==", userId),
+          () => ({ authorScreenName: newName, authorInitials: newInitials })
+        ),
+        updateQueryDocuments(
+          db.collectionGroup("messages").where("senderUid", "==", userId),
+          () => ({ senderScreenName: newName })
+        ),
+      ]);
+
+      // Support older deterministic directory records that predate ownerUid.
+      const legacyDirectoryId = `dir_${userId.slice(0, 24).replace(/[^a-zA-Z0-9_-]/g, "")}`;
+      const legacyDirectoryRef = db.collection("directory").doc(legacyDirectoryId);
+      const legacyDirectorySnap = await legacyDirectoryRef.get();
+      if (
+        legacyDirectorySnap.exists &&
+        (!legacyDirectorySnap.get("ownerUid") || legacyDirectorySnap.get("ownerUid") === userId)
+      ) {
+        await legacyDirectoryRef.update({
+          fullName: newName,
+          empyrScreenName: newName,
+          avatarInitials: newInitials,
+          updatedAt,
+        });
+      }
+
+      // The birthday document is keyed by the Firebase Auth UID.
+      const birthdayRef = db.collection("birthdays").doc(userId);
+      const birthdaySnap = await birthdayRef.get();
+      if (birthdaySnap.exists) {
+        await birthdayRef.update({ empyrScreenName: newName, avatarInitials: newInitials, updatedAt });
+      }
+
+      // Update the trusted admin roster label only when this account has one.
+      const adminRef = db.collection("admins").doc(userId);
+      const adminSnap = await adminRef.get();
+      if (adminSnap.exists) {
+        await adminRef.update({ label: newName, updatedAt });
+      }
+
+      // Conversation participant labels are keyed by UID. Update only this
+      // member's entry and preserve every other participant's metadata.
+      await updateQueryDocuments(
+        db.collection("conversations").where("participantUids", "array-contains", userId),
+        (doc) => {
+          const data = doc.data() || {};
+          const names = data.participantNames && typeof data.participantNames === "object"
+            ? { ...data.participantNames }
+            : {};
+          names[userId] = newName;
+
+          const initials = data.participantInitials && typeof data.participantInitials === "object" ? { ...data.participantInitials } : {};
+          initials[userId] = newInitials;
+          const updates = { participantNames: names, participantInitials: initials, updatedAt };
+          // Group-chat previews include the sender's name. Keep the message text
+          // intact and replace only the old name prefix when it is still present.
+          const oldPrefix = oldName ? `${oldName.slice(0, 24)}: ` : "";
+          if (
+            data.isGroup === true &&
+            data.lastSenderUid === userId &&
+            oldPrefix &&
+            typeof data.lastMessage === "string" &&
+            data.lastMessage.startsWith(oldPrefix)
+          ) {
+            updates.lastMessage = `${newName}: ${data.lastMessage.slice(oldPrefix.length)}`;
+          }
+          return updates;
+        }
+      );
+
+      console.log("Synchronized member name snapshots", { userId });
+    } catch (error) {
+      console.error("Member name synchronization failed", { userId, error });
+      throw error;
+    }
   }
 );

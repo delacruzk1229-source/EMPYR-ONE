@@ -1,0 +1,2 @@
+[functions.sync-profile-name]
+verify_jwt = false
