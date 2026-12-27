@@ -109,9 +109,9 @@ fun RecognitionScreen(
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = EmpyrCard,
-                        labelColor = EmpyrGraySecondary,
+                        labelColor = empyrSecondaryTextColor(),
                         selectedContainerColor = EmpyrGoldContainer,
-                        selectedLabelColor = EmpyrGoldBright
+                        selectedLabelColor = empyrGoldTextColor()
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
@@ -172,21 +172,21 @@ fun RecognitionScreen(
                                                 fontWeight = FontWeight.Bold,
                                                 letterSpacing = 0.8.sp
                                             ),
-                                            color = EmpyrGoldBright
+                                            color = empyrGoldTextColor()
                                         )
                                     }
                                 }
                                 Spacer(Modifier.height(12.dp))
-                                Text(honor.recipientName, style = MaterialTheme.typography.titleLarge, color = EmpyrWhite)
+                                Text(honor.recipientName, style = MaterialTheme.typography.titleLarge, color = empyrPrimaryTextColor())
                                 Text(
                                     text = "${honor.starshipName} • ${honor.recipientMemberId}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = EmpyrIvory.copy(alpha = 0.8f)
+                                    color = empyrIvoryTextColor().copy(alpha = 0.8f)
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 GoldHairlineDivider()
                                 Spacer(Modifier.height(10.dp))
-                                Text(honor.citation, style = MaterialTheme.typography.bodyMedium, color = EmpyrGraySecondary)
+                                Text(honor.citation, style = MaterialTheme.typography.bodyMedium, color = empyrSecondaryTextColor())
                             }
                         }
                         item { Spacer(Modifier.height(16.dp)) }
