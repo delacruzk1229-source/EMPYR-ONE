@@ -26,7 +26,7 @@ jobs:
           node-version: "20"
 
       - name: Install Firebase Functions dependencies
-        run: npm ci --prefix functions
+        run: npm install --prefix functions --omit=dev
 
       - name: Deploy only the profile-name sync function
         env:
