@@ -1298,7 +1298,7 @@ fun DigitalMembershipCard(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("STANDING", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
-                            Text(profile.membershipStatus, style = MaterialTheme.typography.titleMedium, color = empyrIvoryTextColor())
+                            Text(profile.membershipStatus, style = MaterialTheme.typography.titleSmall, color = empyrIvoryTextColor())
                             Spacer(Modifier.height(10.dp))
                             Text("POSITION", style = MaterialTheme.typography.labelSmall, color = EmpyrSilverDark)
                             Text(profile.position.ifBlank { "Member" }, style = MaterialTheme.typography.titleSmall, color = empyrGoldTextColor())
@@ -1348,7 +1348,7 @@ private fun GoldEmvChip(modifier: Modifier = Modifier) {
             cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
         )
         drawRoundRect(
-            color = Color(0xFFF4F1E8),
+            brush = Brush.linearGradient(listOf(EmpyrGoldSpecular, EmpyrGoldBright, EmpyrGold, EmpyrGoldDeep)),
             topLeft = Offset(inset, inset),
             size = Size(w - inset * 2f, h - inset * 2f),
             cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
