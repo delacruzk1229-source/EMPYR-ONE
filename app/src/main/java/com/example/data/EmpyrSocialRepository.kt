@@ -1046,55 +1046,44 @@ class EmpyrSocialRepository(
         return Result.success(Unit)
     }
 
-    suspend fun sendImageMessage(conv: Conversation, senderScreenName: String, imageBase64: String, imageGroupId: String? = null): Result<Unit> {
+    suspend fun sendImageMessage(
+        conv: Conversation, senderScreenName: String, imageBase64: String, imageGroupId: String? = null
+    ): Result<Unit> {
         val uid = requireUserId()
         val cleanImage = imageBase64.trim()
         if (cleanImage.isEmpty() || cleanImage.length > 360_000) {
             return Result.failure(IllegalArgumentException("Image is too large. Please choose a smaller image."))
         }
-        val msgId = "msg_${shortId()}"
-        val path = "conversations/${conv.id}/messages/$msgId"
         return try {
             ensureConversationDocument(conv)
-            val messageData = mapOf(
-                "conversationId" to conv.id,
-                "participantUids" to conv.participantUids,
-                "senderUid" to uid,
-                "senderScreenName" to senderScreenName.take(100),
-                "body" to "Photo",
-                "imageBase64" to cleanImage,
-                "createdAt" to FieldValue.serverTimestamp()
-            ) + (imageGroupId?.let { mapOf("imageGroupId" to it) } ?: emptyMap())
-            db.collection("conversations").document(conv.id).collection("messages").document(msgId).set(messageData).await()
-            val conversationRef = db.collection("conversations").document(conv.id)
-            db.runTransaction { transaction ->
-                val current = transaction.get(conversationRef)
-                val currentUnread = (current.get("unreadCounts") as? Map<String, Long>).orEmpty().toMutableMap()
-                conv.participantUids.forEach { participantId ->
-                    currentUnread[participantId] = if (participantId == uid) 0L else (currentUnread[participantId] ?: 0L) + 1L
-                }
-                transaction.update(
-                    conversationRef,
-                    mapOf(
-                        "lastMessage" to if (conv.isGroup) "${senderScreenName.take(24)}: Photo" else "Photo",
-                        "lastSenderUid" to uid,
-                        "lastMessageAt" to FieldValue.serverTimestamp(),
-                        "unreadCounts" to currentUnread,
-                        "deletedFor" to emptyList<String>(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                Unit
-            }.await()
+            val client = SupabaseRestClient(auth)
+            val row = client.select("conversations", mapOf("id" to "eq.${conv.id}"), limit = 1).optJSONObject(0)
+                ?: throw IllegalStateException("Conversation not found.")
+            val p = row.optJSONObject("payload") ?: JSONObject()
+            val unread = p.optJSONObject("unreadCounts") ?: JSONObject()
+            val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray(conv.participantUids)
+            val newUnread = JSONObject()
+            for (i in 0 until participants.length()) {
+                val participantUid = participants.optString(i)
+                newUnread.put(participantUid, if (participantUid == uid) 0 else unread.optLong(participantUid, 0L) + 1L)
+            }
+            val msgId = "msg_${shortId()}"
+            val messagePayload = JSONObject().put("participantUids", participants)
+                .put("senderScreenName", senderScreenName.trim().take(100))
+                .put("imageBase64", cleanImage)
+                .put("imageGroupId", imageGroupId ?: JSONObject.NULL)
+            client.insert("chat_messages", JSONObject().put("id", msgId).put("conversation_id", conv.id)
+                .put("sender_uid", uid).put("body", "Photo").put("payload", messagePayload))
+            val preview = if (conv.isGroup) "${senderScreenName.take(24)}: Photo" else "Photo"
+            p.put("lastMessage", preview).put("lastSenderUid", uid).put("unreadCounts", newUnread)
+                .put("deletedFor", org.json.JSONArray())
+            val updated = client.update("conversations", mapOf("id" to "eq.${conv.id}"),
+                JSONObject().put("payload", p).put("last_message_at", java.time.Instant.now().toString())
+                    .put("updated_at", java.time.Instant.now().toString()))
+            if (updated.length() == 0) throw IllegalStateException("Photo sent, but conversation preview could not be updated.")
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-
     suspend fun setConversationPinned(conv: Conversation, pinned: Boolean): Result<Unit> {
         val uid = requireUserId()
         return updateConversationUserList(conv, "pinnedFor", pinned)
@@ -1187,16 +1176,45 @@ class EmpyrSocialRepository(
     }
     suspend fun fetchConversation(convId: String): Conversation? {
         return try {
-            val snap = db.collection("conversations").document(convId).get().await()
-            if (snap.exists()) snap.toObject(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            else null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
+            val uid = requireUserId()
+            val client = SupabaseRestClient(auth)
+            val row = client.select("conversations", mapOf("id" to "eq.$convId"), limit = 1).optJSONObject(0) ?: return null
+            val participant = client.select("conversation_participants",
+                mapOf("conversation_id" to "eq.$convId", "user_id" to "eq.$uid"), limit = 1).optJSONObject(0)
+            val p = row.optJSONObject("payload") ?: JSONObject()
+            fun stringList(key: String): List<String> {
+                val a = p.optJSONArray(key) ?: org.json.JSONArray()
+                return buildList { for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let(::add) }
+            }
+            fun stringMap(key: String): Map<String, String> {
+                val o = p.optJSONObject(key) ?: JSONObject()
+                return buildMap { val keys=o.keys(); while(keys.hasNext()){val k=keys.next();put(k,o.optString(k))} }
+            }
+            fun longMap(key: String): Map<String, Long> {
+                val o=p.optJSONObject(key)?:JSONObject()
+                return buildMap { val keys=o.keys();while(keys.hasNext()){val k=keys.next();put(k,o.optLong(k))} }
+            }
+            val deleted=stringList("deletedFor").toMutableSet()
+            val archived=stringList("archivedFor").toMutableSet()
+            val pinned=stringList("pinnedFor").toMutableSet()
+            if(participant?.optBoolean("deleted_for")==true) deleted.add(uid)
+            if(participant?.optBoolean("archived")==true) archived.add(uid)
+            if(participant?.optBoolean("pinned")==true) pinned.add(uid)
+            val unread=longMap("unreadCounts").toMutableMap()
+            if(!unread.containsKey(uid)) unread[uid]=participant?.optLong("unread_count",0L)?:0L
+            Conversation(
+                id=row.optString("id"),isGroup=row.optBoolean("is_group",p.optBoolean("isGroup",false)),
+                groupName=p.optString("groupName").takeIf{it.isNotBlank()},groupPhotoData=p.optString("groupPhotoData").takeIf{it.isNotBlank()},
+                createdByUid=row.optString("created_by_uid").takeIf{it.isNotBlank()},
+                participantUids=stringList("participantUids"),participantNames=stringMap("participantNames"),
+                participantInitials=stringMap("participantInitials"),participantPhotos=stringMap("participantPhotos"),
+                lastMessage=p.optString("lastMessage"),lastSenderUid=p.optString("lastSenderUid"),unreadCounts=unread,
+                deletedFor=deleted.toList(),archivedFor=archived.toList(),pinnedFor=pinned.toList(),
+                lastMessageAt=row.optString("last_message_at").toTimestampOrNull(),
+                createdAt=row.optString("created_at").toTimestampOrNull(),updatedAt=row.optString("updated_at").toTimestampOrNull()
+            )
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
-
     suspend fun markNotificationRead(notifId: String): Result<Unit> {
         val uid = requireUserId()
         return try {
