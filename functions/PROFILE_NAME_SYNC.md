@@ -1,33 +1,42 @@
 # Profile Name Synchronization
 
 ## Source of truth
-The signed-in member's `users/{uid}` document remains the canonical profile. Editing the EMPYR Screen Name in Profile updates `displayName` and `empyrScreenName`; the existing Firebase Auth UID and sign-in flow are unchanged.
+
+Supabase `empyr_app.member_profiles` is the canonical application profile store. Firebase Authentication remains the identity provider; the Firebase UID is the stable `user_id` key used across Supabase tables.
+
+The Android app sends profile edits to the deployed `sync-profile-name` Supabase Edge Function with the signed-in Firebase ID token. The function verifies the token issuer, audience, and UID, then calls the privileged `public.sync_empyr_profile` RPC.
 
 ## Automatic propagation
-The `syncMemberNameAcrossApp` Firestore update trigger mirrors the new screen name into name snapshots used by:
-- Public member directory entries, including legacy deterministic entries without `ownerUid`
-- Birthday directory records
-- Event registration roster entries
-- QR verification token records
-- Announcement author labels and admin roster labels (when the member is an administrator)
-- Birthday greetings authored by the member
+
+The database synchronization RPC updates the canonical profile and applicable name snapshots in:
+
+- Published member directory entries
+- Birthday records and visibility metadata
+- Conversation participant display names and initials
+- Event registration member labels
+- QR verification token labels
 - Community posts and comments authored by the member
-- Conversation participant-name maps and group-chat last-message sender prefixes
 - Chat messages authored by the member
+- Birthday greetings authored by the member
+- Announcement author labels
+- Administrator labels
 
-The trigger uses the Firebase Admin SDK, so client Firestore rules do not need to be loosened. It paginates query results and batches writes below Firestore's 500-write limit.
+The synchronization is performed inside Supabase. The Android client does not receive service-role credentials and does not write protected snapshots directly.
 
-## Intentionally preserved history
-Audit logs, announcement authorship, notification text, and message/comment body text are not rewritten. These are historical content, not live profile labels. Firebase Auth identities, UIDs, roles, membership status, and permissions are not changed.
+## Name-change approvals
 
-## Deployment
-This change is source-only until reviewed and deployed. After the pull request is approved, deploy only the new function from the repository's configured Firebase project/database:
+Ordinary member name changes use `empyr_app.name_change_requests`. The deployed `review-name-change-request` Edge Function verifies the Firebase ID token and checks administrator membership before invoking the review RPC. Direct administrator edits use the corresponding Supabase admin Edge Function.
 
-```bash
-firebase deploy --only functions:syncMemberNameAcrossApp
-```
+## Legacy compatibility
 
-Do not deploy as part of the PR build. Confirm the Firebase project and database before any deployment.
+The old `syncMemberNameAcrossApp` Firestore trigger remains in `functions/index.js` for older app builds that may still write to Firestore. It is not the current Android app's synchronization path.
+
+Do not remove or disable the legacy trigger until old Firestore-writing app versions are retired and the Supabase path has been verified with real Firebase-authenticated requests. Do not deploy changes to the legacy Firebase project as part of the Supabase migration without an explicit cutover plan.
 
 ## Validation
-CI runs `node --check functions/index.js` and the existing Android debug APK build. A live test should use a test account: change its EMPYR Screen Name, then verify the updated labels in directory, birthday list, event roster, QR verification, community feed/comments, and existing chats. Confirm other members' labels and all account permissions remain unchanged.
+
+- Confirm the Android app calls the Supabase Edge Function with the current Firebase ID token.
+- Verify the canonical profile and each applicable snapshot after a test name change.
+- Confirm unrelated members' labels remain unchanged.
+- Confirm admin-only fields and permissions cannot be changed by ordinary members.
+- Test with a real Firebase-authenticated account before marking the end-to-end path complete.
