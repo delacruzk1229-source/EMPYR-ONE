@@ -788,15 +788,9 @@ class EmpyrSocialRepository(
                 .put("replyToSenderUid", replyTo?.senderUid ?: JSONObject.NULL)
                 .put("replyToSenderScreenName", replyTo?.senderScreenName ?: JSONObject.NULL)
                 .put("replyToBody", replyTo?.body?.take(300) ?: JSONObject.NULL)
-            SupabaseRestClient(auth).rpc(
-                "send_empyr_message",
-                JSONObject()
-                    .put("p_message_id", msgId)
-                    .put("p_conversation_id", conv.id)
-                    .put("p_sender_screen_name", senderScreenName.trim().take(100))
-                    .put("p_body", clean)
-                    .put("p_message_payload", messagePayload)
-            )
+            SupabaseProfileSync.sendEmpyrMessage(
+                auth, msgId, conv.id, senderScreenName, clean, messagePayload
+            ).getOrThrow()
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
@@ -840,7 +834,7 @@ class EmpyrSocialRepository(
     suspend fun sendImageMessage(
         conv: Conversation, senderScreenName: String, imageBase64: String, imageGroupId: String? = null
     ): Result<Unit> {
-        val uid = requireUserId()
+        requireUserId()
         val cleanImage = imageBase64.trim()
         if (cleanImage.isEmpty() || cleanImage.length > 360_000) {
             return Result.failure(IllegalArgumentException("Image is too large. Please choose a smaller image."))
@@ -848,20 +842,12 @@ class EmpyrSocialRepository(
         return try {
             ensureConversationDocument(conv)
             val msgId = "msg_${shortId()}"
-            SupabaseRestClient(auth).rpc(
-                "send_empyr_message",
-                JSONObject()
-                    .put("p_message_id", msgId)
-                    .put("p_conversation_id", conv.id)
-                    .put("p_sender_screen_name", senderScreenName.trim().take(100))
-                    .put("p_body", "Photo")
-                    .put(
-                        "p_message_payload",
-                        JSONObject()
-                            .put("imageBase64", cleanImage)
-                            .put("imageGroupId", imageGroupId ?: JSONObject.NULL)
-                    )
-            )
+            val messagePayload = JSONObject()
+                .put("imageBase64", cleanImage)
+                .put("imageGroupId", imageGroupId ?: JSONObject.NULL)
+            SupabaseProfileSync.sendEmpyrMessage(
+                auth, msgId, conv.id, senderScreenName, "Photo", messagePayload
+            ).getOrThrow()
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
