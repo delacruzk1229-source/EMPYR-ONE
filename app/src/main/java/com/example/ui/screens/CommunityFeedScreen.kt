@@ -481,7 +481,7 @@ fun CommunityFeedScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 760.dp)
-                    .background(Color.Black, RoundedCornerShape(12.dp))
+                    .background(Color.Transparent, RoundedCornerShape(12.dp))
                     .pointerInput(fullScreenImageIndex, zoomScale) {
                         detectHorizontalDragGestures(
                             onDragStart = { horizontalDrag = 0f },
