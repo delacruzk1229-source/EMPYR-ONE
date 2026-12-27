@@ -14,6 +14,7 @@ import com.example.data.Conversation
 import com.example.data.DirectoryMember
 import com.example.data.DownloadPortalConfig
 import com.example.data.EmpyrEvent
+import com.example.data.NameChangeRequest
 import com.example.data.EmpyrNotification
 import com.example.data.EmpyrRepository
 import com.example.data.EmpyrSocialRepository
@@ -105,6 +106,20 @@ class EmpyrViewModel(
         val roleAdmin = (profileState as? UiState.Success)?.data?.role == "ADMIN"
         isBootstrappedAdmin || hasAdminDoc || roleAdmin
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), isBootstrappedAdmin)
+
+    val canApproveNameChanges: StateFlow<Boolean> = combine(isAdmin, userProfile) { admin, profileState ->
+        val profile = (profileState as? UiState.Success)?.data
+        val leadership = setOf("FOUNDER", "OFFICER", "CO-FOUNDER", "COMMANDER")
+        admin || profile?.role.equals("ADMIN", ignoreCase = true) ||
+            profile?.position?.trim()?.uppercase() in leadership ||
+            profile?.tier?.trim()?.uppercase() in leadership
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), isBootstrappedAdmin)
+
+    val nameChangeRequests: StateFlow<UiState<List<NameChangeRequest>>> = canApproveNameChanges
+        .flatMapLatest { canApprove ->
+            repository.observeNameChangeRequests(currentUserId, canApprove)
+        }
+        .asUiState("Failed to load name change requests")
 
     val isApprovedMember: StateFlow<Boolean> = combine(isAdmin, userProfile) { admin, profileState ->
         val profile = (profileState as? UiState.Success)?.data
@@ -296,6 +311,19 @@ class EmpyrViewModel(
             _isBusy.value = false
             onResult(result)
             result.onFailure { _statusMessage.tryEmit(friendlyFirestoreMessage(it)) }
+        }
+    }
+
+    fun submitOwnNameChange(field: String, requestedValue: String) {
+        val direct = canApproveNameChanges.value
+        runAction(if (direct) "Name updated." else "Name change request sent for leadership approval.") {
+            repository.submitOwnNameChange(field, requestedValue, currentMemberName(), direct)
+        }
+    }
+
+    fun reviewNameChangeRequest(request: NameChangeRequest, approve: Boolean) {
+        runAction(if (approve) "Name change approved." else "Name change request rejected.") {
+            repository.reviewNameChangeRequest(request, approve, currentMemberName())
         }
     }
 
