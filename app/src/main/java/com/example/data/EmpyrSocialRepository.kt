@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flow
 import java.util.UUID
 import org.json.JSONObject
@@ -625,42 +626,77 @@ class EmpyrSocialRepository(
             kotlinx.coroutines.delay(15_000)
         }
     }
-    fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = flow {
+    fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = kotlinx.coroutines.flow.channelFlow {
         require(requireUserId() == uid) { "Please sign in to view messages." }
-        require(convId.isNotBlank()) { "Conversation not found." }
+        require(convId.matches(Regex("^[a-zA-Z0-9_-]{1,128}$"))) { "Conversation not found." }
         val client = SupabaseRestClient(auth)
-        while (true) {
+        val realtimeConnected = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+        suspend fun loadMessages(): List<ChatMessage> {
             val conversation = client.select("conversations", mapOf("id" to "eq.$convId"), select = "id", limit = 1)
-            if (conversation.length() == 0) {
-                emit(emptyList())
-            } else {
-                val rows = client.select("chat_messages", mapOf("conversation_id" to "eq.$convId"),
-                    order = "created_at.asc", limit = 2000)
-                emit(buildList {
-                    for (i in 0 until rows.length()) {
-                        val row = rows.optJSONObject(i) ?: continue
-                        val p = row.optJSONObject("payload") ?: JSONObject()
-                        val participantArray = p.optJSONArray("participantUids") ?: org.json.JSONArray()
-                        val participants = buildList {
-                            for (j in 0 until participantArray.length()) participantArray.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+            if (conversation.length() == 0) return emptyList()
+            val rows = client.select(
+                "chat_messages",
+                mapOf("conversation_id" to "eq.$convId"),
+                order = "created_at.asc",
+                limit = 2000
+            )
+            return buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val p = row.optJSONObject("payload") ?: JSONObject()
+                    val participantArray = p.optJSONArray("participantUids") ?: org.json.JSONArray()
+                    val participants = buildList {
+                        for (j in 0 until participantArray.length()) {
+                            participantArray.optString(j).takeIf { it.isNotBlank() }?.let(::add)
                         }
-                        add(ChatMessage(
-                            id = row.optString("id"), conversationId = row.optString("conversation_id"),
-                            participantUids = participants, senderUid = row.optString("sender_uid"),
-                            senderScreenName = p.optString("senderScreenName"), body = row.optString("body"),
-                            imageBase64 = p.optString("imageBase64").takeIf { it.isNotBlank() },
-                            imageGroupId = p.optString("imageGroupId").takeIf { it.isNotBlank() },
-                            replyToMessageId = p.optString("replyToMessageId").takeIf { it.isNotBlank() },
-                            replyToSenderUid = p.optString("replyToSenderUid").takeIf { it.isNotBlank() },
-                            replyToSenderScreenName = p.optString("replyToSenderScreenName").takeIf { it.isNotBlank() },
-                            replyToBody = p.optString("replyToBody").takeIf { it.isNotBlank() },
-                            createdAt = row.optString("created_at").toTimestampOrNull(),
-                            editedAt = row.optString("edited_at").toTimestampOrNull()
-                        ))
                     }
-                })
+                    add(ChatMessage(
+                        id = row.optString("id"), conversationId = row.optString("conversation_id"),
+                        participantUids = participants, senderUid = row.optString("sender_uid"),
+                        senderScreenName = p.optString("senderScreenName"), body = row.optString("body"),
+                        imageBase64 = p.optString("imageBase64").takeIf { it.isNotBlank() },
+                        imageGroupId = p.optString("imageGroupId").takeIf { it.isNotBlank() },
+                        replyToMessageId = p.optString("replyToMessageId").takeIf { it.isNotBlank() },
+                        replyToSenderUid = p.optString("replyToSenderUid").takeIf { it.isNotBlank() },
+                        replyToSenderScreenName = p.optString("replyToSenderScreenName").takeIf { it.isNotBlank() },
+                        replyToBody = p.optString("replyToBody").takeIf { it.isNotBlank() },
+                        createdAt = row.optString("created_at").toTimestampOrNull(),
+                        editedAt = row.optString("edited_at").toTimestampOrNull()
+                    ))
+                }
             }
-            kotlinx.coroutines.delay(15_000)
+        }
+
+        send(loadMessages())
+        val realtimeJob = launch {
+            SupabaseRealtimeClient(auth).observeChanges(
+                listOf(
+                    RealtimeSubscription("conversations", "id=eq.$convId"),
+                    RealtimeSubscription("chat_messages", "conversation_id=eq.$convId")
+                )
+            ).collect { signal ->
+                when (signal) {
+                    RealtimeSignal.Connected -> {
+                        realtimeConnected.value = true
+                        send(loadMessages())
+                    }
+                    RealtimeSignal.Changed -> send(loadMessages())
+                    RealtimeSignal.Disconnected -> realtimeConnected.value = false
+                }
+            }
+        }
+        val fallbackJob = launch {
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                kotlinx.coroutines.delay(if (realtimeConnected.value) 60_000L else 15_000L)
+                send(loadMessages())
+            }
+        }
+        try {
+            kotlinx.coroutines.awaitCancellation()
+        } finally {
+            realtimeJob.cancel()
+            fallbackJob.cancel()
         }
     }
     suspend fun openOrCreateConversation(
