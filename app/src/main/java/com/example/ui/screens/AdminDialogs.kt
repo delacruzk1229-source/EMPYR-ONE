@@ -182,7 +182,7 @@ fun ManageMemberDialog(
             title = { Text("Revoke Member Access?", color = MaterialTheme.colorScheme.error) },
             text = {
                 Text(
-                    "This revokes ${member.publicScreenName}'s EMPYR member access by marking the profile SUSPENDED, then removes their directory, birthday, verification, registration, notification, username, and device-token records. Their Firebase sign-in identity remains, and existing private conversation history and participant references are retained. They will no longer qualify as an approved EMPYR member. This action cannot be undone.",
+                    "This revokes ${member.publicScreenName}'s EMPYR member access by marking the profile SUSPENDED, then removes their directory, birthday, verification, registration, notification, username, and device-token records. Their Firebase sign-in identity remains. Existing private conversation history is retained for the remaining participants, while the removed member is taken out of conversation participant lists. They will no longer qualify as an approved EMPYR member. This action cannot be undone.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
