@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -935,6 +936,7 @@ private fun AuthenticatedEmpyrShell(
                                     currentUserId = currentUserId,
                                     conversationsState = conversationsState,
                                     directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
+                                    observeMessages = viewModel::observeMessages,
                                     isRefreshing = isRefreshing,
                                     onRefresh = viewModel::triggerRefresh,
                                     onStartChatWithMember = { member ->
