@@ -3,71 +3,85 @@ package com.empyr.connect.shared.data
 import com.empyr.connect.shared.model.ChatMessage
 import com.empyr.connect.shared.model.Conversation
 import com.empyr.connect.shared.model.DirectoryMember
-import dev.gitlive.firebase.firestore.DocumentSnapshot
-import dev.gitlive.firebase.firestore.FieldValue
-import dev.gitlive.firebase.firestore.FirebaseFirestore
-import dev.gitlive.firebase.firestore.Timestamp
-import dev.gitlive.firebase.firestore.toMilliseconds
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.accept
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
-import kotlinx.serialization.Serializable
+import kotlinx.coroutines.flow.flow
+import kotlinx.datetime.Instant
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlin.random.Random
 
-@Serializable
-private data class MessageWrite(
-    val conversationId: String,
-    val participantUids: List<String>,
-    val senderUid: String,
-    val senderScreenName: String,
-    val body: String,
-    val createdAt: FieldValue = FieldValue.serverTimestamp,
-)
-
-@Serializable
-private data class GroupConversationWrite(
-    val isGroup: Boolean,
-    val groupName: String,
-    val createdByUid: String,
-    val participantUids: List<String>,
-    val participantNames: Map<String, String>,
-    val participantInitials: Map<String, String>,
-    val participantPhotos: Map<String, String>,
-    val lastMessage: String,
-    val lastSenderUid: String,
-    val unreadCounts: Map<String, Long>,
-    val deletedFor: List<String>,
-    val createdAt: FieldValue = FieldValue.serverTimestamp,
-    val updatedAt: FieldValue = FieldValue.serverTimestamp,
-)
-
 /**
- * Shared Firestore messaging adapter for Android, iOS, Windows, and macOS.
- * It uses the existing conversations/{id}/messages/{id} document layout.
+ * Shared Supabase messaging adapter for the multiplatform messaging surface.
+ * Firebase Authentication remains the identity provider; all conversation and
+ * message reads/writes go through Supabase PostgREST and the Firebase-JWT RLS rules.
  */
 class SharedMessagingRepository(
-    private val db: FirebaseFirestore = EmpyrFirebase.firestore(),
+    private val supabaseUrl: String = SUPABASE_URL,
+    private val publishableKey: String = SUPABASE_PUBLISHABLE_KEY,
+    private val http: HttpClient = createEmpyrHttpClient(),
 ) {
-    fun observeConversations(uid: String): Flow<List<Conversation>> =
-        db.collection(FirestoreSchema.CONVERSATIONS)
-            .where { "participantUids" contains uid }
-            .snapshots
-            .map { snapshot ->
-                snapshot.documents
-                    .map(::toConversation)
+    fun observeConversations(uid: String): Flow<List<Conversation>> = flow {
+        require(uid.isNotBlank()) { "A signed-in member is required." }
+        while (true) {
+            emit(
+                requestJson(
+                    path = "conversations",
+                    query = mapOf(
+                        "select" to "*",
+                        "payload->participantUids" to "cs.{$uid}",
+                        "order" to "updated_at.desc",
+                    ),
+                ).asArray().mapNotNull { it.asObjectOrNull()?.let(::toConversation) }
                     .filter { uid !in it.deletedFor }
-                    .sortedByDescending { it.lastMessageAtEpochMillis ?: it.updatedAtEpochMillis ?: 0L }
-            }
+                    .sortedByDescending { it.lastMessageAtEpochMillis ?: it.updatedAtEpochMillis ?: it.createdAtEpochMillis ?: 0L }
+            )
+            delay(POLL_INTERVAL_MS)
+        }
+    }
 
-    fun observeMessages(uid: String, conversationId: String): Flow<List<ChatMessage>> =
-        db.collection(FirestoreSchema.CONVERSATIONS)
-            .document(conversationId)
-            .collection(FirestoreSchema.MESSAGES)
-            .where { "participantUids" contains uid }
-            .snapshots
-            .map { snapshot ->
-                snapshot.documents.map(::toChatMessage)
-                    .sortedBy { it.createdAtEpochMillis ?: Long.MAX_VALUE }
-            }
+    fun observeMessages(uid: String, conversationId: String): Flow<List<ChatMessage>> = flow {
+        require(uid.isNotBlank()) { "A signed-in member is required." }
+        require(conversationId.isNotBlank()) { "Conversation ID is required." }
+        while (true) {
+            emit(
+                requestJson(
+                    path = "chat_messages",
+                    query = mapOf(
+                        "select" to "*",
+                        "conversation_id" to "eq.$conversationId",
+                        "order" to "created_at.asc",
+                    ),
+                ).asArray().mapNotNull { it.asObjectOrNull()?.let(::toChatMessage) }
+            )
+            delay(POLL_INTERVAL_MS)
+        }
+    }
 
     suspend fun sendMessage(
         conversation: Conversation,
@@ -77,38 +91,22 @@ class SharedMessagingRepository(
     ) {
         val clean = body.trim().take(2000)
         require(clean.isNotEmpty()) { "Message cannot be empty." }
-        require(senderUid in conversation.participantUids) { "You are no longer a member of this conversation." }
-
-        val messageId = "msg_${newId()}"
-        db.collection(FirestoreSchema.CONVERSATIONS)
-            .document(conversation.id)
-            .collection(FirestoreSchema.MESSAGES)
-            .document(messageId)
-            .set(MessageWrite(
-                conversationId = conversation.id,
-                participantUids = conversation.participantUids,
-                senderUid = senderUid,
-                senderScreenName = senderScreenName.take(100),
-                body = clean,
-            ))
-
-        val unread = conversation.unreadCounts.toMutableMap()
-        conversation.participantUids.forEach { participant ->
-            unread[participant] = if (participant == senderUid) 0L else (unread[participant] ?: 0L) + 1L
+        require(senderUid in conversation.participantUids) {
+            "You are no longer a member of this conversation."
         }
-        val preview = if (conversation.isGroup) {
-            "${senderScreenName.take(24)}: ${clean.take(150)}"
-        } else {
-            clean.take(180)
-        }
-        db.collection(FirestoreSchema.CONVERSATIONS).document(conversation.id).updateFields {
-            "lastMessage" to preview
-            "lastSenderUid" to senderUid
-            "lastMessageAt" to FieldValue.serverTimestamp
-            "unreadCounts" to unread
-            "deletedFor" to emptyList<String>()
-            "updatedAt" to FieldValue.serverTimestamp
-        }
+        val result = requestJson(
+            path = "rpc/send_empyr_message",
+            method = HttpMethod.Post,
+            profile = "public",
+            body = buildJsonObject {
+                put("p_message_id", JsonPrimitive("msg_${newId()}"))
+                put("p_conversation_id", JsonPrimitive(conversation.id))
+                put("p_sender_screen_name", JsonPrimitive(senderScreenName.take(100)))
+                put("p_body", JsonPrimitive(clean))
+                put("p_message_payload", JsonObject(emptyMap()))
+            },
+        )
+        if (result !is JsonObject) error("Supabase did not confirm the message.")
     }
 
     suspend fun createGroupConversation(
@@ -128,37 +126,69 @@ class SharedMessagingRepository(
         require(additions.isNotEmpty()) { "Select at least one member for the group chat." }
 
         val participantIds = (listOf(creatorUid) + additions.map { it.ownerUid }).distinct().sorted()
-        val names = mutableMapOf<String, String>(creatorUid to creatorScreenName.take(100))
-        val initials = mutableMapOf<String, String>(creatorUid to creatorInitials.take(4))
-        val photos = mutableMapOf<String, String>(creatorUid to creatorPhotoData.orEmpty())
-        val unread = mutableMapOf<String, Long>(creatorUid to 0L)
+        val names = mutableMapOf(creatorUid to creatorScreenName.take(100))
+        val initials = mutableMapOf(creatorUid to creatorInitials.take(4))
+        val photos = mutableMapOf(creatorUid to creatorPhotoData.orEmpty())
         additions.forEach { member ->
             names[member.ownerUid] = (member.empyrScreenName?.takeIf { it.isNotBlank() } ?: member.fullName).take(100)
             initials[member.ownerUid] = member.avatarInitials.ifBlank { "EM" }.take(4)
             photos[member.ownerUid] = member.photoData.orEmpty()
-            unread[member.ownerUid] = 0L
         }
 
         val id = "grp_${newId()}"
-        db.collection(FirestoreSchema.CONVERSATIONS).document(id).set(
-            GroupConversationWrite(
-                isGroup = true,
-                groupName = cleanName,
-                createdByUid = creatorUid,
-                participantUids = participantIds,
-                participantNames = names,
-                participantInitials = initials,
-                participantPhotos = photos,
-                lastMessage = "${creatorScreenName.take(24)} created the group $cleanName",
-                lastSenderUid = creatorUid,
-                unreadCounts = unread,
-                deletedFor = emptyList(),
-            )
+        val payload = buildJsonObject {
+            put("isGroup", JsonPrimitive(true))
+            put("groupName", JsonPrimitive(cleanName))
+            put("groupPhotoData", groupPhotoData?.let(::JsonPrimitive) ?: JsonNull)
+            put("createdByUid", JsonPrimitive(creatorUid))
+            put("participantUids", JsonArray(participantIds.map(::JsonPrimitive)))
+            put("participantNames", names.toJsonObject())
+            put("participantInitials", initials.toJsonObject())
+            put("participantPhotos", photos.toJsonObject())
+            put("lastMessage", JsonPrimitive("${creatorScreenName.take(24)} created the group $cleanName"))
+            put("lastSenderUid", JsonPrimitive(creatorUid))
+            put("unreadCounts", participantIds.associateWith { JsonPrimitive(0) }.toJsonObject())
+            put("deletedFor", JsonArray(emptyList()))
+            put("archivedFor", JsonArray(emptyList()))
+            put("pinnedFor", JsonArray(emptyList()))
+        }
+        requestJson(
+            path = "conversations",
+            method = HttpMethod.Post,
+            body = buildJsonObject {
+                put("id", JsonPrimitive(id))
+                put("is_group", JsonPrimitive(true))
+                put("created_by_uid", JsonPrimitive(creatorUid))
+                put("payload", payload)
+            },
         )
-        if (!groupPhotoData.isNullOrBlank()) {
-            db.collection(FirestoreSchema.CONVERSATIONS).document(id).updateFields {
-                "groupPhotoData" to groupPhotoData
+
+        try {
+            val participantRows = JsonArray(
+                participantIds.map { uid ->
+                    buildJsonObject {
+                        put("conversation_id", JsonPrimitive(id))
+                        put("user_id", JsonPrimitive(uid))
+                        put("display_name", JsonPrimitive(names[uid].orEmpty()))
+                        put("initials", JsonPrimitive(initials[uid].orEmpty()))
+                        put("photo_data", JsonPrimitive(photos[uid].orEmpty()))
+                        put("unread_count", JsonPrimitive(0))
+                        put("deleted_for", JsonPrimitive(false))
+                        put("archived", JsonPrimitive(false))
+                        put("pinned", JsonPrimitive(false))
+                    }
+                }
+            )
+            requestJson("conversation_participants", HttpMethod.Post, body = participantRows)
+        } catch (error: Exception) {
+            runCatching {
+                requestJson(
+                    "conversations",
+                    HttpMethod.Delete,
+                    query = mapOf("id" to "eq.$id"),
+                )
             }
+            throw error
         }
         return id
     }
@@ -168,42 +198,17 @@ class SharedMessagingRepository(
         callerUid: String,
         members: List<DirectoryMember>,
     ) {
-        val ref = db.collection(FirestoreSchema.CONVERSATIONS).document(conversationId)
-        val additions = members.filter { it.ownerUid.isNotBlank() && it.ownerUid != callerUid }
-            .distinctBy { it.ownerUid }
-        require(additions.isNotEmpty()) { "Select at least one new member." }
-
-        db.runTransaction {
-            val snapshot = get(ref)
-            require(snapshot.exists) { "This group chat could not be found." }
-            val conversation = toConversation(snapshot)
-            require(conversation.isGroup || conversation.groupName != null || conversationId.startsWith("grp_")) {
-                "Members can only be added to group chats."
-            }
-            require(callerUid in conversation.participantUids) { "You must be a member of this group to add people." }
-
-            val newMembers = additions.filter { it.ownerUid !in conversation.participantUids }
-            require(newMembers.isNotEmpty()) { "All selected members are already in this group." }
-            val ids = (conversation.participantUids + newMembers.map { it.ownerUid }).distinct()
-            val names = conversation.participantNames.toMutableMap()
-            val initials = conversation.participantInitials.toMutableMap()
-            val photos = conversation.participantPhotos.toMutableMap()
-            val unread = conversation.unreadCounts.toMutableMap()
-            newMembers.forEach { member ->
-                names[member.ownerUid] = (member.empyrScreenName?.takeIf { it.isNotBlank() } ?: member.fullName).take(100)
-                initials[member.ownerUid] = member.avatarInitials.ifBlank { "EM" }.take(4)
-                photos[member.ownerUid] = member.photoData.orEmpty()
-                unread[member.ownerUid] = 0L
-            }
-            updateFields(ref) {
-                "participantUids" to ids
-                "participantNames" to names
-                "participantInitials" to initials
-                "participantPhotos" to photos
-                "unreadCounts" to unread
-                "updatedAt" to FieldValue.serverTimestamp
-            }
-        }
+        val targets = members.filter { it.ownerUid.isNotBlank() && it.ownerUid != callerUid }
+            .distinctBy { it.ownerUid }.map { it.ownerUid }
+        require(targets.isNotEmpty()) { "Select at least one new member." }
+        callFunction(
+            "manage-group-members",
+            buildJsonObject {
+                put("conversationId", JsonPrimitive(conversationId))
+                put("action", JsonPrimitive("ADD"))
+                put("targetUids", JsonArray(targets.map(::JsonPrimitive)))
+            },
+        )
     }
 
     suspend fun removeGroupMember(
@@ -214,97 +219,178 @@ class SharedMessagingRepository(
         require(memberUid.isNotBlank() && memberUid != callerUid) {
             "Select another member to remove."
         }
-        val ref = db.collection(FirestoreSchema.CONVERSATIONS).document(conversationId)
-        db.runTransaction {
-            val snapshot = get(ref)
-            require(snapshot.exists) { "This group chat could not be found." }
-            val conversation = toConversation(snapshot)
-            require(conversation.isGroup || conversation.groupName != null || conversationId.startsWith("grp_")) {
-                "Members can only be removed from group chats."
-            }
-            require(callerUid in conversation.participantUids) { "You must be a member of this group." }
-            require(memberUid in conversation.participantUids) { "That member is no longer in this group." }
-
-            updateFields(ref) {
-                "participantUids" to (conversation.participantUids - memberUid)
-                "participantNames" to (conversation.participantNames - memberUid)
-                "participantInitials" to (conversation.participantInitials - memberUid)
-                "participantPhotos" to (conversation.participantPhotos - memberUid)
-                "unreadCounts" to (conversation.unreadCounts - memberUid)
-                "updatedAt" to FieldValue.serverTimestamp
-            }
-        }
+        callFunction(
+            "manage-group-members",
+            buildJsonObject {
+                put("conversationId", JsonPrimitive(conversationId))
+                put("action", JsonPrimitive("REMOVE"))
+                put("targetUids", JsonArray(listOf(JsonPrimitive(memberUid))))
+            },
+        )
     }
 
     /**
-     * Remove a deleted account from every group/direct conversation it joined.
-     * Call this from the trusted member-deletion flow before deleting its profile.
+     * This trusted operation now uses the Supabase member-cleanup Edge Function.
+     * It requires an administrator Firebase identity and never edits Firestore.
      */
     suspend fun removeDeletedAccountFromConversations(deletedUid: String) {
-        require(deletedUid.isNotBlank())
-        val matches = db.collection(FirestoreSchema.CONVERSATIONS)
-            .where { "participantUids" contains deletedUid }
-            .get()
-            .documents
+        require(deletedUid.isNotBlank()) { "A member account is required." }
+        callFunction(
+            "admin-delete-member",
+            buildJsonObject { put("targetUid", JsonPrimitive(deletedUid)) },
+        )
+    }
 
-        matches.forEach { match ->
-            val ref = db.collection(FirestoreSchema.CONVERSATIONS).document(match.id)
-            db.runTransaction {
-                val fresh = get(ref)
-                if (!fresh.exists) return@runTransaction
-                val conversation = toConversation(fresh)
-                updateFields(ref) {
-                    "participantUids" to (conversation.participantUids - deletedUid)
-                    "participantNames" to (conversation.participantNames - deletedUid)
-                    "participantInitials" to (conversation.participantInitials - deletedUid)
-                    "participantPhotos" to (conversation.participantPhotos - deletedUid)
-                    "unreadCounts" to (conversation.unreadCounts - deletedUid)
-                    "deletedFor" to (conversation.deletedFor - deletedUid)
-                    "updatedAt" to FieldValue.serverTimestamp
-                }
+    suspend fun updateGroupDetails(conversationId: String, groupName: String, groupPhotoData: String?) {
+        val cleanName = groupName.trim().take(60)
+        require(cleanName.isNotEmpty()) { "Group name cannot be empty." }
+        val rows = requestJson(
+            "conversations",
+            query = mapOf("id" to "eq.$conversationId", "select" to "*", "limit" to "1"),
+        ).asArray()
+        val row = rows.firstOrNull()?.asObjectOrNull() ?: error("Conversation not found.")
+        val payload = row["payload"].asObjectOrNull()?.toMutableMap() ?: mutableMapOf()
+        payload["groupName"] = JsonPrimitive(cleanName)
+        payload["groupPhotoData"] = JsonPrimitive(groupPhotoData?.takeIf { it.isNotBlank() }.orEmpty())
+        requestJson(
+            "conversations",
+            HttpMethod.Patch,
+            query = mapOf("id" to "eq.$conversationId"),
+            body = buildJsonObject {
+                put("payload", JsonObject(payload))
+            },
+        )
+    }
+
+    fun close() {
+        http.close()
+    }
+
+    private suspend fun callFunction(name: String, body: JsonObject) {
+        val token = firebaseToken()
+        val response = http.request("${supabaseUrl.trimEnd('/')}/functions/v1/$name") {
+            method = HttpMethod.Post
+            header("apikey", publishableKey)
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(Json.encodeToString(JsonObject.serializer(), body))
+        }
+        val text = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            val message = runCatching { Json.parseToJsonElement(text).asObjectOrNull()?.string("error") }.getOrNull()
+            error(message ?: "Supabase function $name failed (HTTP ${response.status.value}).")
+        }
+        val result = runCatching { Json.parseToJsonElement(text).asObjectOrNull() }.getOrNull()
+        if (result?.boolean("ok") != true) error("Supabase function $name did not confirm the request.")
+    }
+
+    private suspend fun requestJson(
+        path: String,
+        method: HttpMethod = HttpMethod.Get,
+        query: Map<String, String> = emptyMap(),
+        body: JsonElement? = null,
+        profile: String = "empyr_app",
+    ): JsonElement {
+        val token = firebaseToken()
+        val response = http.request("${supabaseUrl.trimEnd('/')}/rest/v1/$path") {
+            this.method = method
+            header("apikey", publishableKey)
+            header(HttpHeaders.Authorization, "Bearer $token")
+            header("Accept-Profile", profile)
+            if (method != HttpMethod.Get) {
+                header("Content-Profile", profile)
+                header("Prefer", "return=representation")
+            }
+            accept(ContentType.Application.Json)
+            query.forEach { (key, value) -> parameter(key, value) }
+            if (body != null) {
+                contentType(ContentType.Application.Json)
+                setBody(Json.encodeToString(JsonElement.serializer(), body))
             }
         }
+        val responseText = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            val detail = runCatching {
+                Json.parseToJsonElement(responseText).asObjectOrNull()?.let {
+                    it.string("message") ?: it.string("details") ?: it.string("hint")
+                }
+            }.getOrNull()
+            error(detail ?: "Supabase request failed (HTTP ${response.status.value}).")
+        }
+        return if (responseText.isBlank()) JsonNull else Json.parseToJsonElement(responseText)
     }
 
-    private fun toConversation(document: DocumentSnapshot): Conversation {
-        fun timestamp(field: String): Long? =
-            runCatching { document.get<Timestamp?>(field)?.toMilliseconds()?.toLong() }.getOrNull()
+    private suspend fun firebaseToken(): String =
+        Firebase.auth.currentUser?.getIdToken(false)?.token
+            ?.takeIf { it.isNotBlank() }
+            ?: error("Please sign in to continue.")
 
+    private fun toConversation(row: JsonObject): Conversation {
+        val payload = row["payload"].asObjectOrNull() ?: JsonObject(emptyMap())
         return Conversation(
-            id = document.id,
-            isGroup = runCatching { document.get<Boolean>("isGroup") }.getOrDefault(false),
-            groupName = runCatching { document.get<String?>("groupName") }.getOrNull(),
-            groupPhotoData = runCatching { document.get<String?>("groupPhotoData") }.getOrNull(),
-            createdByUid = runCatching { document.get<String?>("createdByUid") }.getOrNull(),
-            participantUids = runCatching { document.get<List<String>>("participantUids") }.getOrDefault(emptyList()),
-            participantNames = runCatching { document.get<Map<String, String>>("participantNames") }.getOrDefault(emptyMap()),
-            participantInitials = runCatching { document.get<Map<String, String>>("participantInitials") }.getOrDefault(emptyMap()),
-            participantPhotos = runCatching { document.get<Map<String, String>>("participantPhotos") }.getOrDefault(emptyMap()),
-            lastMessage = runCatching { document.get<String>("lastMessage") }.getOrDefault(""),
-            lastSenderUid = runCatching { document.get<String>("lastSenderUid") }.getOrDefault(""),
-            unreadCounts = runCatching { document.get<Map<String, Long>>("unreadCounts") }.getOrDefault(emptyMap()),
-            deletedFor = runCatching { document.get<List<String>>("deletedFor") }.getOrDefault(emptyList()),
-            lastMessageAtEpochMillis = timestamp("lastMessageAt"),
-            createdAtEpochMillis = timestamp("createdAt"),
-            updatedAtEpochMillis = timestamp("updatedAt"),
+            id = row.string("id").orEmpty(),
+            isGroup = row.boolean("is_group") ?: payload.boolean("isGroup") ?: false,
+            groupName = payload.string("groupName"),
+            groupPhotoData = payload.string("groupPhotoData"),
+            createdByUid = row.string("created_by_uid") ?: payload.string("createdByUid"),
+            participantUids = payload.stringList("participantUids"),
+            participantNames = payload.stringMap("participantNames"),
+            participantInitials = payload.stringMap("participantInitials"),
+            participantPhotos = payload.stringMap("participantPhotos"),
+            lastMessage = payload.string("lastMessage").orEmpty(),
+            lastSenderUid = payload.string("lastSenderUid").orEmpty(),
+            unreadCounts = payload.longMap("unreadCounts"),
+            deletedFor = payload.stringList("deletedFor"),
+            lastMessageAtEpochMillis = row.string("last_message_at").toEpochMillisOrNull(),
+            createdAtEpochMillis = row.string("created_at").toEpochMillisOrNull(),
+            updatedAtEpochMillis = row.string("updated_at").toEpochMillisOrNull(),
         )
     }
 
-    private fun toChatMessage(document: DocumentSnapshot): ChatMessage {
-        val createdAt = runCatching {
-            document.get<Timestamp?>("createdAt")?.toMilliseconds()?.toLong()
-        }.getOrNull()
+    private fun toChatMessage(row: JsonObject): ChatMessage {
+        val payload = row["payload"].asObjectOrNull() ?: JsonObject(emptyMap())
         return ChatMessage(
-            id = document.id,
-            conversationId = runCatching { document.get<String>("conversationId") }.getOrDefault(""),
-            participantUids = runCatching { document.get<List<String>>("participantUids") }.getOrDefault(emptyList()),
-            senderUid = runCatching { document.get<String>("senderUid") }.getOrDefault(""),
-            senderScreenName = runCatching { document.get<String>("senderScreenName") }.getOrDefault(""),
-            body = runCatching { document.get<String>("body") }.getOrDefault(""),
-            createdAtEpochMillis = createdAt,
+            id = row.string("id").orEmpty(),
+            conversationId = row.string("conversation_id") ?: payload.string("conversationId").orEmpty(),
+            participantUids = payload.stringList("participantUids"),
+            senderUid = row.string("sender_uid") ?: payload.string("senderUid").orEmpty(),
+            senderScreenName = payload.string("senderScreenName").orEmpty(),
+            body = row.string("body") ?: payload.string("body").orEmpty(),
+            createdAtEpochMillis = row.string("created_at").toEpochMillisOrNull(),
         )
     }
+
+    private fun Map<String, String>.toJsonObject(): JsonObject =
+        JsonObject(mapValues { JsonPrimitive(it.value) })
+
+    private fun Map<String, JsonPrimitive>.toJsonObject(): JsonObject = JsonObject(this)
+
+    private fun JsonElement?.asArray(): JsonArray = this as? JsonArray ?: JsonArray(emptyList())
+    private fun JsonElement?.asObjectOrNull(): JsonObject? = this as? JsonObject
+    private fun JsonObject.string(key: String): String? =
+        (this[key] as? JsonPrimitive)?.contentOrNull
+    private fun JsonObject.boolean(key: String): Boolean? =
+        (this[key] as? JsonPrimitive)?.booleanOrNull
+    private fun JsonObject.stringList(key: String): List<String> =
+        (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+    private fun JsonObject.stringMap(key: String): Map<String, String> =
+        (this[key] as? JsonObject)?.mapNotNull { (k, v) ->
+            (v as? JsonPrimitive)?.contentOrNull?.let { k to it }
+        }?.toMap().orEmpty()
+    private fun JsonObject.longMap(key: String): Map<String, Long> =
+        (this[key] as? JsonObject)?.mapNotNull { (k, v) ->
+            (v as? JsonPrimitive)?.longOrNull?.let { k to it }
+        }?.toMap().orEmpty()
+
+    private fun String?.toEpochMillisOrNull(): Long? =
+        this?.let { runCatching { Instant.parse(it).toEpochMilliseconds() }.getOrNull() }
 
     private fun newId(): String =
         Random.nextLong().toULong().toString(16).padStart(16, '0')
+
+    companion object {
+        private const val SUPABASE_URL = "https://zdcwyzkkhkhzsykrkwwy.supabase.co"
+        private const val SUPABASE_PUBLISHABLE_KEY = "sb_publishable_VoZRNB-cmtqN2IsHwT9ctg_r-l0IQRi"
+        private const val POLL_INTERVAL_MS = 15_000L
+    }
 }
