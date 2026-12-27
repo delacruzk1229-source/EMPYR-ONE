@@ -4,11 +4,11 @@ import com.empyr.connect.shared.model.*
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Cross-platform contract for the features already present in the Android app.
+ * Cross-platform contract for the EMPYR CONNECT application data layer.
  *
- * Native implementations must preserve the current Firestore collection names,
- * document IDs, field names, query filters, ordering, and security-rule behavior.
- * This interface is a contract only; no platform adapter is claimed complete yet.
+ * Native implementations must preserve Supabase table names, row identifiers,
+ * JSON payload fields, query filters, ordering, and Firebase-JWT RLS behavior.
+ * This interface remains a contract; it does not itself provide a data adapter.
  */
 interface EmpyrDataContract {
     fun observeCurrentUserProfile(uid: String): Flow<UserProfile?>
