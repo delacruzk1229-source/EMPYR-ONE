@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.example.data.EventPhotoUploader
+
 import com.example.ui.theme.empyrGoldTextColor
 import com.example.ui.theme.empyrPrimaryTextColor
 import com.example.ui.theme.empyrIvoryTextColor
@@ -341,8 +348,23 @@ fun PublishAnnouncementDialog(
 fun CreateEventDialog(
     starships: List<Starship>,
     onDismiss: () -> Unit,
-    onCreate: (title: String, desc: String, date: String, time: String, location: String, category: String, starshipId: String, capacity: Long, dressCode: String) -> Unit
+    onCreate: (title: String, desc: String, date: String, time: String, location: String, category: String, starshipId: String, capacity: Long, dressCode: String, photoUrl: String) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var photoUrl by remember { mutableStateOf("") }
+    var uploadingPhoto by remember { mutableStateOf(false) }
+    var photoError by remember { mutableStateOf<String?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            uploadingPhoto = true
+            photoError = null
+            runCatching { EventPhotoUploader.upload(context, uri) }
+                .onSuccess { photoUrl = it }
+                .onFailure { photoError = it.message ?: "Photo upload failed." }
+            uploadingPhoto = false
+        }
+    }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var selectedDateMillis by remember { mutableStateOf(empyrDateMillis(2027, 6, 12)) }
@@ -380,14 +402,21 @@ fun CreateEventDialog(
                     OutlinedTextField(dressCode, { dressCode = it }, label = { Text("Dress Code") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(description, { description = it }, label = { Text("Description") }, maxLines = 3, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                Text("EVENT PHOTO", color = empyrGoldTextColor())
+                TextButton(onClick = { photoPicker.launch("image/*") }, enabled = !uploadingPhoto) {
+                    Text(if (uploadingPhoto) "UPLOADING PHOTO..." else if (photoUrl.isBlank()) "ADD EVENT PHOTO" else "CHANGE EVENT PHOTO", color = empyrGoldTextColor())
+                }
+                if (photoUrl.isNotBlank()) Text("Photo uploaded and attached.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                photoError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                Text("JPG, PNG, or WEBP • Max 5 MB", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Text("CATEGORY", color = empyrGoldTextColor())
                 ChipSelectRow(listOf("SUMMIT", "GALA", "BRIEFING", "WORKSHOP", "FELLOWSHIP"), category) { category = it }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = title.trim().length >= 2 && location.isNotBlank() && selectedDateMillis != null,
-                onClick = { onCreate(title, description, dateLabel, timeLabel, location, category, starshipId, capacity.toLongOrNull() ?: 100L, dressCode) }
+                enabled = title.trim().length >= 2 && location.isNotBlank() && selectedDateMillis != null && !uploadingPhoto,
+                onClick = { onCreate(title, description, dateLabel, timeLabel, location, category, starshipId, capacity.toLongOrNull() ?: 100L, dressCode, photoUrl) }
             ) { Text("CREATE", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
