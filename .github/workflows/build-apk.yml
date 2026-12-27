@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - main
+      - feature/in-app-updater
       - feature/app-improvements
       - fix/message-avatars-group-name-birthdays
       - kmp-native-cross-platform
@@ -103,6 +104,9 @@ jobs:
           fi
 
       - name: Build EMPYR CONNECT APK
+        env:
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
@@ -116,11 +120,31 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk EMPYR-CONNECT.apk
           ls -lh EMPYR-CONNECT.apk
 
+      - name: Generate in-app update manifest
+        env:
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          APK_SHA256=$(sha256sum EMPYR-CONNECT.apk | awk '{print $1}')
+          cat > update.json <<EOF
+          {
+            "versionCode": ${APP_VERSION_CODE},
+            "versionName": "${APP_VERSION_NAME}",
+            "apkUrl": "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/latest/download/EMPYR-CONNECT.apk",
+            "sha256": "${APK_SHA256}",
+            "releaseNotes": "The latest EMPYR CONNECT improvements and fixes.",
+            "mandatory": false
+          }
+          EOF
+          cat update.json
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: EMPYR-CONNECT-APK
-          path: EMPYR-CONNECT.apk
+          path: |
+            EMPYR-CONNECT.apk
+            update.json
           retention-days: 30
 
       - name: Publish GitHub Release
@@ -131,5 +155,9 @@ jobs:
           name: "EMPYR CONNECT (Latest Android APK)"
           body: |
             Download EMPYR-CONNECT.apk to install EMPYR CONNECT on Android.
-          files: EMPYR-CONNECT.apk
+          files: |
+            EMPYR-CONNECT.apk
+            update.json
+          overwrite_files: true
+          fail_on_unmatched_files: true
           make_latest: true

@@ -16,8 +16,10 @@ android {
     applicationId = "com.aistudio.empyrone.qxrvkm"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    // CI supplies a monotonically increasing version for each published APK.
+    // Local builds retain the safe baseline version unless explicitly overridden.
+    versionCode = (System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1).coerceAtLeast(1)
+    versionName = System.getenv("APP_VERSION_NAME") ?: "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
