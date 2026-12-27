@@ -114,14 +114,11 @@ class EmpyrRepository(
             rows.optJSONObject(0)?.let(::profileFromRow)
         }
 
-    fun observeIsAdminDoc(uid: String): Flow<Boolean> = flow {
-        require(requireUserId() == uid) { "Please sign in to verify administrator access." }
-        val client = SupabaseRestClient(auth)
-        while (true) {
-            emit(client.select("admins", mapOf("user_id" to "eq.$uid"), limit = 1).length() > 0)
-            kotlinx.coroutines.delay(15_000)
+    fun observeIsAdminDoc(uid: String): Flow<Boolean> =
+        observeRealtimeCollection(listOf(RealtimeSubscription("admins", "user_id=eq.$uid"))) {
+            require(requireUserId() == uid) { "Please sign in to verify administrator access." }
+            SupabaseRestClient(auth).select("admins", mapOf("user_id" to "eq.$uid"), limit = 1).length() > 0
         }
-    }
 
     fun observeAllUsers(uid: String): Flow<List<UserProfile>> =
         observeRealtimeCollection(listOf(RealtimeSubscription("member_profiles"))) {
