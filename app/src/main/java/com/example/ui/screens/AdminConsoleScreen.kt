@@ -160,12 +160,11 @@ fun AdminConsoleScreen(
             onBack = onBack
         )
 
-        EmpyrSurfaceCard(featured = true) {
+        EmpyrSurfaceCard(featured = false) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = "Quick Actions")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedGoldButton(text = "New Starship", icon = Icons.Default.Add, onClick = { showCreateStarship = true }, modifier = Modifier.weight(1f))
-                    OutlinedGoldButton(text = "Broadcast", icon = Icons.Default.Add, onClick = { showPublishAnnouncement = true }, modifier = Modifier.weight(1f))
+                    OutlinedGoldButton(text = "Broadcast", icon = Icons.Default.Add, onClick = { showPublishAnnouncement = true }, modifier = Modifier.fillMaxWidth())
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedGoldButton(text = "New Event", icon = Icons.Default.Add, onClick = { showCreateEvent = true }, modifier = Modifier.weight(1f))
@@ -242,14 +241,6 @@ fun AdminConsoleScreen(
                 }
 
                 "STARSHIPS" -> {
-                    item {
-                        MetallicGoldButton(
-                            text = "Charter New Starship",
-                            icon = Icons.Default.Add,
-                            onClick = { showCreateStarship = true },
-                            modifier = Modifier.fillMaxWidth().testTag("admin_new_starship_btn")
-                        )
-                    }
                     items(starships, key = { it.id }) { ship ->
                         EmpyrSurfaceCard {
                             Row(
@@ -387,7 +378,7 @@ fun AdminConsoleScreen(
 
                 "HONORS & DOCS" -> {
                     item {
-                        EmpyrSurfaceCard(featured = true) {
+                        EmpyrSurfaceCard(featured = false) {
                             SectionHeader(title = "Recognition & Governance")
                             Spacer(Modifier.height(12.dp))
                             MetallicGoldButton(
