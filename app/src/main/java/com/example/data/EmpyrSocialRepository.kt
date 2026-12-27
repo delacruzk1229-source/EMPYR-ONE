@@ -231,80 +231,12 @@ class EmpyrSocialRepository(
 
     // --- QR MEMBERSHIP VERIFICATION ---
 
-    suspend fun fetchVerificationToken(token: String): Result<VerificationTokenRecord?> {
-        val clean = token.trim().removePrefix("empyrconnect://verify/").trim()
-        if (clean.isBlank()) return Result.success(null)
-        val path = "verificationTokens/$clean"
-        return try {
-            val snap = db.collection("verificationTokens").document(clean).get().await()
-            val rec = if (snap.exists()) {
-                snap.toObject(VerificationTokenRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            } else null
-            Result.success(rec)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.GET, path)
-            Result.failure(e)
-        }
-    }
-
+    suspend fun fetchVerificationToken(token: String): Result<VerificationTokenRecord?> =
+        SupabaseProfileSync.fetchVerificationToken(auth, token)
     suspend fun syncVerificationTokenForUser(profile: UserProfile): Result<String> {
         val uid = profile.userId.ifBlank { requireUserId() }
-        val token = profile.verificationToken?.takeIf { it.isNotBlank() }
-            ?: "tok_${uid.take(12).replace(Regex("[^a-zA-Z0-9]"), "")}_${shortId().take(8)}"
-        val path = "verificationTokens/$token"
-        return try {
-            val ref = db.collection("verificationTokens").document(token)
-            val existing = ref.get().await()
-            val isValid = profile.isApprovedMember
-            if (existing.exists()) {
-                ref.update(
-                    mapOf(
-                        "empyrScreenName" to profile.publicScreenName.take(100),
-                        "memberId" to profile.memberId.take(40),
-                        "membershipStatus" to profile.membershipStatus,
-                        "starshipName" to OFFICIAL_STARSHIP_NAME,
-                        "position" to profile.position.ifBlank { "Member" }.take(100),
-                        "avatarInitials" to profile.avatarInitials.ifBlank { "EM" }.take(4),
-                        "valid" to isValid,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } else {
-                ref.set(
-                    mapOf(
-                        "token" to token,
-                        "userId" to uid,
-                        "empyrScreenName" to profile.publicScreenName.take(100),
-                        "memberId" to profile.memberId.take(40),
-                        "membershipStatus" to profile.membershipStatus,
-                        "starshipName" to OFFICIAL_STARSHIP_NAME,
-                        "position" to profile.position.ifBlank { "Member" }.take(100),
-                        "avatarInitials" to profile.avatarInitials.ifBlank { "EM" }.take(4),
-                        "valid" to isValid,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-            if (profile.verificationToken.isNullOrBlank()) {
-                db.collection("users").document(uid).update(
-                    mapOf(
-                        "verificationToken" to token,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-            Result.success(token)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
-            Result.failure(e)
-        }
+        return SupabaseProfileSync.syncVerificationToken(auth, uid)
     }
-
     private fun String.toTimestampOrNull(): com.google.firebase.Timestamp? =
         takeIf { it.isNotBlank() }?.let {
             runCatching {
