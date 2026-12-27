@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.util.Log
 import com.example.R
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -11,12 +12,17 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 
 class EmpyrRepository(
@@ -426,7 +432,20 @@ class EmpyrRepository(
                 "avatarInitials" to computeInitials(cleanScreen),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            // Firebase remains the active authentication and app-data backend during migration.
+            // Mirror the authenticated name change to Supabase through a server-verified Edge Function.
             db.collection("users").document(uid).update(updates).await()
+            val supabaseSync = syncProfileNameToSupabase(cleanScreen)
+            if (supabaseSync.isFailure) {
+                val syncError = supabaseSync.exceptionOrNull()
+                Log.e("EmpyrRepository", "Profile saved in Firestore but Supabase mirror sync failed", syncError)
+                return Result.failure(
+                    IllegalStateException(
+                        "Your profile was saved, but the Supabase sync is pending. Please save again shortly.",
+                        syncError
+                    )
+                )
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -434,6 +453,51 @@ class EmpyrRepository(
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
+    }
+
+    private suspend fun syncProfileNameToSupabase(screenName: String): Result<Unit> = try {
+        val firebaseToken = auth.currentUser?.getIdToken(true)?.await()?.token
+            ?: throw IllegalStateException("A valid sign-in token is required for profile synchronization.")
+        val response = withContext(Dispatchers.IO) {
+            val connection = (URL(SUPABASE_PROFILE_SYNC_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $firebaseToken")
+            }
+            try {
+                val body = JSONObject().put("screenName", screenName).toString()
+                connection.outputStream.use { output ->
+                    output.write(body.toByteArray(Charsets.UTF_8))
+                }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val responseBody = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) {
+                    val serverMessage = runCatching {
+                        JSONObject(responseBody).optString("error")
+                    }.getOrDefault("")
+                    throw IllegalStateException(
+                        serverMessage.ifBlank { "Supabase returned HTTP $status." }
+                    )
+                }
+                val json = JSONObject(responseBody)
+                if (!json.optBoolean("ok")) {
+                    throw IllegalStateException("Supabase did not confirm the profile-name update.")
+                }
+                Unit
+            } finally {
+                connection.disconnect()
+            }
+        }
+        Result.success(response)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     suspend fun updateOwnPhoto(photoBase64: String?): Result<Unit> {
@@ -1015,5 +1079,12 @@ class EmpyrRepository(
                 else -> "${parts.first().first()}${parts.last().first()}".uppercase()
             }
         }
+    }
+
+    companion object {
+        private const val SUPABASE_PROFILE_SYNC_URL =
+            "https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/sync-profile-name"
+        private const val SUPABASE_PUBLISHABLE_KEY =
+            "sb_publishable_VoZRNB-cmtqN2IsHwT9ctg_r-l0IQRi"
     }
 }
