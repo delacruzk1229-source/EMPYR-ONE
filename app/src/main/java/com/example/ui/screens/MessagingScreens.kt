@@ -299,16 +299,18 @@ fun MessagingInboxScreen(
                                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                                 )
                                                 val previewText = when {
-                                                    latestMessage == null -> "No messages yet"
+                                                    latestMessage == null -> conv.lastMessage.takeIf { it.isNotBlank() } ?: "No messages yet"
                                                     !latestMessage.imageBase64.isNullOrBlank() || latestMessage.body.equals("Photo", ignoreCase = true) ->
-                                                        if (latestMessage.senderUid == currentUserId) "You sent a photo" else "You received a photo"
+                                                        if (isGroupConversation) "Photo"
+                                                        else if (latestMessage.senderUid == currentUserId) "You sent a photo" else "You received a photo"
                                                     latestMessage.body.isNotBlank() -> latestMessage.body
                                                     else -> "No messages yet"
                                                 }
                                                 val groupPreview = if (isGroupConversation) {
-                                                    val senderName = latestMessage?.senderUid
-                                                        ?.let { conv.participantNames[it] }
+                                                    val senderUid = latestMessage?.senderUid?.takeIf { it.isNotBlank() } ?: conv.lastSenderUid
+                                                    val senderName = latestMessage?.senderScreenName
                                                         ?.takeIf { it.isNotBlank() }
+                                                        ?: conv.participantNames[senderUid]?.takeIf { it.isNotBlank() }
                                                         ?: "Member"
                                                     "$senderName: $previewText"
                                                 } else previewText
