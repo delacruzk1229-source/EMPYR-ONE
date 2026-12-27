@@ -49,6 +49,8 @@ import com.example.data.Announcement
 import com.example.data.DownloadPortalConfig
 import com.example.data.EmpyrEvent
 import com.example.data.EventRegistration
+import com.example.data.Recognition
+import com.example.data.ResourceDocument
 import com.example.data.Starship
 import com.example.data.UiState
 import com.example.data.UserProfile
@@ -83,6 +85,8 @@ fun AdminConsoleScreen(
     announcementsState: UiState<List<Announcement>>,
     eventsState: UiState<List<EmpyrEvent>>,
     registrationsState: UiState<List<EventRegistration>>,
+    recognitionsState: UiState<List<Recognition>> = UiState.Success(emptyList()),
+    resourcesState: UiState<List<ResourceDocument>> = UiState.Success(emptyList()),
     initialTab: String = "OVERVIEW",
     onSeedSampleData: () -> Unit,
     onUpdateMember: (UserProfile, String, String, String, String, String, String) -> Unit,
@@ -90,11 +94,18 @@ fun AdminConsoleScreen(
     onSaveStarship: (String?, String, String, String, String, String, String, String, String, String, Long, Long) -> Unit,
     onPublishAnnouncement: (String, String, String, String, Boolean, String) -> Unit,
     onDeleteAnnouncement: (Announcement) -> Unit,
+    onUpdateAnnouncement: (Announcement, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
     onCreateEvent: (String, String, String, String, String, String, String, Long, String, String) -> Unit,
     onUpdateEventStatus: (EmpyrEvent, String) -> Unit,
+    onUpdateEvent: (EmpyrEvent, String, String, String, String, String, String, Long, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
+    onDeleteEvent: (EmpyrEvent) -> Unit = {},
     onCheckInRegistration: (EventRegistration) -> Unit,
     onCreateRecognition: (String, String, String, String, String, String, String) -> Unit,
+    onUpdateRecognition: (Recognition, String, String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onDeleteRecognition: (Recognition) -> Unit = {},
     onCreateResource: (String, String, String, String, String, String, String, String) -> Unit,
+    onUpdateResource: (ResourceDocument, String, String, String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onDeleteResource: (ResourceDocument) -> Unit = {},
     downloadPortalConfig: DownloadPortalConfig = DownloadPortalConfig(),
     onSaveDownloadPortal: (DownloadPortalConfig) -> Unit = {},
     onMessage: (String) -> Unit = {},
@@ -120,6 +131,10 @@ fun AdminConsoleScreen(
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
 
     var editingMember by remember { mutableStateOf<UserProfile?>(null) }
+    var editingAnnouncement by remember { mutableStateOf<Announcement?>(null) }
+    var editingEvent by remember { mutableStateOf<EmpyrEvent?>(null) }
+    var editingRecognition by remember { mutableStateOf<Recognition?>(null) }
+    var editingResource by remember { mutableStateOf<ResourceDocument?>(null) }
     var editingStarship by remember { mutableStateOf<Starship?>(null) }
     var showCreateStarship by remember { mutableStateOf(false) }
     var showPublishAnnouncement by remember { mutableStateOf(false) }
@@ -132,6 +147,8 @@ fun AdminConsoleScreen(
     val announcements = (announcementsState as? UiState.Success)?.data.orEmpty()
     val events = (eventsState as? UiState.Success)?.data.orEmpty()
     val registrations = (registrationsState as? UiState.Success)?.data.orEmpty()
+    val recognitions = (recognitionsState as? UiState.Success)?.data.orEmpty()
+    val resources = (resourcesState as? UiState.Success)?.data.orEmpty()
 
     val pendingCount = users.count { it.membershipStatus == "PENDING" }
 
@@ -298,6 +315,9 @@ fun AdminConsoleScreen(
                                     Text(ann.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                                     Text(ann.publishedLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                                IconButton(onClick = { editingAnnouncement = ann; showPublishAnnouncement = true }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit broadcast", tint = empyrGoldTextColor())
+                                }
                                 IconButton(onClick = { onDeleteAnnouncement(ann) }) {
                                     Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = EmpyrUrgent)
                                 }
@@ -328,6 +348,12 @@ fun AdminConsoleScreen(
                                     Spacer(Modifier.height(6.dp))
                                     Text(evt.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                                     Text("${evt.dateLabel} • ${evt.registeredCount}/${evt.capacity} ${if (evt.capacity == 1L) "seat" else "seats"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { editingEvent = evt; showCreateEvent = true }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit event", tint = empyrGoldTextColor())
+                                }
+                                IconButton(onClick = { onDeleteEvent(evt) }) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete event", tint = EmpyrUrgent)
                                 }
                             }
                             if (evt.status == "UPCOMING") {
@@ -395,6 +421,30 @@ fun AdminConsoleScreen(
                             )
                         }
                     }
+                    items(recognitions, key = { it.id }) { record ->
+                        EmpyrSurfaceCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(record.awardTitle, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("${record.recipientName} • ${record.seasonLabel}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { editingRecognition = record; showCreateRecognition = true }) { Icon(Icons.Default.Edit, contentDescription = "Edit recognition", tint = empyrGoldTextColor()) }
+                                IconButton(onClick = { onDeleteRecognition(record) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete recognition", tint = EmpyrUrgent) }
+                            }
+                        }
+                    }
+                    items(resources, key = { it.id }) { record ->
+                        EmpyrSurfaceCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(record.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("${record.referenceCode} • ${record.version}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { editingResource = record; showCreateResource = true }) { Icon(Icons.Default.Edit, contentDescription = "Edit resource", tint = empyrGoldTextColor()) }
+                                IconButton(onClick = { onDeleteResource(record) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete resource", tint = EmpyrUrgent) }
+                            }
+                        }
+                    }
                 }
             }
             item { Spacer(Modifier.height(16.dp)) }
@@ -431,10 +481,14 @@ fun AdminConsoleScreen(
 
     if (showPublishAnnouncement) {
         PublishAnnouncementDialog(
-            onDismiss = { showPublishAnnouncement = false },
+            initial = editingAnnouncement,
+            onDismiss = { showPublishAnnouncement = false; editingAnnouncement = null },
             onPublish = { title, body, cat, prio, pinned, status ->
-                onPublishAnnouncement(title, body, cat, prio, pinned, status)
+                val existing = editingAnnouncement
+                if (existing == null) onPublishAnnouncement(title, body, cat, prio, pinned, status)
+                else onUpdateAnnouncement(existing, title, body, cat, prio, pinned, status)
                 showPublishAnnouncement = false
+                editingAnnouncement = null
             }
         )
     }
@@ -442,10 +496,14 @@ fun AdminConsoleScreen(
     if (showCreateEvent) {
         CreateEventDialog(
             starships = starships,
-            onDismiss = { showCreateEvent = false },
+            initial = editingEvent,
+            onDismiss = { showCreateEvent = false; editingEvent = null },
             onCreate = { title, desc, date, time, loc, cat, shipId, cap, dress, photoUrl ->
-                onCreateEvent(title, desc, date, time, loc, cat, shipId, cap, dress, photoUrl)
+                val existing = editingEvent
+                if (existing == null) onCreateEvent(title, desc, date, time, loc, cat, shipId, cap, dress, photoUrl)
+                else onUpdateEvent(existing, title, desc, date, time, loc, cat, cap, dress, photoUrl)
                 showCreateEvent = false
+                editingEvent = null
             }
         )
     }
@@ -453,20 +511,28 @@ fun AdminConsoleScreen(
     if (showCreateRecognition) {
         CreateRecognitionDialog(
             starships = starships,
-            onDismiss = { showCreateRecognition = false },
+            initial = editingRecognition,
+            onDismiss = { showCreateRecognition = false; editingRecognition = null },
             onCreate = { recipient, mId, ship, award, cat, cit, season ->
-                onCreateRecognition(recipient, mId, ship, award, cat, cit, season)
+                val existing = editingRecognition
+                if (existing == null) onCreateRecognition(recipient, mId, ship, award, cat, cit, season)
+                else onUpdateRecognition(existing, recipient, mId, ship, award, cat, cit, season)
                 showCreateRecognition = false
+                editingRecognition = null
             }
         )
     }
 
     if (showCreateResource) {
         CreateResourceDialog(
-            onDismiss = { showCreateResource = false },
+            initial = editingResource,
+            onDismiss = { showCreateResource = false; editingResource = null },
             onCreate = { title, desc, cat, type, size, ver, ref, url ->
-                onCreateResource(title, desc, cat, type, size, ver, ref, url)
+                val existing = editingResource
+                if (existing == null) onCreateResource(title, desc, cat, type, size, ver, ref, url)
+                else onUpdateResource(existing, title, desc, cat, type, size, ver, ref, url)
                 showCreateResource = false
+                editingResource = null
             }
         )
     }
