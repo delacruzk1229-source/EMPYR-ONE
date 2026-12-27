@@ -9,8 +9,13 @@
 - If Android requires the per-app install permission, the app opens the relevant settings page and lets the user resume installation after returning.
 - Android's package installer completes the update only after the user confirms it. If the user cancels the installer, the update prompt remains available for another attempt.
 
+## In-app updater validation
+- Version 1.0.302 is being published as a controlled validation release to test detection and installation from inside the updater-enabled app.
+- A successful GitHub build and release are not considered proof of an end-to-end device update; the installed app must detect the newer manifest, download and verify the APK, and hand it to Android's package installer.
+- If the device is running a version without the updater, install the current updater-enabled APK once manually before testing later in-app updates.
+
 ## First-time rollout
-- The currently installed app does not contain the updater. One initial manual APK update is required to install the updater-enabled version.
+- One initial manual APK update is required on devices that do not yet have the updater-enabled version.
 - After that bootstrap update, later releases can be detected and installed from inside EMPYR CONNECT.
 - Android still requires the user to confirm each package installation; the app cannot silently install APK updates.
 
