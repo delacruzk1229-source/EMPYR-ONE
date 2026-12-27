@@ -87,7 +87,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.R
 import com.example.data.Conversation
 import com.example.data.DirectoryMember
 import com.example.data.EmpyrRepository
@@ -132,7 +131,6 @@ import com.example.ui.viewmodel.PostLoginStep
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -235,12 +233,9 @@ private fun AuthenticatedEmpyrShell(
         key = currentUserId,
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY]) { "APPLICATION_KEY missing" }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
                 EmpyrViewModel(
-                    repository = EmpyrRepository(db),
-                    socialRepository = EmpyrSocialRepository(db),
+                    repository = EmpyrRepository(),
+                    socialRepository = EmpyrSocialRepository(),
                     currentUserId = currentUserId,
                     userEmail = userEmail,
                     userEmailVerified = userEmailVerified,
@@ -309,7 +304,6 @@ private fun AuthenticatedEmpyrShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val shellScope = rememberCoroutineScope()
     val context = LocalContext.current
-    val databaseId = remember(context) { context.getString(R.string.firestore_database_id) }
     val currentRouteRef by rememberUpdatedState(currentRoute)
     val activeChatConvIdRef by rememberUpdatedState(navBackStackEntry?.arguments?.getString("convId"))
     val preferencesRef by rememberUpdatedState(preferences)
@@ -319,7 +313,7 @@ private fun AuthenticatedEmpyrShell(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            EmpyrNotificationHelper.syncFcmToken(context, databaseId, currentUserId)
+            EmpyrNotificationHelper.syncFcmToken(context, currentUserId)
         }
     }
 
