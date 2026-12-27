@@ -111,12 +111,12 @@ fun BirthdayPopupOverlay(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(Icons.Default.Cake, contentDescription = "Birthday celebration", tint = EmpyrGoldBright, modifier = Modifier.size(48.dp))
+        Icon(Icons.Default.Cake, contentDescription = "Birthday celebration", tint = empyrGoldTextColor(), modifier = Modifier.size(48.dp))
         Spacer(Modifier.height(12.dp))
         Text(
             text = if (celebrants.size == 1) "Happy Birthday!" else "Today's Birthdays!",
             style = MaterialTheme.typography.headlineLarge.copy(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold),
-            color = EmpyrGoldBright,
+            color = empyrGoldTextColor(),
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(6.dp))
@@ -147,14 +147,14 @@ fun BirthdayPopupOverlay(
                             Text(
                                 text = OFFICIAL_STARSHIP_NAME,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = EmpyrGoldBright
+                                color = empyrGoldTextColor()
                             )
                         }
                     }
                     TextButton(onClick = { wishTarget = person }) {
-                        Icon(Icons.Default.Send, contentDescription = "Send wishes", tint = EmpyrGoldBright, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Send, contentDescription = "Send wishes", tint = empyrGoldTextColor(), modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Send Wish", color = EmpyrGoldBright)
+                        Text("Send Wish", color = empyrGoldTextColor())
                     }
                 }
             }
@@ -185,7 +185,7 @@ fun BirthdayPopupOverlay(
             title = {
                 Text(
                     "All Public Birthdays",
-                    color = EmpyrGoldBright,
+                    color = empyrGoldTextColor(),
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -230,7 +230,7 @@ fun BirthdayPopupOverlay(
                                             else -> "In $days days"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = EmpyrGoldBright
+                                        color = empyrGoldTextColor()
                                     )
                                 }
                             }
@@ -240,7 +240,7 @@ fun BirthdayPopupOverlay(
             },
             confirmButton = {
                 TextButton(onClick = { showAllBirthdays = false }) {
-                    Text("Close", color = EmpyrGoldBright)
+                    Text("Close", color = empyrGoldTextColor())
                 }
             }
         )
@@ -262,7 +262,7 @@ fun BirthdayPopupOverlay(
                 TextButton(onClick = {
                     onSendWish(target, wishText)
                     wishTarget = null
-                }) { Text("Send", color = EmpyrGoldBright) }
+                }) { Text("Send", color = empyrGoldTextColor()) }
             },
             dismissButton = {
                 TextButton(onClick = { wishTarget = null }) { Text("Cancel") }
@@ -365,7 +365,7 @@ fun BirthdayCenterScreen(
                                     }
                                 }
                                 TextButton(onClick = { wishTarget = b }) {
-                                    Text("Send Wish", color = EmpyrGoldBright)
+                                    Text("Send Wish", color = empyrGoldTextColor())
                                 }
                             }
                         }
@@ -391,7 +391,7 @@ fun BirthdayCenterScreen(
                 TextButton(onClick = {
                     onSendWish(target, wishText)
                     wishTarget = null
-                }) { Text("Send", color = EmpyrGoldBright) }
+                }) { Text("Send", color = empyrGoldTextColor()) }
             },
             dismissButton = {
                 TextButton(onClick = { wishTarget = null }) { Text("Cancel") }
