@@ -144,9 +144,23 @@ internal class SupabaseRestClient(
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
-                val detail = runCatching { JSONObject(response).optString("message") }
-                    .getOrDefault("")
-                throw IOException(detail.ifBlank { "Supabase request failed (HTTP $status)." })
+                val error = runCatching { JSONObject(response) }.getOrNull()
+                val message = error?.optString("message").orEmpty()
+                val details = error?.optString("details").orEmpty()
+                val hint = error?.optString("hint").orEmpty()
+                val code = error?.optString("code").orEmpty()
+                val diagnostic = listOf(message, details, hint)
+                    .filter { it.isNotBlank() && it != "null" }
+                    .distinct()
+                    .joinToString(" ")
+                val safeCode = code.takeIf { it.matches(Regex("^[A-Z0-9]{2,12}$")) }
+                    ?.let { " [$it]" }.orEmpty()
+                val fallback = response.takeIf { it.isNotBlank() && !it.trimStart().startsWith("{") }
+                    ?.take(300)
+                throw IOException(
+                    "Supabase request failed (HTTP $status)$safeCode: " +
+                        diagnostic.ifBlank { fallback ?: "No error details were returned." }
+                )
             }
             when {
                 response.isBlank() -> JSONArray()
