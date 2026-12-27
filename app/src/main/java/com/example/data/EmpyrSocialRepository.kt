@@ -28,6 +28,39 @@ class EmpyrSocialRepository(
 
     private fun shortId(): String = UUID.randomUUID().toString().replace("-", "").take(16)
 
+
+    private fun <T> observeRealtimeCollection(
+        subscriptions: List<RealtimeSubscription>,
+        load: suspend () -> T
+    ): Flow<T> = kotlinx.coroutines.flow.channelFlow {
+        val realtimeConnected = kotlinx.coroutines.flow.MutableStateFlow(false)
+        send(load())
+        val realtimeJob = launch {
+            realtimeClient.observeChanges(subscriptions).collect { signal ->
+                when (signal) {
+                    RealtimeSignal.Connected -> {
+                        realtimeConnected.value = true
+                        send(load())
+                    }
+                    RealtimeSignal.Changed -> send(load())
+                    RealtimeSignal.Disconnected -> realtimeConnected.value = false
+                }
+            }
+        }
+        val fallbackJob = launch {
+            while (isActive) {
+                kotlinx.coroutines.delay(if (realtimeConnected.value) 60_000L else 15_000L)
+                send(load())
+            }
+        }
+        try {
+            kotlinx.coroutines.awaitCancellation()
+        } finally {
+            realtimeJob.cancel()
+            fallbackJob.cancel()
+        }
+    }
+
     // --- ADMIN MEMBER ACCESS REVOCATION ---
     // A Firebase-token-verified Supabase Edge Function performs the privileged cleanup.
     // The Firebase Auth identity is retained; the Supabase profile is marked SUSPENDED.
@@ -64,36 +97,35 @@ class EmpyrSocialRepository(
 
     // --- PREFERENCES (THEME, TIME ZONE, NOTIFICATIONS) ---
 
-    fun observePreferences(uid: String): Flow<UserPreferences?> = flow {
-        val ownerUid = requireUserId()
-        require(ownerUid == uid) { "You can only view your own preferences." }
+    fun observePreferences(uid: String): Flow<UserPreferences?> {
         val client = SupabaseRestClient(auth)
-        while (true) {
+        return observeRealtimeCollection(
+            listOf(RealtimeSubscription("user_preferences", "user_id=eq.$uid"))
+        ) {
+            val ownerUid = requireUserId()
+            require(ownerUid == uid) { "You can only view your own preferences." }
             val rows = client.select("user_preferences", mapOf("user_id" to "eq.$uid"), limit = 1)
             val row = rows.optJSONObject(0)
             val payload = row?.optJSONObject("payload")
-            emit(
-                if (row == null) null else UserPreferences(
-                    id = "main",
-                    userId = uid,
-                    themeMode = row.optString("theme_mode", payload?.optString("themeMode", "DARK") ?: "DARK"),
-                    timeZoneId = row.optString("time_zone_id", payload?.optString("timeZoneId", "UTC") ?: "UTC"),
-                    country = row.optString("country", payload?.optString("country", "International") ?: "International"),
-                    notificationsEnabled = payload?.optBoolean("notificationsEnabled", true) ?: true,
-                    messageNotifications = payload?.optBoolean("messageNotifications", true) ?: true,
-                    announcementNotifications = payload?.optBoolean("announcementNotifications", true) ?: true,
-                    birthdayNotifications = payload?.optBoolean("birthdayNotifications", true) ?: true,
-                    eventNotifications = payload?.optBoolean("eventNotifications", true) ?: true,
-                    calendarNotifications = payload?.optBoolean("calendarNotifications", true) ?: true,
-                    calendarReminderMinutes = payload?.optLong("calendarReminderMinutes", 30L) ?: 30L,
-                    lastDailyCheckInDate = payload?.optString("lastDailyCheckInDate")?.takeIf { it.isNotBlank() },
-                    lastDailyMood = payload?.optString("lastDailyMood")?.takeIf { it.isNotBlank() },
-                    updatedAt = row.optString("updated_at").takeIf { it.isNotBlank() }?.let {
-                        runCatching { com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(it))) }.getOrNull()
-                    }
-                )
+            if (row == null) null else UserPreferences(
+                id = "main",
+                userId = uid,
+                themeMode = row.optString("theme_mode", payload?.optString("themeMode", "DARK") ?: "DARK"),
+                timeZoneId = row.optString("time_zone_id", payload?.optString("timeZoneId", "UTC") ?: "UTC"),
+                country = row.optString("country", payload?.optString("country", "International") ?: "International"),
+                notificationsEnabled = payload?.optBoolean("notificationsEnabled", true) ?: true,
+                messageNotifications = payload?.optBoolean("messageNotifications", true) ?: true,
+                announcementNotifications = payload?.optBoolean("announcementNotifications", true) ?: true,
+                birthdayNotifications = payload?.optBoolean("birthdayNotifications", true) ?: true,
+                eventNotifications = payload?.optBoolean("eventNotifications", true) ?: true,
+                calendarNotifications = payload?.optBoolean("calendarNotifications", true) ?: true,
+                calendarReminderMinutes = payload?.optLong("calendarReminderMinutes", 30L) ?: 30L,
+                lastDailyCheckInDate = payload?.optString("lastDailyCheckInDate")?.takeIf { it.isNotBlank() },
+                lastDailyMood = payload?.optString("lastDailyMood")?.takeIf { it.isNotBlank() },
+                updatedAt = row.optString("updated_at").takeIf { it.isNotBlank() }?.let {
+                    runCatching { com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(it))) }.getOrNull()
+                }
             )
-            kotlinx.coroutines.delay(15_000)
         }
     }
 
@@ -156,21 +188,20 @@ class EmpyrSocialRepository(
 
     // --- BIRTHDAYS ---
 
-    fun observeBirthdays(uid: String): Flow<List<BirthdayRecord>> = flow {
+    fun observeBirthdays(uid: String): Flow<List<BirthdayRecord>> {
         val client = SupabaseRestClient(auth)
-        while (true) {
+        return observeRealtimeCollection(listOf(RealtimeSubscription("birthdays"))) {
+            require(requireUserId() == uid) { "Please sign in to view birthdays." }
             val rows = client.select(
                 "birthdays",
                 filters = mapOf("hidden" to "eq.false"),
                 order = "month.asc,day.asc",
                 limit = 1000
             )
-            val records = buildList {
+            buildList {
                 for (index in 0 until rows.length()) {
                     val row = rows.optJSONObject(index) ?: continue
                     val payload = row.optJSONObject("payload") ?: JSONObject()
-                    val createdAt = row.optString("created_at").toTimestampOrNull()
-                    val updatedAt = row.optString("updated_at").toTimestampOrNull()
                     add(
                         BirthdayRecord(
                             id = row.optString("user_id"),
@@ -181,29 +212,29 @@ class EmpyrSocialRepository(
                             month = row.optLong("month", 1L),
                             day = row.optLong("day", 1L),
                             hidden = row.optBoolean("hidden", false),
-                            createdAt = createdAt,
-                            updatedAt = updatedAt
+                            createdAt = row.optString("created_at").toTimestampOrNull(),
+                            updatedAt = row.optString("updated_at").toTimestampOrNull()
                         )
                     )
                 }
             }.sortedWith(compareBy({ it.month }, { it.day }))
-            emit(records)
-            kotlinx.coroutines.delay(15_000)
         }
     }
 
-    fun observeBirthdayGreetings(recipientUid: String): Flow<List<BirthdayGreeting>> = flow {
-        val ownerUid = requireUserId()
-        require(ownerUid == recipientUid) { "You can only view your own birthday greetings." }
+    fun observeBirthdayGreetings(recipientUid: String): Flow<List<BirthdayGreeting>> {
         val client = SupabaseRestClient(auth)
-        while (true) {
+        return observeRealtimeCollection(
+            listOf(RealtimeSubscription("birthday_greetings", "recipient_uid=eq.$recipientUid"))
+        ) {
+            val ownerUid = requireUserId()
+            require(ownerUid == recipientUid) { "You can only view your own birthday greetings." }
             val rows = client.select(
                 "birthday_greetings",
                 filters = mapOf("recipient_uid" to "eq.$recipientUid"),
                 order = "created_at.desc",
                 limit = 500
             )
-            val greetings = buildList {
+            buildList {
                 for (index in 0 until rows.length()) {
                     val row = rows.optJSONObject(index) ?: continue
                     val payload = row.optJSONObject("payload") ?: JSONObject()
@@ -220,8 +251,6 @@ class EmpyrSocialRepository(
                     )
                 }
             }
-            emit(greetings)
-            kotlinx.coroutines.delay(15_000)
         }
     }
 
@@ -309,18 +338,20 @@ class EmpyrSocialRepository(
 
     // --- EMPYR COMMUNITY PHOTO FEED ---
 
-    fun observeCommunityPosts(uid: String): Flow<List<CommunityPost>> = flow {
-        val ownerUid = requireUserId()
-        require(ownerUid == uid) { "Please sign in to view the community feed." }
+    fun observeCommunityPosts(uid: String): Flow<List<CommunityPost>> {
         val client = SupabaseRestClient(auth)
-        while (true) {
+        return observeRealtimeCollection(
+            listOf(RealtimeSubscription("community_posts", "status=eq.PUBLISHED"))
+        ) {
+            val ownerUid = requireUserId()
+            require(ownerUid == uid) { "Please sign in to view the community feed." }
             val rows = client.select(
                 "community_posts",
                 filters = mapOf("status" to "eq.PUBLISHED"),
                 order = "created_at.desc",
                 limit = 500
             )
-            val posts = buildList {
+            buildList {
                 for (index in 0 until rows.length()) {
                     val row = rows.optJSONObject(index) ?: continue
                     val payload = row.optJSONObject("payload") ?: JSONObject()
@@ -350,8 +381,6 @@ class EmpyrSocialRepository(
                     )
                 }
             }
-            emit(posts)
-            kotlinx.coroutines.delay(15_000)
         }
     }
 
@@ -499,18 +528,20 @@ class EmpyrSocialRepository(
         }
     }
 
-    fun observeComments(uid: String, postId: String): Flow<List<CommunityComment>> = flow {
-        require(requireUserId() == uid) { "Please sign in to view comments." }
+    fun observeComments(uid: String, postId: String): Flow<List<CommunityComment>> {
         require(postId.isNotBlank()) { "Post not found." }
         val client = SupabaseRestClient(auth)
-        while (true) {
+        return observeRealtimeCollection(
+            listOf(RealtimeSubscription("community_post_comments", "post_id=eq.$postId"))
+        ) {
+            require(requireUserId() == uid) { "Please sign in to view comments." }
             val rows = client.select(
                 "community_post_comments",
                 filters = mapOf("post_id" to "eq.$postId"),
                 order = "created_at.asc",
                 limit = 500
             )
-            val comments = buildList {
+            buildList {
                 for (index in 0 until rows.length()) {
                     val row = rows.optJSONObject(index) ?: continue
                     val payload = row.optJSONObject("payload") ?: JSONObject()
@@ -527,8 +558,6 @@ class EmpyrSocialRepository(
                     )
                 }
             }
-            emit(comments)
-            kotlinx.coroutines.delay(15_000)
         }
     }
 
@@ -1006,26 +1035,36 @@ class EmpyrSocialRepository(
     }
     // --- NOTIFICATIONS ---
 
-    fun observeNotifications(uid: String): Flow<List<EmpyrNotification>> = flow {
-        require(requireUserId() == uid) { "Please sign in to view notifications." }
+    fun observeNotifications(uid: String): Flow<List<EmpyrNotification>> {
         val client = SupabaseRestClient(auth)
-        while (true) {
-            val rows = client.select("user_notifications", mapOf("user_id" to "eq.$uid"), order = "created_at.desc", limit = 500)
-            emit(buildList {
+        return observeRealtimeCollection(
+            listOf(RealtimeSubscription("user_notifications", "user_id=eq.$uid"))
+        ) {
+            require(requireUserId() == uid) { "Please sign in to view notifications." }
+            val rows = client.select(
+                "user_notifications",
+                mapOf("user_id" to "eq.$uid"),
+                order = "created_at.desc",
+                limit = 500
+            )
+            buildList {
                 for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
-                    val p = row.optJSONObject("payload") ?: JSONObject()
-                    add(EmpyrNotification(
-                        id = row.optString("id"), userId = row.optString("user_id"),
-                        title = p.optString("title"), body = p.optString("body"),
-                        category = row.optString("category", "SYSTEM"),
-                        targetRoute = p.optString("targetRoute", "dashboard"),
-                        read = row.optBoolean("read", false),
-                        createdAt = row.optString("created_at").toTimestampOrNull()
-                    ))
+                    val payload = row.optJSONObject("payload") ?: JSONObject()
+                    add(
+                        EmpyrNotification(
+                            id = row.optString("id"),
+                            userId = row.optString("user_id"),
+                            title = payload.optString("title"),
+                            body = payload.optString("body"),
+                            category = row.optString("category", "SYSTEM"),
+                            targetRoute = payload.optString("targetRoute", "dashboard"),
+                            read = row.optBoolean("read", false),
+                            createdAt = row.optString("created_at").toTimestampOrNull()
+                        )
+                    )
                 }
-            })
-            kotlinx.coroutines.delay(15_000)
+            }
         }
     }
     suspend fun fetchConversation(convId: String): Conversation? {
