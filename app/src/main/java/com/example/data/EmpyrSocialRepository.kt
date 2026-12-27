@@ -620,42 +620,112 @@ class EmpyrSocialRepository(
     // --- PRIVATE MESSAGING (APPROVED MEMBERS ONLY; ENFORCED BY RULES) ---
 
     fun observeConversations(uid: String): Flow<List<Conversation>> = flow {
-        val path = "conversations"
-        emitAll(
-            db.collection("conversations")
-                .whereArrayContains("participantUids", uid)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .filter { uid !in it.deletedFor && it.lastMessage.isNotBlank() && it.lastSenderUid.isNotBlank() }
-                        .sortedWith(compareByDescending<Conversation> { uid in it.pinnedFor }.thenByDescending { it.lastMessageAt?.seconds ?: it.updatedAt?.seconds ?: 0L })
+        require(requireUserId() == uid) { "Please sign in to view conversations." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val participantRows = client.select("conversation_participants", mapOf("user_id" to "eq.$uid"), limit = 1000)
+            val participantById = buildMap {
+                for (i in 0 until participantRows.length()) {
+                    val row = participantRows.optJSONObject(i) ?: continue
+                    val id = row.optString("conversation_id")
+                    if (id.isNotBlank()) put(id, row)
                 }
-                .logErrors(OperationType.LIST, path, uid)
-        )
+            }
+            val ids = participantById.keys.toList()
+            if (ids.isEmpty()) {
+                emit(emptyList())
+            } else {
+                val rows = client.select(
+                    "conversations",
+                    filters = mapOf("id" to "in.(${ids.joinToString(",")})"),
+                    order = "last_message_at.desc",
+                    limit = 1000
+                )
+                val conversations = buildList {
+                    for (i in 0 until rows.length()) {
+                        val row = rows.optJSONObject(i) ?: continue
+                        val p = row.optJSONObject("payload") ?: JSONObject()
+                        val participant = participantById[row.optString("id")] ?: continue
+                        fun stringList(key: String): List<String> {
+                            val array = p.optJSONArray(key) ?: org.json.JSONArray()
+                            return buildList { for (j in 0 until array.length()) array.optString(j).takeIf { it.isNotBlank() }?.let(::add) }
+                        }
+                        fun stringMap(key: String): Map<String, String> {
+                            val obj = p.optJSONObject(key) ?: JSONObject()
+                            return buildMap { val keys = obj.keys(); while (keys.hasNext()) { val k = keys.next(); put(k, obj.optString(k)) } }
+                        }
+                        fun longMap(key: String): Map<String, Long> {
+                            val obj = p.optJSONObject(key) ?: JSONObject()
+                            return buildMap { val keys = obj.keys(); while (keys.hasNext()) { val k = keys.next(); put(k, obj.optLong(k)) } }
+                        }
+                        val deleted = stringList("deletedFor").toMutableSet()
+                        val archived = stringList("archivedFor").toMutableSet()
+                        val pinned = stringList("pinnedFor").toMutableSet()
+                        if (participant.optBoolean("deleted_for")) deleted.add(uid) else deleted.remove(uid)
+                        if (participant.optBoolean("archived")) archived.add(uid) else archived.remove(uid)
+                        if (participant.optBoolean("pinned")) pinned.add(uid) else pinned.remove(uid)
+                        val unread = longMap("unreadCounts").toMutableMap()
+                        unread[uid] = participant.optLong("unread_count", 0L)
+                        add(Conversation(
+                            id = row.optString("id"), isGroup = row.optBoolean("is_group", p.optBoolean("isGroup", false)),
+                            groupName = p.optString("groupName").takeIf { it.isNotBlank() },
+                            groupPhotoData = p.optString("groupPhotoData").takeIf { it.isNotBlank() },
+                            createdByUid = row.optString("created_by_uid").takeIf { it.isNotBlank() },
+                            participantUids = stringList("participantUids"), participantNames = stringMap("participantNames"),
+                            participantInitials = stringMap("participantInitials"), participantPhotos = stringMap("participantPhotos"),
+                            lastMessage = p.optString("lastMessage"), lastSenderUid = p.optString("lastSenderUid"),
+                            unreadCounts = unread, deletedFor = deleted.toList(), archivedFor = archived.toList(), pinnedFor = pinned.toList(),
+                            lastMessageAt = row.optString("last_message_at").toTimestampOrNull(),
+                            createdAt = row.optString("created_at").toTimestampOrNull(), updatedAt = row.optString("updated_at").toTimestampOrNull()
+                        ))
+                    }
+                }.filter { uid !in it.deletedFor && it.lastMessage.isNotBlank() && it.lastSenderUid.isNotBlank() }
+                    .sortedWith(compareByDescending<Conversation> { uid in it.pinnedFor }
+                        .thenByDescending { it.lastMessageAt?.seconds ?: it.updatedAt?.seconds ?: 0L })
+                emit(conversations)
+            }
+            kotlinx.coroutines.delay(15_000)
+        }
     }
-
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = flow {
-        val path = "conversations/$convId/messages"
-        emitAll(
-            db.collection("conversations").document(convId).snapshots()
-                .flatMapLatest { conversationSnapshot ->
-                    if (!conversationSnapshot.exists()) {
-                        flowOf(emptyList<ChatMessage>())
-                    } else {
-                        db.collection("conversations").document(convId).collection("messages")
-                            .whereArrayContains("participantUids", uid)
-                            .snapshots()
-                            .map { snap ->
-                                snap.toObjects(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                                    .sortedBy { it.createdAt?.seconds ?: Long.MAX_VALUE }
-                            }
+        require(requireUserId() == uid) { "Please sign in to view messages." }
+        require(convId.isNotBlank()) { "Conversation not found." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val conversation = client.select("conversations", mapOf("id" to "eq.$convId"), select = "id", limit = 1)
+            if (conversation.length() == 0) {
+                emit(emptyList())
+            } else {
+                val rows = client.select("chat_messages", mapOf("conversation_id" to "eq.$convId"),
+                    order = "created_at.asc", limit = 2000)
+                emit(buildList {
+                    for (i in 0 until rows.length()) {
+                        val row = rows.optJSONObject(i) ?: continue
+                        val p = row.optJSONObject("payload") ?: JSONObject()
+                        val participantArray = p.optJSONArray("participantUids") ?: org.json.JSONArray()
+                        val participants = buildList {
+                            for (j in 0 until participantArray.length()) participantArray.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                        add(ChatMessage(
+                            id = row.optString("id"), conversationId = row.optString("conversation_id"),
+                            participantUids = participants, senderUid = row.optString("sender_uid"),
+                            senderScreenName = p.optString("senderScreenName"), body = row.optString("body"),
+                            imageBase64 = p.optString("imageBase64").takeIf { it.isNotBlank() },
+                            imageGroupId = p.optString("imageGroupId").takeIf { it.isNotBlank() },
+                            replyToMessageId = p.optString("replyToMessageId").takeIf { it.isNotBlank() },
+                            replyToSenderUid = p.optString("replyToSenderUid").takeIf { it.isNotBlank() },
+                            replyToSenderScreenName = p.optString("replyToSenderScreenName").takeIf { it.isNotBlank() },
+                            replyToBody = p.optString("replyToBody").takeIf { it.isNotBlank() },
+                            createdAt = row.optString("created_at").toTimestampOrNull(),
+                            editedAt = row.optString("edited_at").toTimestampOrNull()
+                        ))
                     }
-                }
-                .logErrors(OperationType.LIST, path, uid)
-        )
+                })
+            }
+            kotlinx.coroutines.delay(15_000)
+        }
     }
-
     suspend fun openOrCreateConversation(
         myUid: String,
         myScreenName: String,
