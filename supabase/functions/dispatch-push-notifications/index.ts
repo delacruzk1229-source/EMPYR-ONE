@@ -1,0 +1,223 @@
+import { importPKCS8, SignJWT } from "npm:jose@5.9.6";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: CORS });
+
+let cachedGoogleToken = "";
+let cachedGoogleTokenExpiresAt = 0;
+
+async function supabaseRpc(name: string, args: Record<string, unknown>): Promise<unknown> {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+    method: "POST",
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      "Content-Type": "application/json",
+      "Content-Profile": "public",
+      "Accept-Profile": "public",
+    },
+    body: JSON.stringify(args),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`Supabase RPC ${name} failed (HTTP ${response.status})`);
+  return text ? JSON.parse(text) : null;
+}
+
+async function getGoogleAccessToken(serviceAccount: Record<string, string>): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  if (cachedGoogleToken && cachedGoogleTokenExpiresAt > now + 60) return cachedGoogleToken;
+  if (!serviceAccount.client_email || !serviceAccount.private_key || !serviceAccount.project_id) {
+    throw new Error("FCM service-account secret is incomplete");
+  }
+  const privateKey = await importPKCS8(serviceAccount.private_key, "RS256");
+  const assertion = await new SignJWT({
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+  })
+    .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+    .setIssuer(serviceAccount.client_email)
+    .setSubject(serviceAccount.client_email)
+    .setAudience("https://oauth2.googleapis.com/token")
+    .setIssuedAt(now)
+    .setExpirationTime(now + 3600)
+    .sign(privateKey);
+
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || typeof result?.access_token !== "string") {
+    throw new Error("Google OAuth token exchange failed");
+  }
+  cachedGoogleToken = result.access_token;
+  cachedGoogleTokenExpiresAt = now + Number(result.expires_in || 3600);
+  return cachedGoogleToken;
+}
+
+async function fetchUserTokens(userId: string): Promise<Array<{ id: string; token: string }>> {
+  const query = new URLSearchParams({ user_id: `eq.${userId}`, select: "id,token" });
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/user_fcm_tokens?${query.toString()}`, {
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      "Accept-Profile": "empyr_app",
+    },
+  });
+  if (!response.ok) throw new Error(`FCM token lookup failed (HTTP ${response.status})`);
+  return (await response.json()).filter((row: unknown) =>
+    row && typeof row === "object" &&
+    typeof (row as { id?: unknown }).id === "string" &&
+    typeof (row as { token?: unknown }).token === "string"
+  ) as Array<{ id: string; token: string }>;
+}
+
+async function deleteInvalidTokens(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const query = new URLSearchParams({ id: `in.(${ids.join(",")})` });
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/user_fcm_tokens?${query.toString()}`, {
+    method: "DELETE",
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      "Accept-Profile": "empyr_app",
+      "Content-Profile": "empyr_app",
+      Prefer: "return=minimal",
+    },
+  });
+  if (!response.ok) throw new Error(`Invalid FCM token cleanup failed (HTTP ${response.status})`);
+}
+
+async function sendFcmToken(
+  token: string,
+  item: Record<string, unknown>,
+  serviceAccount: Record<string, string>,
+  accessToken: string,
+): Promise<"sent" | "unregistered"> {
+  const type = String(item.notification_type || "general");
+  const title = String(item.title || "EMPYR CONNECT");
+  const body = String(item.body || "");
+  const response = await fetch(
+    `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(serviceAccount.project_id)}/messages:send`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: {
+          token,
+          notification: { title, body },
+          data: { title, body, type },
+          android: {
+            priority: "HIGH",
+            notification: {
+              channel_id: type === "message" ? "empyr_messages" : "empyr_general",
+            },
+          },
+        },
+      }),
+    },
+  );
+  const result = await response.json().catch(() => null);
+  if (response.ok) return "sent";
+  const details = Array.isArray(result?.error?.details) ? result.error.details : [];
+  const fcmError = details.find((d: Record<string, unknown>) =>
+    String(d?.["@type"] || "").includes("google.firebase.fcm.v1.FcmError")
+  );
+  if (fcmError?.errorCode === "UNREGISTERED" || result?.error?.status === "NOT_FOUND") {
+    return "unregistered";
+  }
+  throw new Error(String(result?.error?.message || `FCM send failed (HTTP ${response.status})`));
+}
+
+async function dispatchItem(
+  item: Record<string, unknown>,
+  serviceAccount: Record<string, string>,
+  accessToken: string,
+): Promise<void> {
+  const tokens = await fetchUserTokens(String(item.user_id || ""));
+  if (tokens.length === 0) return;
+  const invalidIds: string[] = [];
+  let transientError: string | null = null;
+  for (const row of tokens) {
+    try {
+      const status = await sendFcmToken(row.token, item, serviceAccount, accessToken);
+      if (status === "unregistered") invalidIds.push(row.id);
+    } catch (error) {
+      transientError = error instanceof Error ? error.message : "FCM delivery failed";
+    }
+  }
+  await deleteInvalidTokens(invalidIds);
+  if (transientError) throw new Error(transientError);
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  try {
+    if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
+      return json({ error: "Supabase server credentials are not configured" }, 500);
+    }
+    const match = (req.headers.get("Authorization") ?? "").match(/^Bearer\s+(.+)$/i);
+    if (!match) return json({ error: "Dispatcher authorization required" }, 401);
+    const verified = await supabaseRpc("verify_empyr_push_dispatch_secret", { p_secret: match[1] });
+    if (verified !== true) return json({ error: "Dispatcher authorization failed" }, 401);
+
+    const serviceAccountJson = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON");
+    if (!serviceAccountJson) {
+      return json({ error: "FCM service-account secret is not configured" }, 503);
+    }
+    let serviceAccount: Record<string, string>;
+    try {
+      serviceAccount = JSON.parse(serviceAccountJson);
+    } catch {
+      return json({ error: "FCM service-account secret is not valid JSON" }, 503);
+    }
+    const accessToken = await getGoogleAccessToken(serviceAccount);
+    const batch = await supabaseRpc("claim_empyr_push_notifications", { p_limit: 100 });
+    if (!Array.isArray(batch) || batch.length === 0) {
+      return json({ ok: true, processed: 0, failed: 0 });
+    }
+
+    let processed = 0;
+    let failed = 0;
+    for (const item of batch as Array<Record<string, unknown>>) {
+      const id = Number(item.id);
+      try {
+        await dispatchItem(item, serviceAccount, accessToken);
+        await supabaseRpc("complete_empyr_push_notification", {
+          p_id: id,
+          p_success: true,
+          p_error: null,
+        });
+        processed += 1;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Push delivery failed";
+        console.error("Push outbox delivery failed", { outboxId: id, message });
+        await supabaseRpc("complete_empyr_push_notification", {
+          p_id: id,
+          p_success: false,
+          p_error: message.slice(0, 500),
+        });
+        failed += 1;
+      }
+    }
+    return json({ ok: true, processed, failed });
+  } catch (error) {
+    console.error("Push dispatcher failed", error instanceof Error ? error.message : "unknown");
+    return json({ error: "Push dispatch failed" }, 500);
+  }
+});
