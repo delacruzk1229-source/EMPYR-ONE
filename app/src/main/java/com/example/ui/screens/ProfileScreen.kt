@@ -214,8 +214,8 @@ fun ProfileScreen(
                                             OutlinedGoldButton(
                                                 text = when {
                                                     uploadingPhoto -> "Uploading..."
-                                                    !profile.photoData.isNullOrBlank() -> "Change Photo"
-                                                    else -> "Upload Photo"
+                                                    !profile.photoData.isNullOrBlank() -> "CHANGE PHOTO"
+                                                    else -> "UPLOAD PHOTO"
                                                 },
                                                 icon = Icons.Default.AddAPhoto,
                                                 onClick = {
