@@ -144,6 +144,7 @@ fun MessagingInboxScreen(
     var showCreateGroup by remember { mutableStateOf(false) }
     var selectedConversationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
+    var pendingDeleteConversation by remember { mutableStateOf<Conversation?>(null) }
     var showArchived by remember { mutableStateOf(false) }
     var conversationQuery by remember { mutableStateOf("") }
 
@@ -330,7 +331,7 @@ fun MessagingInboxScreen(
                                                         if (!isGroupConversation && otherUid.isNotBlank()) {
                                                             DropdownMenuItem(text = { Text("View member profile") }, onClick = { onOpenMemberProfile(otherUid); menuExpanded = false })
                                                         }
-                                                        DropdownMenuItem(text = { Text("Delete for me", color = cs.error) }, onClick = { onDeleteForSelf(conv); menuExpanded = false })
+                                                        DropdownMenuItem(text = { Text("Delete for me", color = cs.error) }, onClick = { pendingDeleteConversation = conv; menuExpanded = false })
                                                     }
                                                 }
                                             }
@@ -355,6 +356,24 @@ fun MessagingInboxScreen(
     }
 
 
+
+    pendingDeleteConversation?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteConversation = null },
+            containerColor = cs.surface,
+            title = { Text("Delete conversation?", color = cs.onSurface) },
+            text = { Text("This removes the conversation from your inbox. Other participants may retain their message history.", color = cs.onSurfaceVariant) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteForSelf(target)
+                    pendingDeleteConversation = null
+                }) { Text("Delete", color = cs.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteConversation = null }) { Text("Cancel") }
+            }
+        )
+    }
 
     if (showNewChat) {
         var memberQuery by remember { mutableStateOf("") }
