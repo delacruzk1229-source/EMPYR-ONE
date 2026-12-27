@@ -128,27 +128,54 @@ fun shiftMonth(year: Int, month1To12: Int, deltaMonths: Int): Pair<Int, Int> {
     return cal.get(Calendar.YEAR) to (cal.get(Calendar.MONTH) + 1)
 }
 
+private val eventDatePatterns = listOf(
+    "yyyy-MM-dd",
+    "MMMM d, yyyy",
+    "MMMM dd, yyyy",
+    "MMM d, yyyy",
+    "MMM dd, yyyy",
+    "EEEE, MMMM d, yyyy",
+    "EEEE, MMM d, yyyy",
+    "MM/dd/yyyy",
+    "M/d/yyyy",
+    "dd/MM/yyyy",
+    "d/M/yyyy",
+    "dd MMM yyyy",
+    "d MMM yyyy"
+)
+
+private fun parseEventDateLabel(rawValue: String, timeZone: TimeZone): Date? {
+    val raw = rawValue.trim()
+    if (raw.isEmpty()) return null
+    for (pattern in eventDatePatterns) {
+        val formatter = SimpleDateFormat(pattern, Locale.US).apply {
+            isLenient = false
+            this.timeZone = timeZone
+        }
+        val position = java.text.ParsePosition(0)
+        val parsed = formatter.parse(raw, position)
+        if (parsed != null && position.index == raw.length) return parsed
+    }
+    return null
+}
+
+fun formatEventDateLabel(rawValue: String): String {
+    val parsed = parseEventDateLabel(rawValue, TimeZone.getTimeZone("UTC")) ?: return rawValue.trim()
+    return SimpleDateFormat("MMMM d, yyyy", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }.format(parsed)
+}
+
 fun eventDayKey(event: EmpyrEvent, zoneId: String): CalendarDayKey? {
     val tz = TimeZone.getTimeZone(zoneId.ifBlank { TimeZone.getDefault().id })
+    val parsedLabel = parseEventDateLabel(event.dateLabel, tz)
+    if (parsedLabel != null) {
+        val cal = Calendar.getInstance(tz).apply { time = parsedLabel }
+        return CalendarDayKey(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+    }
     event.startEpochMillis?.let { epoch ->
         val cal = Calendar.getInstance(tz).apply { timeInMillis = epoch }
         return CalendarDayKey(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
-    }
-    val raw = event.dateLabel.trim()
-    if (raw.isEmpty()) return null
-    val patterns = listOf("yyyy-MM-dd", "MMM d, yyyy", "MMMM d, yyyy", "MMM dd, yyyy", "MM/dd/yyyy", "dd MMM yyyy")
-    for (p in patterns) {
-        try {
-            val parsed: Date? = SimpleDateFormat(p, Locale.US).apply {
-                isLenient = false
-                timeZone = tz
-            }.parse(raw)
-            if (parsed != null) {
-                val cal = Calendar.getInstance(tz).apply { time = parsed }
-                return CalendarDayKey(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
-            }
-        } catch (_: Exception) {
-        }
     }
     return null
 }
