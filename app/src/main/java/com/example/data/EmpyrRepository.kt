@@ -1105,7 +1105,8 @@ class EmpyrRepository(
         starshipId: String,
         capacity: Long,
         dressCode: String,
-        adminName: String
+        adminName: String,
+        photoUrl: String = ""
     ): Result<Unit> {
         val uid = requireUserId()
         val id = "evt_${shortId()}"
@@ -1126,6 +1127,7 @@ class EmpyrRepository(
                     "capacity" to capacity.coerceIn(1L, 50000L),
                     "registeredCount" to 0L,
                     "dressCode" to dressCode.trim().ifBlank { "Business Formal" }.take(80),
+                    "photoUrl" to photoUrl.take(1000),
                     "status" to "UPCOMING",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
