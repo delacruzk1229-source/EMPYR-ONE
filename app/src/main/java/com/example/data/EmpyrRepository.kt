@@ -426,15 +426,47 @@ class EmpyrRepository(
         }
     }
 
-    fun observeNameChangeRequests(uid: String, canApprove: Boolean): Flow<List<NameChangeRequest>> {
-        val query = if (canApprove) {
-            db.collection("nameChangeRequests").whereEqualTo("status", "PENDING")
-        } else {
-            db.collection("nameChangeRequests").whereEqualTo("requesterUid", uid)
-        }
-        return query.snapshots().map { snapshot ->
-            snapshot.toObjects(NameChangeRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                .sortedByDescending { it.createdAt?.seconds ?: 0L }
+    fun observeNameChangeRequests(uid: String, canApprove: Boolean): Flow<List<NameChangeRequest>> = flow {
+        require(uid.isNotBlank()) { "Authentication required." }
+        val client = SupabaseRestClient(auth)
+        while (true) {
+            val filters = if (canApprove) {
+                mapOf("status" to "eq.PENDING")
+            } else {
+                mapOf("requester_uid" to "eq.$uid")
+            }
+            val rows = client.select(
+                table = "name_change_requests",
+                filters = filters,
+                order = "created_at.desc",
+                limit = 500
+            )
+            val requests = buildList {
+                for (index in 0 until rows.length()) {
+                    val row = rows.optJSONObject(index) ?: continue
+                    val created = row.optString("created_at").takeIf { it.isNotBlank() }
+                        ?.let { runCatching { com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(it))) }.getOrNull() }
+                    val updated = row.optString("updated_at").takeIf { it.isNotBlank() }
+                        ?.let { runCatching { com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(it))) }.getOrNull() }
+                    add(
+                        NameChangeRequest(
+                            id = row.optString("id"),
+                            requesterUid = row.optString("requester_uid"),
+                            requesterName = row.optString("requester_name"),
+                            field = row.optString("field"),
+                            currentValue = row.optString("current_value"),
+                            requestedValue = row.optString("requested_value"),
+                            status = row.optString("status", "PENDING"),
+                            reviewerUid = row.optString("reviewer_uid").takeIf { it.isNotBlank() },
+                            reviewerName = row.optString("reviewer_name").takeIf { it.isNotBlank() },
+                            createdAt = created,
+                            updatedAt = updated
+                        )
+                    )
+                }
+            }
+            emit(requests)
+            kotlinx.coroutines.delay(15_000)
         }
     }
 
@@ -450,25 +482,20 @@ class EmpyrRepository(
             return Result.failure(IllegalArgumentException("Unsupported name field."))
         }
         if (cleanValue.length < 2) return Result.failure(IllegalArgumentException("Name must be at least 2 characters."))
-        val path = "users/$uid"
+        val path = "name_change_requests"
         return try {
-            val userRef = db.collection("users").document(uid)
-            val user = userRef.get().await()
-            require(user.exists()) { "Your member profile could not be found." }
-            val currentValue = if (field == "FULL_NAME") {
-                user.getString("fullName").orEmpty()
-            } else {
-                user.getString("empyrScreenName").orEmpty()
-            }
-            if (currentValue == cleanValue) return Result.success(Unit)
-            if (field == "FULL_NAME" && user.getBoolean("fullNameEditUsed") == true) {
-                return Result.failure(IllegalStateException("Your one-time Full Name edit has already been used."))
-            }
-
             if (canEditDirectly) {
-                val updates = mutableMapOf<String, Any>(
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
+                // Keep the existing privileged edit workflow until its full admin profile path is migrated.
+                val userRef = db.collection("users").document(uid)
+                val user = userRef.get().await()
+                require(user.exists()) { "Your member profile could not be found." }
+                val currentValue = if (field == "FULL_NAME") user.getString("fullName").orEmpty()
+                    else user.getString("empyrScreenName").orEmpty()
+                if (currentValue == cleanValue) return Result.success(Unit)
+                if (field == "FULL_NAME" && user.getBoolean("fullNameEditUsed") == true) {
+                    return Result.failure(IllegalStateException("Your one-time Full Name edit has already been used."))
+                }
+                val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
                 if (field == "FULL_NAME") {
                     updates["fullName"] = cleanValue
                     updates["fullNameEditUsed"] = true
@@ -478,67 +505,60 @@ class EmpyrRepository(
                     updates["avatarInitials"] = computeInitials(cleanValue)
                 }
                 userRef.update(updates).await()
-                runCatching {
-                    val directory = db.collection("directory").whereEqualTo("ownerUid", uid).get().await()
-                    directory.documents.forEach { doc ->
-                        val directoryUpdates = if (field == "FULL_NAME") {
-                            mapOf("fullName" to cleanValue, "updatedAt" to FieldValue.serverTimestamp())
-                        } else {
-                            mapOf(
-                                "empyrScreenName" to cleanValue,
-                                "avatarInitials" to computeInitials(cleanValue),
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
-                        }
-                        doc.reference.update(directoryUpdates).await()
-                    }
-                }
-                if (field == "EMPYR_SCREEN_NAME") {
-                    runCatching {
-                        db.collection("verificationTokens").whereEqualTo("userId", uid).get().await()
-                            .documents.forEach { it.reference.update("empyrScreenName", cleanValue).await() }
-                    }
-                }
-                val syncPayload = if (field == "FULL_NAME") {
-                    JSONObject().put("fullName", cleanValue)
-                } else {
-                    JSONObject().put("empyrScreenName", cleanValue)
-                        .put("displayName", cleanValue)
-                        .put("avatarInitials", computeInitials(cleanValue))
-                }
-                val sync = syncEditableProfile(syncPayload)
-                if (sync.isFailure) Log.w("EmpyrRepository", "Name changed in Firestore; Supabase mirror sync pending", sync.exceptionOrNull())
+                val payload = if (field == "FULL_NAME") JSONObject().put("fullName", cleanValue)
+                    .put("fullNameEditUsed", true)
+                else JSONObject().put("empyrScreenName", cleanValue).put("displayName", cleanValue)
+                    .put("avatarInitials", computeInitials(cleanValue))
+                val sync = syncEditableProfile(payload)
+                if (sync.isFailure) Log.w("EmpyrRepository", "Admin name change Supabase sync pending", sync.exceptionOrNull())
                 return Result.success(Unit)
             }
 
-            val pending = db.collection("nameChangeRequests")
-                .whereEqualTo("requesterUid", uid)
-                .get().await()
-            if (pending.documents.any { doc ->
-                    doc.getString("field") == field && doc.getString("status") == "PENDING"
-                }) {
+            val client = SupabaseRestClient(auth)
+            val profileRows = client.select(
+                table = "member_profiles",
+                filters = mapOf("user_id" to "eq.$uid"),
+                select = "payload",
+                limit = 1
+            )
+            val profile = profileRows.optJSONObject(0)
+                ?: return Result.failure(IllegalStateException("Your member profile has not been migrated yet."))
+            val profilePayload = profile.optJSONObject("payload")
+                ?: return Result.failure(IllegalStateException("Your member profile data is unavailable."))
+            val currentValue = if (field == "FULL_NAME") profilePayload.optString("fullName")
+                else profilePayload.optString("empyrScreenName")
+            if (currentValue == cleanValue) return Result.success(Unit)
+            if (field == "FULL_NAME" && profilePayload.optBoolean("fullNameEditUsed", false)) {
+                return Result.failure(IllegalStateException("Your one-time Full Name edit has already been used."))
+            }
+            val existing = client.select(
+                table = "name_change_requests",
+                filters = mapOf(
+                    "requester_uid" to "eq.$uid",
+                    "field" to "eq.$field",
+                    "status" to "eq.PENDING"
+                ),
+                select = "id",
+                limit = 1
+            )
+            if (existing.length() > 0) {
                 return Result.failure(IllegalStateException("You already have a pending request for this name."))
             }
-            val requestRef = db.collection("nameChangeRequests").document()
-            requestRef.set(
-                mapOf(
-                    "requesterUid" to uid,
-                    "requesterName" to requesterName.take(100),
-                    "field" to field,
-                    "currentValue" to currentValue,
-                    "requestedValue" to cleanValue,
-                    "status" to "PENDING",
-                    "reviewerUid" to null,
-                    "reviewerName" to null,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val request = JSONObject()
+                .put("id", UUID.randomUUID().toString())
+                .put("requester_uid", uid)
+                .put("requester_name", requesterName.trim().take(100).ifBlank { "EMPYR Member" })
+                .put("field", field)
+                .put("current_value", currentValue)
+                .put("requested_value", cleanValue)
+                .put("status", "PENDING")
+                .put("payload", JSONObject())
+            client.insert("name_change_requests", request)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, if (canEditDirectly) OperationType.UPDATE else OperationType.CREATE, path)
+            Log.e("EmpyrRepository", "Supabase name-change request failed", e)
             Result.failure(e)
         }
     }
