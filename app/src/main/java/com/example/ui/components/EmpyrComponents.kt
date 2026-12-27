@@ -508,6 +508,40 @@ fun EmpyrSurfaceCard(
 
     val isDark = com.example.ui.theme.LocalEmpyrDarkTheme.current
     val cs = MaterialTheme.colorScheme
+    val reducedMotion = rememberReducedMotion()
+    val sheenTransition = rememberInfiniteTransition(label = "featured_card_sheen")
+    val sheenProgress by sheenTransition.animateFloat(
+        initialValue = -0.75f,
+        targetValue = 1.75f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "featured_card_sheen_progress"
+    )
+    val cardSheen = if (reducedMotion) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.Transparent,
+                EmpyrGoldSpecular.copy(alpha = 0.34f),
+                Color.White.copy(alpha = 0.12f),
+                EmpyrGoldBright.copy(alpha = 0.18f),
+                Color.Transparent
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.Transparent,
+                EmpyrGoldSpecular.copy(alpha = 0.62f),
+                Color.White.copy(alpha = 0.24f),
+                EmpyrGoldBright.copy(alpha = 0.34f),
+                Color.Transparent
+            ),
+            start = Offset(sheenProgress * 1100f - 500f, 0f),
+            end = Offset(sheenProgress * 1100f + 220f, 900f)
+        )
+    }
     val border = if (featured) {
         BorderStroke(
             1.dp,
@@ -565,7 +599,12 @@ fun EmpyrSurfaceCard(
             }
         ) {
             if (featured && isDark) {
-                Box(modifier = Modifier.matchParentSize().background(EmpyrCardSheen))
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(EmpyrCardSheen)
+                        .background(cardSheen)
+                )
             }
             if (isDark) {
                 Box(
