@@ -1041,7 +1041,7 @@ fun DigitalMembershipCard(
             initialValue = -0.8f,
             targetValue = 1.8f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 5200, easing = LinearEasing),
+                animation = tween(durationMillis = 2400, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "card_sheen_x"
