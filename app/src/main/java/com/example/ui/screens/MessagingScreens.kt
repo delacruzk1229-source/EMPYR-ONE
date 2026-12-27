@@ -50,6 +50,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.DoneAll
@@ -140,10 +143,17 @@ fun MessagingInboxScreen(
     var selectedConversationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
+    var conversationQuery by remember { mutableStateOf("") }
 
     val conversations = (conversationsState as? UiState.Success)?.data.orEmpty()
     val selectionMode = selectedConversationIds.isNotEmpty()
-    val visibleConversations = conversations.filter { (currentUserId in it.archivedFor) == showArchived }
+    val visibleConversations = conversations.filter { conv ->
+        val query = conversationQuery.trim()
+        (currentUserId in conv.archivedFor) == showArchived && (query.isBlank() ||
+            conv.groupName.orEmpty().contains(query, ignoreCase = true) ||
+            conv.participantNames.values.any { it.contains(query, ignoreCase = true) } ||
+            conv.lastMessage.contains(query, ignoreCase = true))
+    }
     val selectedConversations = visibleConversations.filter { it.id in selectedConversationIds }
     Column(
         modifier = Modifier
@@ -189,6 +199,16 @@ fun MessagingInboxScreen(
                 TextButton(onClick = { showArchived = false; selectedConversationIds = emptySet() }) { Text(if (!showArchived) "• Inbox" else "Inbox") }
                 TextButton(onClick = { showArchived = true; selectedConversationIds = emptySet() }) { Text(if (showArchived) "• Archived" else "Archived") }
             }
+            OutlinedTextField(
+                value = conversationQuery,
+                onValueChange = { conversationQuery = it },
+                placeholder = { Text("Search messages", fontSize = 14.sp, maxLines = 1) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min = 44.dp),
+                shape = RoundedCornerShape(12.dp)
+            )
         }
 
         if (selectionMode) {
@@ -273,13 +293,15 @@ fun MessagingInboxScreen(
                                                     maxLines = 1,
                                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                                 )
+                                                val previewText = when {
+                                                    conv.lastMessage.equals("Photo", ignoreCase = true) ->
+                                                        if (conv.lastSenderUid == currentUserId) "You sent a photo" else "You received a photo"
+                                                    conv.lastMessage.isBlank() -> "No messages yet"
+                                                    else -> conv.lastMessage
+                                                }
                                                 Text(
-                                                    text = if (isGroupConversation) {
-                                                        "${conv.participantUids.size} members • ${conv.lastMessage.ifBlank { "No messages yet" }}"
-                                                    } else {
-                                                        conv.lastMessage.ifBlank { "No messages yet" }
-                                                    },
-                                                    style = MaterialTheme.typography.bodySmall,
+                                                    text = if (isGroupConversation) "${conv.participantUids.size} members • $previewText" else previewText,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                                     color = cs.onSurfaceVariant,
                                                     maxLines = 1
                                                 )
@@ -291,7 +313,21 @@ fun MessagingInboxScreen(
                                                 StatusPill(label = "$unread", tone = StatusTone.GOLD)
                                             }
                                             if (!selectionMode) {
-                                                IconButton(onClick = { onPin(conv, currentUserId !in conv.pinnedFor) }) { Icon(Icons.Default.PushPin, contentDescription = "Pin or unpin", tint = if (currentUserId in conv.pinnedFor) EmpyrGold else cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
+                                                var menuExpanded by remember(conv.id) { mutableStateOf(false) }
+                                                androidx.compose.foundation.layout.Box {
+                                                    IconButton(onClick = { menuExpanded = true }) {
+                                                        Icon(Icons.Default.MoreVert, contentDescription = "Conversation options", tint = cs.onSurfaceVariant)
+                                                    }
+                                                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                                        DropdownMenuItem(text = { Text(if (currentUserId in conv.pinnedFor) "Unpin conversation" else "Pin conversation") }, onClick = { onPin(conv, currentUserId !in conv.pinnedFor); menuExpanded = false })
+                                                        DropdownMenuItem(text = { Text(if (showArchived) "Restore to inbox" else "Archive conversation") }, onClick = { onArchive(conv, !showArchived); menuExpanded = false })
+                                                        DropdownMenuItem(text = { Text("Mark as read") }, onClick = { onMarkRead(conv); menuExpanded = false })
+                                                        if (!isGroupConversation && otherUid.isNotBlank()) {
+                                                            DropdownMenuItem(text = { Text("View member profile") }, onClick = { onOpenMemberProfile(otherUid); menuExpanded = false })
+                                                        }
+                                                        DropdownMenuItem(text = { Text("Delete for me", color = cs.error) }, onClick = { onDeleteForSelf(conv); menuExpanded = false })
+                                                    }
+                                                }
                                             }
                                         }
                                     }
