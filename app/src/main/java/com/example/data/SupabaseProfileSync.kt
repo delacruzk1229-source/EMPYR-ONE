@@ -54,6 +54,95 @@ internal object SupabaseProfileSync {
         Result.failure(e)
     }
 
+    suspend fun fetchVerificationToken(auth: FirebaseAuth, rawToken: String): Result<VerificationTokenRecord?> = try {
+        val token = rawToken.trim().removePrefix("empyrconnect://verify/").trim()
+        if (token.isBlank() || token.length > 128) return Result.success(null)
+        val idToken = auth.currentUser?.getIdToken(false)?.await()?.token
+            ?: throw IllegalStateException("Please sign in to verify a membership QR code.")
+        val record = withContext(Dispatchers.IO) {
+            val connection = (URL("https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/verify-member-token")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 25_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $idToken")
+            }
+            try {
+                val body = JSONObject().put("token", token)
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val result = runCatching { JSONObject(response) }.getOrNull()
+                if (status !in 200..299 || result?.optBoolean("ok") != true) {
+                    throw IllegalStateException(result?.optString("error")?.takeIf { it.isNotBlank() }
+                        ?: "Membership verification failed (HTTP $status).")
+                }
+                val item = result.optJSONObject("record") ?: return@withContext null
+                fun parseTimestamp(key: String): com.google.firebase.Timestamp? = runCatching {
+                    val raw = item.optString(key).takeIf { it.isNotBlank() } ?: return@runCatching null
+                    com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(raw)))
+                }.getOrNull()
+                VerificationTokenRecord(
+                    id = item.optString("id"), token = item.optString("token"), userId = item.optString("userId"),
+                    empyrScreenName = item.optString("empyrScreenName"), memberId = item.optString("memberId"),
+                    membershipStatus = item.optString("membershipStatus"), starshipName = item.optString("starshipName"),
+                    position = item.optString("position"), avatarInitials = item.optString("avatarInitials"),
+                    valid = item.optBoolean("valid"), createdAt = parseTimestamp("createdAt"), updatedAt = parseTimestamp("updatedAt")
+                )
+            } finally {
+                connection.disconnect()
+            }
+        }
+        Result.success(record)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    suspend fun syncVerificationToken(auth: FirebaseAuth, targetUid: String): Result<String> = try {
+        require(targetUid.isNotBlank() && targetUid.length <= 128) { "Invalid member account." }
+        val idToken = auth.currentUser?.getIdToken(true)?.await()?.token
+            ?: throw IllegalStateException("A valid sign-in token is required to sync membership verification.")
+        val token = withContext(Dispatchers.IO) {
+            val connection = (URL("https://zdcwyzkkhkhzsykrkwwy.supabase.co/functions/v1/sync-member-verification-token")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 25_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $idToken")
+            }
+            try {
+                val body = JSONObject().put("targetUid", targetUid)
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val result = runCatching { JSONObject(response) }.getOrNull()
+                val value = result?.optString("token").orEmpty()
+                if (status !in 200..299 || result?.optBoolean("ok") != true || value.isBlank()) {
+                    throw IllegalStateException(result?.optString("error")?.takeIf { it.isNotBlank() }
+                        ?: "Verification token sync failed (HTTP $status).")
+                }
+                value
+            } finally {
+                connection.disconnect()
+            }
+        }
+        Result.success(token)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     suspend fun ensureProfile(auth: FirebaseAuth, displayName: String?): Result<Unit> = try {
         val token = auth.currentUser?.getIdToken(true)?.await()?.token
             ?: throw IllegalStateException("A valid sign-in token is required to initialize your profile.")
