@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,7 @@ import com.example.R
 import com.example.data.EmpyrEvent
 import com.example.data.EventRegistration
 import com.example.data.UiState
+import coil.compose.AsyncImage
 import com.example.ui.components.AsyncBannerImage
 import com.example.ui.components.EmpyrEmptyState
 import com.example.ui.components.EmpyrErrorBanner
@@ -222,6 +225,15 @@ fun EventsScreen(
                                     }
                                 }
                                 Spacer(Modifier.height(10.dp))
+                                if (event.photoUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = event.photoUrl,
+                                        contentDescription = "${event.title} event photo",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(14.dp))
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                }
                                 Text(event.title, style = MaterialTheme.typography.titleLarge, color = empyrPrimaryTextColor())
                                 Spacer(Modifier.height(6.dp))
                                 Text(event.description, style = MaterialTheme.typography.bodyMedium, color = empyrSecondaryTextColor(), maxLines = 3, overflow = TextOverflow.Ellipsis)
