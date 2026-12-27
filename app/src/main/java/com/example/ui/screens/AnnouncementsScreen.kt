@@ -111,7 +111,7 @@ fun AnnouncementsScreen(
                         onClick = onOpenAdminPublish,
                         modifier = Modifier.testTag("announcements_admin_publish_btn")
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Publish announcement", tint = EmpyrGoldBright)
+                        Icon(Icons.Default.Add, contentDescription = "Publish announcement", tint = empyrGoldTextColor())
                     }
                 }
             }
@@ -129,9 +129,9 @@ fun AnnouncementsScreen(
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = EmpyrCard,
-                        labelColor = EmpyrGraySecondary,
+                        labelColor = empyrSecondaryTextColor(),
                         selectedContainerColor = EmpyrGoldContainer,
-                        selectedLabelColor = EmpyrGoldBright
+                        selectedLabelColor = empyrGoldTextColor()
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
@@ -176,7 +176,7 @@ fun AnnouncementsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         if (ann.pinned) {
-                                            Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = EmpyrGoldBright, modifier = Modifier.size(14.dp))
+                                            Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = empyrGoldTextColor(), modifier = Modifier.size(14.dp))
                                         }
                                         StatusPill(label = ann.priority, tone = statusToneFor(ann.priority))
                                         StatusPill(label = ann.category, tone = StatusTone.NEUTRAL)
@@ -191,12 +191,12 @@ fun AnnouncementsScreen(
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Text(ann.title, style = MaterialTheme.typography.titleLarge, color = EmpyrWhite)
+                                Text(ann.title, style = MaterialTheme.typography.titleLarge, color = empyrPrimaryTextColor())
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = ann.body,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = EmpyrGraySecondary,
+                                    color = empyrSecondaryTextColor(),
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -207,8 +207,8 @@ fun AnnouncementsScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("${ann.authorName} • ${ann.authorRole}", style = MaterialTheme.typography.labelMedium, color = EmpyrGoldBright)
-                                    Text(ann.publishedLabel, style = MaterialTheme.typography.labelSmall, color = EmpyrGraySecondary)
+                                    Text("${ann.authorName} • ${ann.authorRole}", style = MaterialTheme.typography.labelMedium, color = empyrGoldTextColor())
+                                    Text(ann.publishedLabel, style = MaterialTheme.typography.labelSmall, color = empyrSecondaryTextColor())
                                 }
                             }
                         }
@@ -236,13 +236,13 @@ fun AnnouncementsScreen(
                     StatusPill(label = ann.category, tone = StatusTone.GOLD)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(ann.title, style = MaterialTheme.typography.headlineMedium, color = EmpyrWhite)
+                Text(ann.title, style = MaterialTheme.typography.headlineMedium, color = empyrPrimaryTextColor())
                 Spacer(Modifier.height(4.dp))
-                Text("${ann.authorName} (${ann.authorRole}) • ${ann.publishedLabel}", style = MaterialTheme.typography.labelMedium, color = EmpyrGoldBright)
+                Text("${ann.authorName} (${ann.authorRole}) • ${ann.publishedLabel}", style = MaterialTheme.typography.labelMedium, color = empyrGoldTextColor())
                 Spacer(Modifier.height(14.dp))
                 GoldHairlineDivider(strong = true)
                 Spacer(Modifier.height(14.dp))
-                Text(ann.body, style = MaterialTheme.typography.bodyLarge, color = EmpyrIvory)
+                Text(ann.body, style = MaterialTheme.typography.bodyLarge, color = empyrIvoryTextColor())
             }
         }
     }
@@ -251,8 +251,8 @@ fun AnnouncementsScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             containerColor = EmpyrCard,
-            title = { Text("Remove Announcement", color = EmpyrWhite) },
-            text = { Text("Permanently remove \"${ann.title}\" from official broadcasts?", color = EmpyrGraySecondary) },
+            title = { Text("Remove Announcement", color = empyrPrimaryTextColor()) },
+            text = { Text("Permanently remove \"${ann.title}\" from official broadcasts?", color = empyrSecondaryTextColor()) },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteAnnouncement(ann)
@@ -260,7 +260,7 @@ fun AnnouncementsScreen(
                 }) { Text("REMOVE", color = EmpyrUrgent) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("CANCEL", color = EmpyrGoldBright) }
+                TextButton(onClick = { pendingDelete = null }) { Text("CANCEL", color = empyrGoldTextColor()) }
             }
         )
     }
