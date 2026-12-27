@@ -493,7 +493,7 @@ service cloud.firestore {
 
       allow create: if isAdmin() && isValidId(eventId) &&
                        incoming().keys().hasAll(['title', 'description', 'dateLabel', 'timeLabel', 'location', 'category', 'starshipId', 'capacity', 'registeredCount', 'dressCode', 'status', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['title', 'description', 'dateLabel', 'timeLabel', 'location', 'category', 'starshipId', 'capacity', 'registeredCount', 'dressCode', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'description', 'dateLabel', 'timeLabel', 'location', 'category', 'starshipId', 'capacity', 'registeredCount', 'dressCode', 'status', 'photoUrl', 'createdAt', 'updatedAt']) &&
                        isValidEmpyrEvent(incoming());
 
       allow update: if isSignedIn() && isValidId(eventId) &&
