@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -32,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.UserProfile
@@ -66,9 +64,17 @@ fun CompleteRegistrationScreen(
     var fullName by remember { mutableStateOf(profile.fullName ?: profile.displayName) }
     var screenName by remember { mutableStateOf(profile.empyrScreenName ?: profile.displayName) }
     var username by remember { mutableStateOf(profile.username.orEmpty()) }
-    var monthText by remember { mutableStateOf(profile.birthdayMonth?.toString().orEmpty()) }
-    var dayText by remember { mutableStateOf(profile.birthdayDay?.toString().orEmpty()) }
-    var yearText by remember { mutableStateOf(profile.birthdayYear?.toString().orEmpty()) }
+    var selectedBirthdayMillis by remember {
+        mutableStateOf(
+            if (profile.birthdayMonth != null && profile.birthdayDay != null) {
+                empyrDateMillis(
+                    profile.birthdayYear?.toInt() ?: 2000,
+                    profile.birthdayMonth!!.toInt(),
+                    profile.birthdayDay!!.toInt()
+                )
+            } else null
+        )
+    }
     var hideBirthday by remember { mutableStateOf(profile.hideBirthday ?: false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var completed by remember { mutableStateOf(false) }
@@ -180,35 +186,14 @@ fun CompleteRegistrationScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = monthText,
-                                onValueChange = { monthText = it.filter(Char::isDigit).take(2) },
-                                label = { Text("MM") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                colors = fieldColors,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = dayText,
-                                onValueChange = { dayText = it.filter(Char::isDigit).take(2) },
-                                label = { Text("DD") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                colors = fieldColors,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = yearText,
-                                onValueChange = { yearText = it.filter(Char::isDigit).take(4) },
-                                label = { Text("YYYY") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                colors = fieldColors,
-                                modifier = Modifier.weight(1.3f)
-                            )
-                        }
+                        EmpyrCalendarDateField(
+                            value = selectedBirthdayMillis?.let(::empyrFormatDate).orEmpty(),
+                            initialDateMillis = selectedBirthdayMillis,
+                            label = "Birthday",
+                            onDateSelected = { selectedBirthdayMillis = it },
+                            onClear = { selectedBirthdayMillis = null },
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
@@ -229,9 +214,10 @@ fun CompleteRegistrationScreen(
                             loading = isBusy,
                             onClick = {
                                 errorMsg = null
-                                val m = monthText.toLongOrNull()
-                                val d = dayText.toLongOrNull()
-                                val y = yearText.toLongOrNull()
+                                val birthdayParts = selectedBirthdayMillis?.let(::empyrDateParts)
+                                val m = birthdayParts?.first
+                                val d = birthdayParts?.second
+                                val y = birthdayParts?.third
                                 if (fullName.trim().length < 2) {
                                     errorMsg = "Please enter your full name."
                                     return@MetallicGoldButton
