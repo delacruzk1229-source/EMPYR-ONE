@@ -8,8 +8,8 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -669,19 +669,19 @@ private fun AuthenticatedEmpyrShell(
                         modifier = Modifier.fillMaxSize().background(cs.background),
                         enterTransition = {
                             fadeIn(animationSpec = tween(240)) +
-                                slideInHorizontally(initialOffsetX = { width -> width / 12 }, animationSpec = tween(280))
+                                scaleIn(initialScale = 0.985f, animationSpec = tween(260))
                         },
                         exitTransition = {
-                            fadeOut(animationSpec = tween(170)) +
-                                slideOutHorizontally(targetOffsetX = { width -> -width / 18 }, animationSpec = tween(220))
+                            fadeOut(animationSpec = tween(180)) +
+                                scaleOut(targetScale = 1.008f, animationSpec = tween(200))
                         },
                         popEnterTransition = {
                             fadeIn(animationSpec = tween(240)) +
-                                slideInHorizontally(initialOffsetX = { width -> -width / 12 }, animationSpec = tween(280))
+                                scaleIn(initialScale = 0.985f, animationSpec = tween(260))
                         },
                         popExitTransition = {
-                            fadeOut(animationSpec = tween(170)) +
-                                slideOutHorizontally(targetOffsetX = { width -> width / 18 }, animationSpec = tween(220))
+                            fadeOut(animationSpec = tween(180)) +
+                                scaleOut(targetScale = 1.008f, animationSpec = tween(200))
                         }
                     ) {
                         // Main 5-tab swipeable HorizontalPager: Swipe LEFT = Next, Swipe RIGHT = Previous
