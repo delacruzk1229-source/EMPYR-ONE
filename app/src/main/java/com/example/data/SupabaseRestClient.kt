@@ -124,8 +124,9 @@ internal class SupabaseRestClient(
             readTimeout = READ_TIMEOUT_MS
             setRequestProperty("apikey", PUBLISHABLE_KEY)
             setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Accept-Profile", SCHEMA)
-            setRequestProperty("Content-Profile", SCHEMA)
+            val requestSchema = if (rpc) "public" else SCHEMA
+            setRequestProperty("Accept-Profile", requestSchema)
+            setRequestProperty("Content-Profile", requestSchema)
             setRequestProperty("Accept", "application/json")
             if (body != null) {
                 doOutput = true
