@@ -7,6 +7,9 @@ import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -17,6 +20,39 @@ import java.util.UUID
 class EmpyrRepository(
     private val auth: FirebaseAuth = Firebase.auth
 ) {
+    private val realtimeClient = SupabaseRealtimeClient(auth)
+
+    private fun <T> observeRealtimeCollection(
+        subscriptions: List<RealtimeSubscription>,
+        load: suspend () -> T
+    ): Flow<T> = kotlinx.coroutines.flow.channelFlow {
+        val realtimeConnected = kotlinx.coroutines.flow.MutableStateFlow(false)
+        send(load())
+        val realtimeJob = launch {
+            realtimeClient.observeChanges(subscriptions).collect { signal ->
+                when (signal) {
+                    RealtimeSignal.Connected -> {
+                        realtimeConnected.value = true
+                        send(load())
+                    }
+                    RealtimeSignal.Changed -> send(load())
+                    RealtimeSignal.Disconnected -> realtimeConnected.value = false
+                }
+            }
+        }
+        val fallbackJob = launch {
+            while (isActive) {
+                kotlinx.coroutines.delay(if (realtimeConnected.value) 60_000L else 15_000L)
+                send(load())
+            }
+        }
+        try {
+            kotlinx.coroutines.awaitCancellation()
+        } finally {
+            realtimeJob.cancel()
+            fallbackJob.cancel()
+        }
+    }
 
     private fun requireUserId(): String =
         auth.currentUser?.uid
@@ -29,7 +65,7 @@ class EmpyrRepository(
 
     // --- SUPABASE DATA STREAMS ---
     // Firebase remains the identity provider. Supabase RLS is the authorization boundary.
-    // These flows currently poll; native Supabase Realtime subscriptions are a separate remaining task.
+    // Table updates use Supabase Realtime with a bounded polling fallback; admin-record checks remain polling-only.
     private fun rowTimestamp(row: JSONObject, key: String): com.google.firebase.Timestamp? =
         runCatching {
             val raw = row.optString(key).takeIf { it.isNotBlank() } ?: return null
@@ -71,15 +107,12 @@ class EmpyrRepository(
         )
     }
 
-    fun observeCurrentUserProfile(uid: String): Flow<UserProfile?> = flow {
-        require(requireUserId() == uid) { "Please sign in to view your profile." }
-        val client = SupabaseRestClient(auth)
-        while (true) {
-            val rows = client.select("member_profiles", mapOf("user_id" to "eq.$uid"), limit = 1)
-            emit(rows.optJSONObject(0)?.let(::profileFromRow))
-            kotlinx.coroutines.delay(15_000)
+    fun observeCurrentUserProfile(uid: String): Flow<UserProfile?> =
+        observeRealtimeCollection(listOf(RealtimeSubscription("member_profiles", "user_id=eq.$uid"))) {
+            require(requireUserId() == uid) { "Please sign in to view your profile." }
+            val rows = SupabaseRestClient(auth).select("member_profiles", mapOf("user_id" to "eq.$uid"), limit = 1)
+            rows.optJSONObject(0)?.let(::profileFromRow)
         }
-    }
 
     fun observeIsAdminDoc(uid: String): Flow<Boolean> = flow {
         require(requireUserId() == uid) { "Please sign in to verify administrator access." }
@@ -90,123 +123,115 @@ class EmpyrRepository(
         }
     }
 
-    fun observeAllUsers(uid: String): Flow<List<UserProfile>> = flow {
-        require(requireUserId() == uid) { "Please sign in to view members." }
-        val client = SupabaseRestClient(auth)
-        while (true) {
-            val rows = client.select("member_profiles", order = "updated_at.desc", limit = 1000)
-            val users = buildList {
+    fun observeAllUsers(uid: String): Flow<List<UserProfile>> =
+        observeRealtimeCollection(listOf(RealtimeSubscription("member_profiles"))) {
+            require(requireUserId() == uid) { "Please sign in to view members." }
+            val rows = SupabaseRestClient(auth).select("member_profiles", order = "updated_at.desc", limit = 1000)
+            buildList {
                 for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
                     if (row.optString("user_id").isNotBlank()) add(profileFromRow(row))
                 }
             }.sortedBy { it.displayName.lowercase() }
-            emit(users)
-            kotlinx.coroutines.delay(15_000)
         }
-    }
 
-    fun observeDirectory(uid: String, asAdmin: Boolean): Flow<List<DirectoryMember>> = flow {
-        require(requireUserId() == uid)
-        val client = SupabaseRestClient(auth)
-        while (true) {
+    fun observeDirectory(uid: String, asAdmin: Boolean): Flow<List<DirectoryMember>> =
+        observeRealtimeCollection(
+            listOf(RealtimeSubscription("directory_members", if (asAdmin) null else "directory_status=eq.PUBLISHED"))
+        ) {
+            require(requireUserId() == uid)
             val filters = if (asAdmin) emptyMap() else mapOf("directory_status" to "eq.PUBLISHED")
-            val rows = client.select("directory_members", filters, order = "created_at.desc", limit = 1000)
-            emit(buildList {
+            val rows = SupabaseRestClient(auth).select("directory_members", filters, order = "created_at.desc", limit = 1000)
+            buildList {
                 for (i in 0 until rows.length()) {
-                    val r = rows.optJSONObject(i) ?: continue; val p = rowPayload(r)
+                    val row = rows.optJSONObject(i) ?: continue
+                    val payload = rowPayload(row)
                     add(DirectoryMember(
-                        id=r.optString("id"), ownerUid=r.optString("owner_uid"), fullName=p.optString("fullName"),
-                        empyrScreenName=p.optString("empyrScreenName").takeIf { it.isNotBlank() }, memberId=p.optString("memberId"),
-                        position=p.optString("position"), starshipId=p.optString("starshipId", OFFICIAL_STARSHIP_ID),
-                        starshipName=p.optString("starshipName", OFFICIAL_STARSHIP_NAME), division=p.optString("division", "Member"),
-                        tier=p.optString("tier", "MEMBER"), status=r.optString("status", "ACTIVE"),
-                        directoryStatus=r.optString("directory_status", "PUBLISHED"), joinedYear=p.optLong("joinedYear", 2026L),
-                        awardsCount=p.optLong("awardsCount", 0L), bio=p.optString("bio"), avatarInitials=p.optString("avatarInitials", "EM"),
-                        photoData=p.optString("photoData").takeIf { it.isNotBlank() },
-                        createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                        id=row.optString("id"), ownerUid=row.optString("owner_uid"), fullName=payload.optString("fullName"),
+                        empyrScreenName=payload.optString("empyrScreenName").takeIf { it.isNotBlank() }, memberId=payload.optString("memberId"),
+                        position=payload.optString("position"), starshipId=payload.optString("starshipId", OFFICIAL_STARSHIP_ID),
+                        starshipName=payload.optString("starshipName", OFFICIAL_STARSHIP_NAME), division=payload.optString("division", "Member"),
+                        tier=payload.optString("tier", "MEMBER"), status=row.optString("status", "ACTIVE"),
+                        directoryStatus=row.optString("directory_status", "PUBLISHED"), joinedYear=payload.optLong("joinedYear", 2026L),
+                        awardsCount=payload.optLong("awardsCount", 0L), bio=payload.optString("bio"), avatarInitials=payload.optString("avatarInitials", "EM"),
+                        photoData=payload.optString("photoData").takeIf { it.isNotBlank() },
+                        createdAt=rowTimestamp(row,"created_at"), updatedAt=rowTimestamp(row,"updated_at")
                     ))
                 }
-            }.sortedBy { it.fullName.lowercase() })
-            kotlinx.coroutines.delay(15_000)
+            }.sortedBy { it.fullName.lowercase() }
         }
-    }
 
-    fun observeStarships(uid: String, asAdmin: Boolean): Flow<List<Starship>> = flow {
-        require(requireUserId() == uid)
-        val client = SupabaseRestClient(auth)
-        while (true) {
+    fun observeStarships(uid: String, asAdmin: Boolean): Flow<List<Starship>> =
+        observeRealtimeCollection(listOf(RealtimeSubscription("starships"))) {
+            require(requireUserId() == uid)
             val filters = if (asAdmin) emptyMap() else mapOf("status" to "in.(ACTIVE,CHARTERING)")
-            val rows = client.select("starships", filters, order = "code.asc", limit = 500)
-            emit(buildList {
+            val rows = SupabaseRestClient(auth).select("starships", filters, order = "code.asc", limit = 500)
+            buildList {
                 for (i in 0 until rows.length()) {
-                    val r = rows.optJSONObject(i) ?: continue; val p = rowPayload(r)
+                    val row = rows.optJSONObject(i) ?: continue
+                    val payload = rowPayload(row)
                     add(Starship(
-                        id=r.optString("id"), name=p.optString("name", OFFICIAL_STARSHIP_NAME),
-                        code=r.optString("code", p.optString("code","EMP-01")), region=p.optString("region","International"),
-                        motto=p.optString("motto","TOGETHER WE RISE."), description=p.optString("description"),
-                        commanderName=p.optString("commanderName"), memberCount=p.optLong("memberCount",0L),
-                        foundedYear=p.optLong("foundedYear",2021L), specialty=p.optString("specialty"),
-                        headquarters=p.optString("headquarters","International"), status=r.optString("status","ACTIVE"),
-                        createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                        id=row.optString("id"), name=payload.optString("name", OFFICIAL_STARSHIP_NAME),
+                        code=row.optString("code", payload.optString("code","EMP-01")), region=payload.optString("region","International"),
+                        motto=payload.optString("motto","TOGETHER WE RISE."), description=payload.optString("description"),
+                        commanderName=payload.optString("commanderName"), memberCount=payload.optLong("memberCount",0L),
+                        foundedYear=payload.optLong("foundedYear",2021L), specialty=payload.optString("specialty"),
+                        headquarters=payload.optString("headquarters","International"), status=row.optString("status","ACTIVE"),
+                        createdAt=rowTimestamp(row,"created_at"), updatedAt=rowTimestamp(row,"updated_at")
                     ))
                 }
-            }.sortedBy { it.code })
-            kotlinx.coroutines.delay(15_000)
+            }.sortedBy { it.code }
         }
-    }
 
-    fun observeAnnouncements(uid: String, asAdmin: Boolean): Flow<List<Announcement>> = flow {
-        require(requireUserId() == uid)
-        val client = SupabaseRestClient(auth)
-        while (true) {
+    fun observeAnnouncements(uid: String, asAdmin: Boolean): Flow<List<Announcement>> =
+        observeRealtimeCollection(
+            listOf(RealtimeSubscription("announcements", if (asAdmin) null else "status=eq.PUBLISHED"))
+        ) {
+            require(requireUserId() == uid)
             val filters = if (asAdmin) emptyMap() else mapOf("status" to "eq.PUBLISHED")
-            val rows = client.select("announcements", filters, order = "created_at.desc", limit = 500)
-            emit(buildList {
+            val rows = SupabaseRestClient(auth).select("announcements", filters, order = "created_at.desc", limit = 500)
+            buildList {
                 for (i in 0 until rows.length()) {
-                    val r = rows.optJSONObject(i) ?: continue; val p = rowPayload(r)
+                    val row = rows.optJSONObject(i) ?: continue
+                    val payload = rowPayload(row)
                     add(Announcement(
-                        id=r.optString("id"), title=p.optString("title"), body=p.optString("body"),
-                        category=p.optString("category","EXECUTIVE"), priority=p.optString("priority","STANDARD"),
-                        authorName=p.optString("authorName"), authorRole=p.optString("authorRole"), authorUid=r.optString("author_uid"),
-                        status=r.optString("status","PUBLISHED"), pinned=r.optBoolean("pinned",false),
-                        publishedLabel=p.optString("publishedLabel"), timeLabel=p.optString("timeLabel").takeIf { it.isNotBlank() },
-                        attachmentLabel=p.optString("attachmentLabel").takeIf { it.isNotBlank() },
-                        createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                        id=row.optString("id"), title=payload.optString("title"), body=payload.optString("body"),
+                        category=payload.optString("category","EXECUTIVE"), priority=payload.optString("priority","STANDARD"),
+                        authorName=payload.optString("authorName"), authorRole=payload.optString("authorRole"), authorUid=row.optString("author_uid"),
+                        status=row.optString("status","PUBLISHED"), pinned=row.optBoolean("pinned",false),
+                        publishedLabel=payload.optString("publishedLabel"), timeLabel=payload.optString("timeLabel").takeIf { it.isNotBlank() },
+                        attachmentLabel=payload.optString("attachmentLabel").takeIf { it.isNotBlank() },
+                        createdAt=rowTimestamp(row,"created_at"), updatedAt=rowTimestamp(row,"updated_at")
                     ))
                 }
-            }.sortedWith(compareByDescending<Announcement>{it.pinned}.thenByDescending{it.createdAt?.seconds ?: 0L}))
-            kotlinx.coroutines.delay(15_000)
+            }.sortedWith(compareByDescending<Announcement>{it.pinned}.thenByDescending{it.createdAt?.seconds ?: 0L})
         }
-    }
 
-    fun observeEvents(uid: String, asAdmin: Boolean): Flow<List<EmpyrEvent>> = flow {
-        require(requireUserId() == uid)
-        val client = SupabaseRestClient(auth)
-        while (true) {
+    fun observeEvents(uid: String, asAdmin: Boolean): Flow<List<EmpyrEvent>> =
+        observeRealtimeCollection(listOf(RealtimeSubscription("events"))) {
+            require(requireUserId() == uid)
             val filters = if (asAdmin) emptyMap() else mapOf("status" to "in.(UPCOMING,COMPLETED)")
-            val rows = client.select("events", filters, order = "created_at.desc", limit = 500)
-            emit(buildList {
+            val rows = SupabaseRestClient(auth).select("events", filters, order = "created_at.desc", limit = 500)
+            buildList {
                 for (i in 0 until rows.length()) {
-                    val r=rows.optJSONObject(i) ?: continue; val p=rowPayload(r)
+                    val row = rows.optJSONObject(i) ?: continue
+                    val payload = rowPayload(row)
                     add(EmpyrEvent(
-                        id=r.optString("id"), title=p.optString("title"), description=p.optString("description"),
-                        dateLabel=p.optString("dateLabel"), timeLabel=p.optString("timeLabel"), location=p.optString("location"),
-                        category=p.optString("category","SUMMIT"), starshipId=r.optString("starship_id",p.optString("starshipId",OFFICIAL_STARSHIP_ID)),
-                        capacity=r.optLong("capacity",100L), registeredCount=r.optLong("registered_count",0L),
-                        dressCode=p.optString("dressCode","Smart Formal"), status=r.optString("status","UPCOMING"),
-                        startEpochMillis=if(p.has("startEpochMillis")) p.optLong("startEpochMillis") else null,
-                        endEpochMillis=if(p.has("endEpochMillis")) p.optLong("endEpochMillis") else null,
-                        originTimeZoneId=p.optString("originTimeZoneId").takeIf{it.isNotBlank()},
-                        onlinePlatform=p.optString("onlinePlatform").takeIf{it.isNotBlank()},
-                        attachmentLabel=p.optString("attachmentLabel").takeIf{it.isNotBlank()}, photoUrl=p.optString("photoUrl"),
-                        createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                        id=row.optString("id"), title=payload.optString("title"), description=payload.optString("description"),
+                        dateLabel=payload.optString("dateLabel"), timeLabel=payload.optString("timeLabel"), location=payload.optString("location"),
+                        category=payload.optString("category","SUMMIT"), starshipId=row.optString("starship_id",payload.optString("starshipId",OFFICIAL_STARSHIP_ID)),
+                        capacity=row.optLong("capacity",100L), registeredCount=row.optLong("registered_count",0L),
+                        dressCode=payload.optString("dressCode","Smart Formal"), status=row.optString("status","UPCOMING"),
+                        startEpochMillis=if(payload.has("startEpochMillis")) payload.optLong("startEpochMillis") else null,
+                        endEpochMillis=if(payload.has("endEpochMillis")) payload.optLong("endEpochMillis") else null,
+                        originTimeZoneId=payload.optString("originTimeZoneId").takeIf{it.isNotBlank()},
+                        onlinePlatform=payload.optString("onlinePlatform").takeIf{it.isNotBlank()},
+                        attachmentLabel=payload.optString("attachmentLabel").takeIf{it.isNotBlank()}, photoUrl=payload.optString("photoUrl"),
+                        createdAt=rowTimestamp(row,"created_at"), updatedAt=rowTimestamp(row,"updated_at")
                     ))
                 }
-            }.sortedWith(compareBy<EmpyrEvent>{if(it.status=="UPCOMING") 0 else 1}.thenBy{it.dateLabel}))
-            kotlinx.coroutines.delay(15_000)
+            }.sortedWith(compareBy<EmpyrEvent>{if(it.status=="UPCOMING") 0 else 1}.thenBy{it.dateLabel})
         }
-    }
 
     private fun mapRegistration(r: JSONObject): EventRegistration {
         val p=rowPayload(r)
@@ -218,65 +243,63 @@ class EmpyrRepository(
         )
     }
 
-    fun observeUserRegistrations(uid: String): Flow<List<EventRegistration>> = flow {
-        require(requireUserId() == uid); val client=SupabaseRestClient(auth)
-        while(true) {
-            val rows=client.select("event_registrations",mapOf("user_id" to "eq.$uid"),order="created_at.desc",limit=1000)
-            emit(buildList { for(i in 0 until rows.length()){ rows.optJSONObject(i)?.let{add(mapRegistration(it))} } })
-            kotlinx.coroutines.delay(15_000)
+    fun observeUserRegistrations(uid: String): Flow<List<EventRegistration>> =
+        observeRealtimeCollection(listOf(RealtimeSubscription("event_registrations", "user_id=eq.$uid"))) {
+            require(requireUserId() == uid)
+            val rows = SupabaseRestClient(auth).select("event_registrations", mapOf("user_id" to "eq.$uid"), order="created_at.desc", limit=1000)
+            buildList { for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { add(mapRegistration(it)) } }
         }
-    }
 
-    fun observeAllRegistrations(uid: String): Flow<List<EventRegistration>> = flow {
-        require(requireUserId() == uid); val client=SupabaseRestClient(auth)
-        while(true) {
-            val rows=client.select("event_registrations",order="updated_at.desc",limit=1000)
-            emit(buildList { for(i in 0 until rows.length()){ rows.optJSONObject(i)?.let{add(mapRegistration(it))} } })
-            kotlinx.coroutines.delay(15_000)
+    fun observeAllRegistrations(uid: String): Flow<List<EventRegistration>> =
+        observeRealtimeCollection(listOf(RealtimeSubscription("event_registrations"))) {
+            require(requireUserId() == uid)
+            val rows = SupabaseRestClient(auth).select("event_registrations", order="updated_at.desc", limit=1000)
+            buildList { for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { add(mapRegistration(it)) } }
         }
-    }
 
-    fun observeRecognitions(uid: String, asAdmin: Boolean): Flow<List<Recognition>> = flow {
-        require(requireUserId() == uid); val client=SupabaseRestClient(auth)
-        while(true) {
-            val filters=if(asAdmin) emptyMap() else mapOf("status" to "eq.PUBLISHED")
-            val rows=client.select("recognitions",filters,order="created_at.desc",limit=500)
-            emit(buildList {
-                for(i in 0 until rows.length()){
-                    val r=rows.optJSONObject(i) ?: continue; val p=rowPayload(r)
+    fun observeRecognitions(uid: String, asAdmin: Boolean): Flow<List<Recognition>> =
+        observeRealtimeCollection(
+            listOf(RealtimeSubscription("recognitions", if (asAdmin) null else "status=eq.PUBLISHED"))
+        ) {
+            require(requireUserId() == uid)
+            val filters = if (asAdmin) emptyMap() else mapOf("status" to "eq.PUBLISHED")
+            val rows = SupabaseRestClient(auth).select("recognitions", filters, order="created_at.desc", limit=500)
+            buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val payload = rowPayload(row)
                     add(Recognition(
-                        id=r.optString("id"), recipientName=p.optString("recipientName"),
-                        recipientMemberId=p.optString("recipientMemberId"), starshipName=p.optString("starshipName",OFFICIAL_STARSHIP_NAME),
-                        awardTitle=p.optString("awardTitle"), category=p.optString("category","EXCELLENCE"),
-                        citation=p.optString("citation"), seasonLabel=p.optString("seasonLabel"), status=r.optString("status","PUBLISHED"),
-                        createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                        id=row.optString("id"), recipientName=payload.optString("recipientName"),
+                        recipientMemberId=payload.optString("recipientMemberId"), starshipName=payload.optString("starshipName",OFFICIAL_STARSHIP_NAME),
+                        awardTitle=payload.optString("awardTitle"), category=payload.optString("category","EXCELLENCE"),
+                        citation=payload.optString("citation"), seasonLabel=payload.optString("seasonLabel"), status=row.optString("status","PUBLISHED"),
+                        createdAt=rowTimestamp(row,"created_at"), updatedAt=rowTimestamp(row,"updated_at")
                     ))
                 }
-            })
-            kotlinx.coroutines.delay(15_000)
+            }
         }
-    }
 
-    fun observeResources(uid: String, asAdmin: Boolean): Flow<List<ResourceDocument>> = flow {
-        require(requireUserId() == uid); val client=SupabaseRestClient(auth)
-        while(true) {
-            val filters=if(asAdmin) emptyMap() else mapOf("status" to "eq.PUBLISHED")
-            val rows=client.select("resources",filters,order="reference_code.asc",limit=500)
-            emit(buildList {
-                for(i in 0 until rows.length()){
-                    val r=rows.optJSONObject(i) ?: continue; val p=rowPayload(r)
+    fun observeResources(uid: String, asAdmin: Boolean): Flow<List<ResourceDocument>> =
+        observeRealtimeCollection(
+            listOf(RealtimeSubscription("resources", if (asAdmin) null else "status=eq.PUBLISHED"))
+        ) {
+            require(requireUserId() == uid)
+            val filters = if (asAdmin) emptyMap() else mapOf("status" to "eq.PUBLISHED")
+            val rows = SupabaseRestClient(auth).select("resources", filters, order="reference_code.asc", limit=500)
+            buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val payload = rowPayload(row)
                     add(ResourceDocument(
-                        id=r.optString("id"), title=p.optString("title"), description=p.optString("description"),
-                        category=p.optString("category","GUIDELINES"), fileType=p.optString("fileType","PDF"),
-                        fileSizeLabel=p.optString("fileSizeLabel","1.0 MB"), version=p.optString("version","v1.0"),
-                        referenceCode=r.optString("reference_code",p.optString("referenceCode")), downloadUrl=p.optString("downloadUrl"),
-                        status=r.optString("status","PUBLISHED"), createdAt=rowTimestamp(r,"created_at"), updatedAt=rowTimestamp(r,"updated_at")
+                        id=row.optString("id"), title=payload.optString("title"), description=payload.optString("description"),
+                        category=payload.optString("category","GUIDELINES"), fileType=payload.optString("fileType","PDF"),
+                        fileSizeLabel=payload.optString("fileSizeLabel","1.0 MB"), version=payload.optString("version","v1.0"),
+                        referenceCode=row.optString("reference_code",payload.optString("referenceCode")), downloadUrl=payload.optString("downloadUrl"),
+                        status=row.optString("status","PUBLISHED"), createdAt=rowTimestamp(row,"created_at"), updatedAt=rowTimestamp(row,"updated_at")
                     ))
                 }
-            }.sortedBy{it.referenceCode})
-            kotlinx.coroutines.delay(15_000)
+            }.sortedBy{it.referenceCode}
         }
-    }
 
     // --- PROFILE & ONBOARDING ---
 
@@ -392,22 +415,19 @@ class EmpyrRepository(
             Result.failure(e)
         }
     }
-    fun observeNameChangeRequests(uid: String, canApprove: Boolean): Flow<List<NameChangeRequest>> = flow {
-        require(uid.isNotBlank()) { "Authentication required." }
-        val client = SupabaseRestClient(auth)
-        while (true) {
-            val filters = if (canApprove) {
-                mapOf("status" to "eq.PENDING")
-            } else {
-                mapOf("requester_uid" to "eq.$uid")
-            }
-            val rows = client.select(
+    fun observeNameChangeRequests(uid: String, canApprove: Boolean): Flow<List<NameChangeRequest>> =
+        observeRealtimeCollection(
+            listOf(RealtimeSubscription("name_change_requests", if (canApprove) "status=eq.PENDING" else "requester_uid=eq.$uid"))
+        ) {
+            require(uid.isNotBlank()) { "Authentication required." }
+            val filters = if (canApprove) mapOf("status" to "eq.PENDING") else mapOf("requester_uid" to "eq.$uid")
+            val rows = SupabaseRestClient(auth).select(
                 table = "name_change_requests",
                 filters = filters,
                 order = "created_at.desc",
                 limit = 500
             )
-            val requests = buildList {
+            buildList {
                 for (index in 0 until rows.length()) {
                     val row = rows.optJSONObject(index) ?: continue
                     val created = row.optString("created_at").takeIf { it.isNotBlank() }
@@ -431,10 +451,7 @@ class EmpyrRepository(
                     )
                 }
             }
-            emit(requests)
-            kotlinx.coroutines.delay(15_000)
         }
-    }
 
     suspend fun submitOwnNameChange(
         field: String,
