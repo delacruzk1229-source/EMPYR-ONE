@@ -546,27 +546,29 @@ class EmpyrRepository(
     }
 
     suspend fun updateOwnProfile(
-        displayName: String, bio: String, phone: String, position: String, empyrScreenName: String? = null
+        displayName: String, bio: String, phone: String, position: String, username: String
     ): Result<Unit> {
         requireUserId()
         return try {
+            val cleanUsername = username.trim().lowercase().replace(Regex("[^a-z0-9._-]"), "").take(40)
+            require(cleanUsername.length >= 3) { "Username must be at least 3 characters." }
             val sync = syncEditableProfile(
-                JSONObject().put("bio", bio.trim().take(500)).put("phone", phone.trim().take(40))
+                JSONObject().put("bio", bio.trim().take(500)).put("phone", phone.trim().take(40)).put("username", cleanUsername)
             )
             if (sync.isFailure) Result.failure(sync.exceptionOrNull()!!) else Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-    private suspend fun syncEditableProfile(profile: JSONObject): Result<Unit> =
-        SupabaseProfileSync.sync(auth, profile)
+    private suspend fun syncEditableProfile(profile: JSONObject, onProgress: (Int) -> Unit = {}): Result<Unit> =
+        SupabaseProfileSync.sync(auth, profile, onProgress)
 
-    suspend fun updateOwnPhoto(photoBase64: String?): Result<Unit> {
+    suspend fun updateOwnPhoto(photoBase64: String?, onProgress: (Int) -> Unit = {}): Result<Unit> {
         requireUserId()
         return try {
             val clean = photoBase64?.takeIf { it.isNotBlank() }
             if (clean != null) require(clean.length <= 600_000) {
                 "Profile photo is too large. Please pick a smaller photo."
             }
-            val sync = syncEditableProfile(JSONObject().put("photoData", clean ?: JSONObject.NULL))
+            val sync = syncEditableProfile(JSONObject().put("photoData", clean ?: JSONObject.NULL), onProgress)
             if (sync.isFailure) Result.failure(sync.exceptionOrNull()!!) else Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }

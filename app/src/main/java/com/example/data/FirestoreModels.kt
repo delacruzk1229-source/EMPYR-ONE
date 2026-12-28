@@ -64,8 +64,6 @@ data class UserProfile(
 
     val publicScreenName: String
         get() = empyrScreenName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
-            ?: fullName?.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
-            ?: displayName.takeIf { it.isNotBlank() && !it.equals("EMPYR Member", ignoreCase = true) }
             ?: username?.takeIf { it.isNotBlank() }
             ?: email?.substringBefore("@")
                 ?.replace(".", " ")

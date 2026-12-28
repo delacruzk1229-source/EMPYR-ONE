@@ -115,6 +115,14 @@ class EmpyrViewModel(
         isBootstrappedAdmin || hasAdminDoc || roleAdmin
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), isBootstrappedAdmin)
 
+    val canEditOwnFullNameWithoutLimit: StateFlow<Boolean> = combine(isAdmin, userProfile) { admin, profileState ->
+        val profile = (profileState as? UiState.Success)?.data
+        val position = profile?.position?.trim()?.uppercase().orEmpty()
+        val status = profile?.membershipStatus?.trim()?.uppercase().orEmpty()
+        val genericPositions = setOf("", "MEMBER", "MEMBER CANDIDATE", "PENDING", "SUSPENDED")
+        admin || (position !in genericPositions && status !in setOf("PENDING", "SUSPENDED"))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), isBootstrappedAdmin)
+
     val canApproveNameChanges: StateFlow<Boolean> = combine(isAdmin, userProfile) { admin, profileState ->
         val profile = (profileState as? UiState.Success)?.data
         val leadership = setOf("FOUNDER", "OFFICER", "CO-FOUNDER", "COMMANDER")
@@ -365,7 +373,7 @@ class EmpyrViewModel(
     }
 
     fun submitOwnNameChange(field: String, requestedValue: String) {
-        val direct = canApproveNameChanges.value
+        val direct = if (field == "FULL_NAME") canEditOwnFullNameWithoutLimit.value else canApproveNameChanges.value
         runAction(if (direct) "Name updated." else "Name change request sent for leadership approval.") {
             repository.submitOwnNameChange(field, requestedValue, currentMemberName(), direct)
         }
@@ -377,15 +385,35 @@ class EmpyrViewModel(
         }
     }
 
-    fun updateOwnProfile(displayName: String, bio: String, phone: String, position: String) {
+    fun updateOwnProfile(displayName: String, bio: String, phone: String, position: String, username: String) {
         runAction("Profile updated.") {
-            repository.updateOwnProfile(displayName, bio, phone, position, empyrScreenName = displayName)
+            repository.updateOwnProfile(displayName, bio, phone, position, username)
         }
     }
 
-    fun updateOwnPhoto(photoBase64: String?) {
-        runAction(if (photoBase64.isNullOrBlank()) "Profile photo removed." else "Profile photo updated.") {
-            repository.updateOwnPhoto(photoBase64)
+    fun updateOwnPhoto(
+        photoBase64: String?,
+        onProgress: (Int) -> Unit = {},
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                val result = repository.updateOwnPhoto(photoBase64, onProgress)
+                result.fold(
+                    onSuccess = {
+                        onProgress(100)
+                        onComplete(true)
+                        _statusMessage.tryEmit(if (photoBase64.isNullOrBlank()) "Profile photo removed." else "Profile photo updated.")
+                    },
+                    onFailure = {
+                        onComplete(false)
+                        _statusMessage.tryEmit(friendlyDataSourceMessage(it))
+                    }
+                )
+            } finally {
+                _isBusy.value = false
+            }
         }
     }
 

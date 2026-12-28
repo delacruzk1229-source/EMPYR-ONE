@@ -261,6 +261,7 @@ private fun AuthenticatedEmpyrShell(
     val profileState by viewModel.userProfile.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
     val canApproveNameChanges by viewModel.canApproveNameChanges.collectAsStateWithLifecycle()
+    val canEditFullNameWithoutLimit by viewModel.canEditOwnFullNameWithoutLimit.collectAsStateWithLifecycle()
     val nameChangeRequestsState by viewModel.nameChangeRequests.collectAsStateWithLifecycle()
     val isApprovedMember by viewModel.isApprovedMember.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
@@ -808,6 +809,7 @@ private fun AuthenticatedEmpyrShell(
                                         profileState = profileState,
                                         isAdmin = isAdmin,
                                         canApproveNameChanges = canApproveNameChanges,
+                                        canEditFullNameWithoutLimit = canEditFullNameWithoutLimit,
                                         nameChangeRequestsState = nameChangeRequestsState,
                                         isDarkTheme = isDarkTheme,
                                         onToggleTheme = { darkNow ->

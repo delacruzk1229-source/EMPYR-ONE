@@ -18,7 +18,7 @@ internal object SupabaseProfileSync {
     private const val PUBLISHABLE_KEY =
         "sb_publishable_VoZRNB-cmtqN2IsHwT9ctg_r-l0IQRi"
 
-    suspend fun sync(auth: FirebaseAuth, profile: JSONObject): Result<Unit> = try {
+    suspend fun sync(auth: FirebaseAuth, profile: JSONObject, onProgress: (Int) -> Unit = {}): Result<Unit> = try {
         val token = auth.currentUser?.getIdToken(true)?.await()?.token
             ?: throw IllegalStateException("A valid sign-in token is required for profile synchronization.")
         withContext(Dispatchers.IO) {
@@ -32,7 +32,18 @@ internal object SupabaseProfileSync {
                 setRequestProperty("Authorization", "Bearer $token")
             }
             try {
-                connection.outputStream.use { it.write(profile.toString().toByteArray(Charsets.UTF_8)) }
+                val requestBytes = profile.toString().toByteArray(Charsets.UTF_8)
+                connection.outputStream.use { output ->
+                    var offset = 0
+                    onProgress(1)
+                    while (offset < requestBytes.size) {
+                        val count = minOf(16 * 1024, requestBytes.size - offset)
+                        output.write(requestBytes, offset, count)
+                        offset += count
+                        onProgress((offset * 95 / requestBytes.size).coerceIn(1, 95))
+                    }
+                    output.flush()
+                }
                 val status = connection.responseCode
                 val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                 val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
@@ -43,6 +54,7 @@ internal object SupabaseProfileSync {
                 if (!JSONObject(body).optBoolean("ok")) {
                     throw IllegalStateException("Supabase did not confirm the profile update.")
                 }
+                onProgress(100)
             } finally {
                 connection.disconnect()
             }
