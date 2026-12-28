@@ -618,7 +618,7 @@ private fun MetricTile(
                 onClick = onClick
             ),
         shape = RoundedCornerShape(14.dp),
-        color = if (dark) Color(0xFF100D08) else cs.surface,
+        color = EmpyrGoldContainer,
         border = BorderStroke(
             1.dp,
             if (dark) Brush.linearGradient(listOf(EmpyrGoldBright.copy(alpha = 0.88f), EmpyrGold.copy(alpha = 0.72f), EmpyrSilverDark.copy(alpha = 0.42f)))
@@ -626,7 +626,7 @@ private fun MetricTile(
         )
     ) {
         Box(
-            modifier = if (dark) Modifier.background(EmpyrMetallicSurfaceGradient) else Modifier.background(cs.surface)
+            modifier = Modifier.background(EmpyrGoldContainer)
         ) {
             Column(
                 modifier = Modifier
@@ -641,14 +641,14 @@ private fun MetricTile(
                         fontFamily = CinzelFontFamily,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = if (dark) EmpyrGoldBright else cs.primary,
+                    color = Color(0xFF211A0B),
                     maxLines = 1
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = label.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp),
-                    color = cs.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold),
+                    color = Color(0xFF211A0B),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
