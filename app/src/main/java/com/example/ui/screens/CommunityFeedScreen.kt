@@ -121,7 +121,9 @@ fun CommunityFeedScreen(
     onUpdateCaption: (String, String) -> Unit,
     onDeletePost: (String) -> Unit,
     observeComments: (String) -> Flow<List<CommunityComment>>,
-    onAddComment: (CommunityPost, String) -> Unit
+    onAddComment: (CommunityPost, String, (Result<CommunityComment>) -> Unit) -> Unit,
+    onEditComment: (CommunityComment, String, (Result<Unit>) -> Unit) -> Unit,
+    onDeleteComment: (CommunityComment, (Result<Unit>) -> Unit) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -507,6 +509,14 @@ fun CommunityFeedScreen(
     commentPost?.let { post ->
         val comments by observeComments(post.id).collectAsStateWithLifecycle(initialValue = emptyList())
         var newComment by remember { mutableStateOf("") }
+        var optimisticComments by remember(post.id) { mutableStateOf<List<CommunityComment>>(emptyList()) }
+        var hiddenCommentIds by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
+        var editingComment by remember { mutableStateOf<CommunityComment?>(null) }
+        var editCommentBody by remember { mutableStateOf("") }
+        var deletingComment by remember { mutableStateOf<CommunityComment?>(null) }
+        val visibleComments = (comments.filterNot { it.id in hiddenCommentIds } +
+            optimisticComments.filterNot { pending -> comments.any { it.id == pending.id } })
+            .sortedBy { it.createdAt?.toDate()?.time ?: Long.MAX_VALUE }
         ModalBottomSheet(onDismissRequest = { commentPost = null }) {
             Column(
                 modifier = Modifier
@@ -514,8 +524,8 @@ fun CommunityFeedScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Comments (${comments.size})", style = MaterialTheme.typography.titleMedium)
-                comments.forEach { c ->
+                Text("Comments (${visibleComments.size})", style = MaterialTheme.typography.titleMedium)
+                visibleComments.forEach { c ->
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -529,11 +539,26 @@ fun CommunityFeedScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(c.authorScreenName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = empyrGoldTextColor(), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 val commentTime = c.createdAt?.toDate()?.let {
-                                    SimpleDateFormat("MMM d • h:mm a", Locale.getDefault()).format(it)
+                                    SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault()).format(it)
                                 }.orEmpty()
                                 if (commentTime.isNotBlank()) Text(commentTime, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             }
                             Text(c.body, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                            when {
+                                c.isSending -> Text("Sending...", style = MaterialTheme.typography.labelSmall, color = empyrGoldTextColor())
+                                c.isSaving -> Text("Saving...", style = MaterialTheme.typography.labelSmall, color = empyrGoldTextColor())
+                                c.isDeleting -> Text("Deleting...", style = MaterialTheme.typography.labelSmall, color = cs.error)
+                            }
+                            if (c.authorUid == currentUserId && !c.isSending && !c.isSaving && !c.isDeleting) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(onClick = { editingComment = c; editCommentBody = c.body }) {
+                                        Text("Edit", color = empyrGoldTextColor(), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    TextButton(onClick = { deletingComment = c }) {
+                                        Text("Delete", color = cs.error, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -545,16 +570,106 @@ fun CommunityFeedScreen(
                             placeholder = { Text("Write a comment...") },
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = {
-                            if (newComment.isNotBlank()) {
-                                onAddComment(post, newComment)
-                                newComment = ""
+                        TextButton(
+                            enabled = newComment.isNotBlank(),
+                            onClick = {
+                                val body = newComment.trim()
+                                if (body.isNotEmpty()) {
+                                    val localId = "local_${java.util.UUID.randomUUID()}"
+                                    val pending = CommunityComment(
+                                        id = localId, postId = post.id, authorUid = currentUserId,
+                                        authorScreenName = (directoryMembers.firstOrNull { it.ownerUid == currentUserId }?.publicScreenName
+                                            ?: "You"),
+                                        authorInitials = "EM", authorPhotoData = currentUserPhotoData,
+                                        body = body, createdAt = com.google.firebase.Timestamp.now(), isSending = true
+                                    )
+                                    optimisticComments = optimisticComments + pending
+                                    newComment = ""
+                                    onAddComment(post, body) { result ->
+                                        result.fold(
+                                            onSuccess = { saved ->
+                                                optimisticComments = optimisticComments.filterNot { it.id == localId } + saved
+                                            },
+                                            onFailure = {
+                                                optimisticComments = optimisticComments.filterNot { it.id == localId }
+                                            }
+                                        )
+                                    }
+                                }
                             }
-                        }) { Text("Send", color = empyrGoldTextColor()) }
+                        ) { Text("Send", color = empyrGoldTextColor()) }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
             }
+        }
+
+        editingComment?.let { target ->
+            AlertDialog(
+                onDismissRequest = { editingComment = null },
+                title = { Text("Edit Comment") },
+                text = {
+                    OutlinedTextField(
+                        value = editCommentBody,
+                        onValueChange = { editCommentBody = it.take(600) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Comment") }
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = editCommentBody.isNotBlank() && !target.isSaving,
+                        onClick = {
+                            val updatedBody = editCommentBody.trim()
+                            optimisticComments = (optimisticComments + target.copy(body = updatedBody, isSaving = true))
+                                .distinctBy { it.id }
+                            editingComment = null
+                            onEditComment(target, updatedBody) { result ->
+                                result.fold(
+                                    onSuccess = {
+                                        optimisticComments = optimisticComments.map {
+                                            if (it.id == target.id) it.copy(body = updatedBody, isSaving = false) else it
+                                        }
+                                    },
+                                    onFailure = {
+                                        optimisticComments = optimisticComments.filterNot { it.id == target.id }
+                                    }
+                                )
+                            }
+                        }
+                    ) { Text(if (target.isSaving) "Saving..." else "Save", color = empyrGoldTextColor()) }
+                },
+                dismissButton = { TextButton(onClick = { editingComment = null }) { Text("Cancel") } }
+            )
+        }
+
+        deletingComment?.let { target ->
+            AlertDialog(
+                onDismissRequest = { deletingComment = null },
+                title = { Text("Delete comment?") },
+                text = { Text("This comment will be permanently deleted.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        hiddenCommentIds = hiddenCommentIds + target.id
+                        optimisticComments = optimisticComments.map {
+                            if (it.id == target.id) it.copy(isDeleting = true) else it
+                        }
+                        deletingComment = null
+                        onDeleteComment(target) { result ->
+                            result.fold(
+                                onSuccess = { optimisticComments = optimisticComments.filterNot { it.id == target.id } },
+                                onFailure = {
+                                    hiddenCommentIds = hiddenCommentIds - target.id
+                                    optimisticComments = optimisticComments.map {
+                                        if (it.id == target.id) it.copy(isDeleting = false) else it
+                                    }
+                                }
+                            )
+                        }
+                    }) { Text("Delete", color = cs.error) }
+                },
+                dismissButton = { TextButton(onClick = { deletingComment = null }) { Text("Cancel") } }
+            )
         }
     }
 
