@@ -677,6 +677,14 @@ class EmpyrSocialRepository(
                     .thenByDescending { it.lastMessageAt?.seconds ?: it.updatedAt?.seconds ?: 0L })
         }
 
+        var pendingReload: kotlinx.coroutines.Job? = null
+        fun scheduleConversationReload() {
+            pendingReload?.cancel()
+            pendingReload = launch {
+                kotlinx.coroutines.delay(250L)
+                send(loadConversations())
+            }
+        }
         send(loadConversations())
         val realtimeJob = launch {
             realtimeClient.observeChanges(
@@ -688,17 +696,17 @@ class EmpyrSocialRepository(
                 when (signal) {
                     RealtimeSignal.Connected -> {
                         realtimeConnected.value = true
-                        send(loadConversations())
+                        scheduleConversationReload()
                     }
-                    RealtimeSignal.Changed -> send(loadConversations())
+                    RealtimeSignal.Changed -> scheduleConversationReload()
                     RealtimeSignal.Disconnected -> realtimeConnected.value = false
                 }
             }
         }
         val fallbackJob = launch {
             while (isActive) {
-                kotlinx.coroutines.delay(if (realtimeConnected.value) 60_000L else 15_000L)
-                send(loadConversations())
+                kotlinx.coroutines.delay(15_000L)
+                if (!realtimeConnected.value) send(loadConversations())
             }
         }
         try {
@@ -706,6 +714,7 @@ class EmpyrSocialRepository(
         } finally {
             realtimeJob.cancel()
             fallbackJob.cancel()
+            pendingReload?.cancel()
         }
     }
     fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = kotlinx.coroutines.flow.channelFlow {
