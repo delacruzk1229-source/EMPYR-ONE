@@ -709,7 +709,7 @@ fun ChatDetailScreen(
             val lastItemIndex = visibleMessages.lastIndex + messageListOffset
             visibleMessages.isNotEmpty() && lastVisibleIndex >= lastItemIndex
         }.distinctUntilChanged().collect { atBottom ->
-            if (atBottom) onMarkRead(conversation)
+            if (atBottom) onMarkRead(receiptConversation)
         }
     }
 
@@ -812,7 +812,7 @@ fun ChatDetailScreen(
             onRefresh = onRefresh,
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
-            if (!messagesLoaded) {
+            if (!messagesLoaded && visibleMessages.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = if (dark) EmpyrGoldBright else cs.primary)
                 }
