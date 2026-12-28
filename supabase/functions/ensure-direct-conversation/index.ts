@@ -98,7 +98,7 @@ Deno.serve(async (req: Request) => {
             Authorization: `Bearer ${key}`,
             "Content-Type": "application/json",
             "Content-Profile": "empyr_app",
-            "Prefer": "return=minimal",
+            "Prefer": "resolution=ignore-duplicates,return=minimal",
           },
           body: JSON.stringify({
             id: conversationId,
