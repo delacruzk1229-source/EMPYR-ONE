@@ -156,6 +156,7 @@ fun MessagingInboxScreen(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onStartChatWithMember: (DirectoryMember) -> Unit,
+    onOpenSelfConversation: () -> Unit = {},
     onCreateGroupChat: (groupName: String, groupPhotoBase64: String?, members: List<DirectoryMember>) -> Unit = { _, _, _ -> },
     onOpenConversation: (Conversation) -> Unit,
     onOpenMemberProfile: (String) -> Unit = {},
@@ -224,6 +225,12 @@ fun MessagingInboxScreen(
                             tint = if (dark) EmpyrGoldBright else cs.primary
                         )
                     }
+                    TextButton(
+                        onClick = onOpenSelfConversation,
+                        modifier = Modifier.testTag("messages_self_chat_btn")
+                    ) {
+                        Text("My Notes", color = if (dark) EmpyrGoldBright else cs.primary)
+                    }
                     }
                 }
             }
@@ -282,20 +289,28 @@ fun MessagingInboxScreen(
                                 // message stream for every inbox row needlessly downloads message history.
                                 val otherUid = conv.participantUids.firstOrNull { it != currentUserId }.orEmpty()
                                 val isGroupConversation = conv.isGroup || conv.id.startsWith("grp_") || conv.participantUids.distinct().size > 2
-                                val rawDisplayName = if (isGroupConversation) conv.groupName ?: "Group Chat"
-                                    else conv.participantNames[otherUid] ?: "Member"
+                                val isSelfConversation = !isGroupConversation && conv.participantUids.distinct().size == 1 && currentUserId in conv.participantUids
+                                val rawDisplayName = when {
+                                    isGroupConversation -> conv.groupName ?: "Group Chat"
+                                    isSelfConversation -> "My Notes"
+                                    else -> conv.participantNames[otherUid] ?: "Member"
+                                }
                                 val displayName = rawDisplayName.takeIf {
                                     it.isNotBlank() && !it.equals("null", ignoreCase = true)
                                 } ?: if (isGroupConversation) "Group Chat" else "Member"
                                 val initials = if (isGroupConversation) {
                                     displayName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                                         .take(2).joinToString("") { it.first().uppercase() }.ifBlank { "GC" }
+                                } else if (isSelfConversation) {
+                                    "ME"
                                 } else {
                                     conv.participantInitials[otherUid] ?: "EM"
                                 }
                                 val photoData = if (isGroupConversation) {
                                     conv.groupPhotoData?.takeIf { it.isNotBlank() }
                                         ?: conv.createdByUid?.let { conv.participantPhotos[it]?.takeIf { photo -> photo.isNotBlank() } }
+                                } else if (isSelfConversation) {
+                                    conv.participantPhotos[currentUserId]?.takeIf { it.isNotBlank() }
                                 } else {
                                     directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData?.takeIf { it.isNotBlank() }
                                         ?: conv.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
@@ -527,26 +542,34 @@ fun ChatDetailScreen(
     val dark = LocalEmpyrDarkTheme.current
     val otherUid = conversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
     val isGroupConversation = conversation.isGroup || conversation.id.startsWith("grp_") || conversation.participantUids.distinct().size > 2
+    val isSelfConversation = !isGroupConversation && conversation.participantUids.distinct().size == 1 && currentUserId in conversation.participantUids
     val otherMemberPhoto = directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData
-    val rawHeaderTitle = if (isGroupConversation) conversation.groupName ?: "Group Chat"
-        else conversation.participantNames[otherUid] ?: "Member"
+    val rawHeaderTitle = when {
+        isGroupConversation -> conversation.groupName ?: "Group Chat"
+        isSelfConversation -> "My Notes"
+        else -> conversation.participantNames[otherUid] ?: "Member"
+    }
     val headerTitle = rawHeaderTitle.takeIf {
         it.isNotBlank() && !it.equals("null", ignoreCase = true)
     } ?: if (isGroupConversation) "Group Chat" else "Member"
-    val headerSubtitle = if (isGroupConversation) {
-        "${conversation.participantUids.size} members • Group chat"
-    } else {
-        "Private conversation"
+    val headerSubtitle = when {
+        isGroupConversation -> "${conversation.participantUids.size} members • Group chat"
+        isSelfConversation -> "Your private space"
+        else -> "Private conversation"
     }
     val headerInitials = if (isGroupConversation) {
         headerTitle.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
             .take(2).joinToString("") { it.first().uppercase() }.ifBlank { "GC" }
+    } else if (isSelfConversation) {
+        "ME"
     } else {
         conversation.participantInitials[otherUid] ?: "EM"
     }
     val headerPhoto = if (isGroupConversation) {
         conversation.groupPhotoData?.takeIf { it.isNotBlank() }
             ?: conversation.createdByUid?.let { conversation.participantPhotos[it]?.takeIf { photo -> photo.isNotBlank() } }
+    } else if (isSelfConversation) {
+        conversation.participantPhotos[currentUserId]?.takeIf { it.isNotBlank() }
     } else {
         otherMemberPhoto?.takeIf { it.isNotBlank() } ?: conversation.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
     }
@@ -729,10 +752,10 @@ fun ChatDetailScreen(
                     EmpyrEmptyState(
                         icon = Icons.Default.Chat,
                         title = "Start the Conversation",
-                        description = if (isGroupConversation) {
-                            "Send the first message to $headerTitle."
-                        } else {
-                            "Send a private message to $headerTitle."
+                        description = when {
+                            isSelfConversation -> "This is your own space. Feel free to save notes, share photos, keep reminders, and send messages to yourself whenever you need a place to keep things."
+                            isGroupConversation -> "Send the first message to $headerTitle."
+                            else -> "Send a private message to $headerTitle."
                         }
                     )
                 }
@@ -743,6 +766,22 @@ fun ChatDetailScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (isSelfConversation) {
+                        item(key = "self-space-welcome") {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = cs.surfaceVariant
+                            ) {
+                                Text(
+                                    "This is your own space. Feel free to save notes, share photos, keep reminders, and send messages to yourself whenever you need a place to keep things.",
+                                    modifier = Modifier.padding(14.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                     items(visibleMessages.size, key = { index -> visibleMessages[index].id }) { index ->
                         val msg = visibleMessages[index]
                         val imageGroup = remember(messages, msg.id) {
