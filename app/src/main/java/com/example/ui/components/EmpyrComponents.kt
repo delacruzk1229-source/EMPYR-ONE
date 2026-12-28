@@ -321,7 +321,7 @@ fun MetallicEmblem3D(
                     brush = Brush.linearGradient(
                         colors = listOf(
                             Color.Transparent,
-                            EmpyrGoldSpecular.copy(alpha = 0.18f),
+                            EmpyrGoldSpecular.copy(alpha = 0.06f),
                             Color.White.copy(alpha = 0.12f),
                             Color.Transparent
                         ),
@@ -513,7 +513,7 @@ fun EmpyrSurfaceCard(
         initialValue = -0.75f,
         targetValue = 1.75f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "featured_card_sheen_progress"
@@ -523,8 +523,8 @@ fun EmpyrSurfaceCard(
             colors = listOf(
                 Color.Transparent,
                 EmpyrGoldSpecular.copy(alpha = 0.18f),
-                Color.White.copy(alpha = 0.06f),
-                EmpyrGoldBright.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.02f),
+                EmpyrGoldBright.copy(alpha = 0.03f),
                 Color.Transparent
             )
         )
@@ -532,9 +532,9 @@ fun EmpyrSurfaceCard(
         Brush.linearGradient(
             colors = listOf(
                 Color.Transparent,
-                EmpyrGoldSpecular.copy(alpha = 0.24f),
-                Color.White.copy(alpha = 0.09f),
-                EmpyrGoldBright.copy(alpha = 0.14f),
+                EmpyrGoldSpecular.copy(alpha = 0.08f),
+                Color.White.copy(alpha = 0.025f),
+                EmpyrGoldBright.copy(alpha = 0.045f),
                 Color.Transparent
             ),
             start = Offset(sheenProgress * 1100f - 500f, 0f),
@@ -545,7 +545,7 @@ fun EmpyrSurfaceCard(
         BorderStroke(
             1.dp,
             Brush.linearGradient(
-                listOf(EmpyrGoldBright.copy(alpha = 0.85f), EmpyrSilverDark.copy(alpha = 0.4f), EmpyrGoldDeep.copy(alpha = 0.7f))
+                listOf(EmpyrGoldBright.copy(alpha = 0.58f), EmpyrSilverDark.copy(alpha = 0.4f), EmpyrGoldDeep.copy(alpha = 0.7f))
             )
         )
     } else if (isDark) {
@@ -570,8 +570,8 @@ fun EmpyrSurfaceCard(
             .shadow(
                 elevation = if (featured || goldAccent) 8.dp else if (isDark) 4.dp else 2.dp,
                 shape = shape,
-                ambientColor = if (featured || goldAccent) EmpyrGold.copy(alpha = 0.25f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f),
-                spotColor = if (featured || goldAccent) EmpyrGold.copy(alpha = 0.28f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f)
+                ambientColor = if (featured || goldAccent) EmpyrGold.copy(alpha = 0.10f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f),
+                spotColor = if (featured || goldAccent) EmpyrGold.copy(alpha = 0.12f) else Color.Black.copy(alpha = if (isDark) 0.7f else 0.14f)
             )
             .clip(shape)
             .then(
@@ -601,7 +601,6 @@ fun EmpyrSurfaceCard(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(EmpyrCardSheen)
                         .background(cardSheen)
                 )
             }
@@ -612,7 +611,7 @@ fun EmpyrSurfaceCard(
                         .height(1.dp)
                         .background(
                             Brush.horizontalGradient(
-                                if (featured || goldAccent) listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.45f), Color.Transparent)
+                                if (featured || goldAccent) listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.18f), Color.Transparent)
                                 else listOf(Color.Transparent, EmpyrSilverLight.copy(alpha = 0.16f), Color.Transparent)
                             )
                         )
