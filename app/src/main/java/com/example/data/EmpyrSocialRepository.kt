@@ -717,6 +717,76 @@ class EmpyrSocialRepository(
             pendingReload?.cancel()
         }
     }
+    private fun parseChatMessageRows(rows: org.json.JSONArray, participantNames: JSONObject): List<ChatMessage> {
+        fun cleanOptional(value: String): String? =
+            value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        return buildList {
+            for (i in rows.length() - 1 downTo 0) {
+                val row = rows.optJSONObject(i) ?: continue
+                val p = row.optJSONObject("payload") ?: JSONObject()
+                val participantArray = p.optJSONArray("participantUids") ?: org.json.JSONArray()
+                val participants = buildList {
+                    for (j in 0 until participantArray.length()) {
+                        participantArray.optString(j).takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+                val senderUid = row.optString("sender_uid")
+                val senderName = cleanOptional(p.optString("senderScreenName"))
+                    ?: cleanOptional(participantNames.optString(senderUid))
+                    ?: "Member"
+                add(ChatMessage(
+                    id = row.optString("id"), conversationId = row.optString("conversation_id"),
+                    participantUids = participants, senderUid = senderUid,
+                    senderScreenName = senderName, body = row.optString("body"),
+                    imageBase64 = cleanOptional(p.optString("imageBase64")),
+                    imageGroupId = cleanOptional(p.optString("imageGroupId")),
+                    replyToMessageId = cleanOptional(p.optString("replyToMessageId")),
+                    replyToSenderUid = cleanOptional(p.optString("replyToSenderUid")),
+                    replyToSenderScreenName = cleanOptional(p.optString("replyToSenderScreenName")),
+                    replyToBody = cleanOptional(p.optString("replyToBody")),
+                    mentionedNames = run {
+                        val o = p.optJSONObject("mentionedNames") ?: JSONObject()
+                        buildMap {
+                            val keys = o.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                val name = o.optString(key)
+                                if (name.isNotBlank() && !name.equals("null", ignoreCase = true)) put(key, name)
+                            }
+                        }
+                    },
+                    createdAt = row.optString("created_at").toTimestampOrNull(),
+                    editedAt = row.optString("edited_at").toTimestampOrNull()
+                ))
+            }
+        }
+    }
+
+    suspend fun fetchOlderMessages(uid: String, convId: String, beforeCreatedAt: String): List<ChatMessage> {
+        require(requireUserId() == uid) { "Please sign in to view messages." }
+        require(convId.matches(Regex("^[a-zA-Z0-9_-]{1,128}$"))) { "Conversation not found." }
+        require(beforeCreatedAt.isNotBlank() && beforeCreatedAt.length <= 64) { "Invalid message cursor." }
+        val client = SupabaseRestClient(auth)
+        val conversation = client.select(
+            "conversations",
+            mapOf("id" to "eq.$convId"),
+            select = "id,payload",
+            limit = 1
+        ).optJSONObject(0) ?: return emptyList()
+        val payload = conversation.optJSONObject("payload") ?: JSONObject()
+        val participants = payload.optJSONArray("participantUids") ?: org.json.JSONArray()
+        val isParticipant = (0 until participants.length()).any { participants.optString(it) == uid }
+        require(isParticipant) { "You are not a member of this conversation." }
+        val participantNames = payload.optJSONObject("participantNames") ?: JSONObject()
+        val rows = client.select(
+            "chat_messages",
+            mapOf("conversation_id" to "eq.$convId", "created_at" to "lt.$beforeCreatedAt"),
+            order = "created_at.desc",
+            limit = 100
+        )
+        return parseChatMessageRows(rows, participantNames)
+    }
+
     fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = kotlinx.coroutines.flow.channelFlow {
         require(requireUserId() == uid) { "Please sign in to view messages." }
         require(convId.matches(Regex("^[a-zA-Z0-9_-]{1,128}$"))) { "Conversation not found." }
@@ -728,44 +798,13 @@ class EmpyrSocialRepository(
             if (conversation.length() == 0) return emptyList()
             val conversationPayload = conversation.optJSONObject(0)?.optJSONObject("payload") ?: JSONObject()
             val participantNames = conversationPayload.optJSONObject("participantNames") ?: JSONObject()
-            fun cleanOptional(value: String): String? =
-                value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
             val rows = client.select(
                 "chat_messages",
                 mapOf("conversation_id" to "eq.$convId"),
-                order = "created_at.asc",
-                limit = 2000
+                order = "created_at.desc",
+                limit = 100
             )
-            return buildList {
-                for (i in 0 until rows.length()) {
-                    val row = rows.optJSONObject(i) ?: continue
-                    val p = row.optJSONObject("payload") ?: JSONObject()
-                    val participantArray = p.optJSONArray("participantUids") ?: org.json.JSONArray()
-                    val participants = buildList {
-                        for (j in 0 until participantArray.length()) {
-                            participantArray.optString(j).takeIf { it.isNotBlank() }?.let(::add)
-                        }
-                    }
-                    val senderUid = row.optString("sender_uid")
-                    val senderName = cleanOptional(p.optString("senderScreenName"))
-                        ?: cleanOptional(participantNames.optString(senderUid))
-                        ?: "Member"
-                    add(ChatMessage(
-                        id = row.optString("id"), conversationId = row.optString("conversation_id"),
-                        participantUids = participants, senderUid = senderUid,
-                        senderScreenName = senderName, body = row.optString("body"),
-                        imageBase64 = cleanOptional(p.optString("imageBase64")),
-                        imageGroupId = cleanOptional(p.optString("imageGroupId")),
-                        replyToMessageId = cleanOptional(p.optString("replyToMessageId")),
-                        replyToSenderUid = cleanOptional(p.optString("replyToSenderUid")),
-                        replyToSenderScreenName = cleanOptional(p.optString("replyToSenderScreenName")),
-                        replyToBody = cleanOptional(p.optString("replyToBody")),
-                        mentionedNames = run { val o = p.optJSONObject("mentionedNames") ?: JSONObject(); buildMap { val keys=o.keys(); while(keys.hasNext()){ val k=keys.next(); val n=o.optString(k); if(n.isNotBlank() && !n.equals("null", ignoreCase=true)) put(k,n) } } },
-                        createdAt = row.optString("created_at").toTimestampOrNull(),
-                        editedAt = row.optString("edited_at").toTimestampOrNull()
-                    ))
-                }
-            }
+            parseChatMessageRows(rows, participantNames)
         }
 
         var pendingReload: kotlinx.coroutines.Job? = null
