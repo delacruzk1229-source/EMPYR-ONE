@@ -72,9 +72,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalContext
@@ -106,6 +109,9 @@ import com.example.ui.components.EmpyrEmptyState
 import com.example.ui.components.EmpyrLoadingBox
 import com.example.ui.components.MetallicShimmerText
 import com.example.ui.components.FlowingGoldLoadingScreen
+import com.example.ui.theme.EmpyrGold
+import com.example.ui.theme.EmpyrGoldBright
+import com.example.ui.theme.EmpyrGoldSpecular
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.screens.AdminConsoleScreen
 import com.example.ui.screens.AnnouncementPopupScreen
@@ -579,15 +585,15 @@ private fun AuthenticatedEmpyrShell(
                         ) {
                             primaryTabs.forEach { tab ->
                                 val selected = pagerState.currentPage == tab.index
-                                val shineTransition = rememberInfiniteTransition(label = "nav_icon_shine_${tab.index}")
-                                val shineAlpha by shineTransition.animateFloat(
-                                    initialValue = 0.72f,
-                                    targetValue = 1f,
+                                val shineTransition = rememberInfiniteTransition(label = "nav_icon_edge_shine_${tab.index}")
+                                val shineRotation by shineTransition.animateFloat(
+                                    initialValue = 0f,
+                                    targetValue = 360f,
                                     animationSpec = infiniteRepeatable(
-                                        animation = tween(durationMillis = 1050),
-                                        repeatMode = RepeatMode.Reverse
+                                        animation = tween(durationMillis = 2400),
+                                        repeatMode = RepeatMode.Restart
                                     ),
-                                    label = "nav_icon_shine_alpha_${tab.index}"
+                                    label = "nav_icon_edge_shine_rotation_${tab.index}"
                                 )
                                 NavigationBarItem(
                                     selected = selected,
@@ -599,9 +605,27 @@ private fun AuthenticatedEmpyrShell(
                                                 contentDescription = tab.label,
                                                 modifier = Modifier
                                                     .size(27.dp)
-                                                    .graphicsLayer {
-                                                        alpha = shineAlpha
-                                                        shadowElevation = 4f
+                                                    .drawWithCache {
+                                                        val goldSweep = Brush.sweepGradient(
+                                                            colors = listOf(
+                                                                Color.Transparent,
+                                                                EmpyrGold.copy(alpha = 0.18f),
+                                                                EmpyrGoldBright.copy(alpha = 0.95f),
+                                                                EmpyrGoldSpecular,
+                                                                Color.Transparent
+                                                            )
+                                                        )
+                                                        onDrawWithContent {
+                                                            drawContent()
+                                                            // SrcAtop confines the moving gold glint to the real icon
+                                                            // pixels: no added circle, ring, or surrounding frame.
+                                                            rotate(shineRotation, pivot = center) {
+                                                                drawRect(
+                                                                    brush = goldSweep,
+                                                                    blendMode = BlendMode.SrcAtop
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                             )
                                         }
