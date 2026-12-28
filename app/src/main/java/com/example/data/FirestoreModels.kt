@@ -352,6 +352,7 @@ data class ChatMessage(
     val replyToSenderUid: String? = null,
     val replyToSenderScreenName: String? = null,
     val replyToBody: String? = null,
+    val mentionedNames: Map<String, String> = emptyMap(),
     val createdAt: Timestamp? = null,
     val editedAt: Timestamp? = null
 )
