@@ -107,6 +107,7 @@ Deno.serve(async (req: Request) => {
             user_id: uid,
             category: "message",
             read: false,
+            created_at: new Date().toISOString(),
             payload: {
               title: "Someone mentioned you in the chat.",
               body: `${senderScreenName || "An EMPYR member"} mentioned you in ${isGroup ? groupName : "a private chat"}.`,
