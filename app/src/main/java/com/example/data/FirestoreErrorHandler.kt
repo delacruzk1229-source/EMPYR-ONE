@@ -1,6 +1,9 @@
 package com.example.data
 
 import kotlinx.coroutines.CancellationException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 /**
  * Converts errors from the current Supabase-backed data layer into concise UI messages.
@@ -12,7 +15,11 @@ fun friendlyDataSourceMessage(error: Throwable): String {
         .firstOrNull()
     if (cancellation != null) throw cancellation
 
-    val root = generateSequence(error) { it.cause }.lastOrNull() ?: error
+    val causes = generateSequence(error) { it.cause }.toList()
+    if (causes.any { it is UnknownHostException || it is ConnectException || it is SocketTimeoutException }) {
+        return "Couldn't connect to EMPYR services. Please try again."
+    }
+    val root = causes.lastOrNull() ?: error
     val message = (root.localizedMessage ?: error.localizedMessage)
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
@@ -23,9 +30,10 @@ fun friendlyDataSourceMessage(error: Throwable): String {
         "permission denied" in normalized || "forbidden" in normalized ||
             "http 401" in normalized || "http 403" in normalized ->
             "Access restricted. Please confirm your account permissions."
-        "timeout" in normalized || "unavailable" in normalized ||
-            "network" in normalized || "connection" in normalized ->
-            "Connection temporarily unavailable. Check your network and retry."
+        "unable to resolve host" in normalized || "no address associated with hostname" in normalized ||
+            "failed to connect" in normalized || "connection refused" in normalized ||
+            "connection reset" in normalized || "timed out" in normalized ->
+            "Couldn't connect to EMPYR services. Please try again."
         "http 429" in normalized || "rate limit" in normalized ->
             "The service is temporarily busy. Please try again shortly."
         else -> message
