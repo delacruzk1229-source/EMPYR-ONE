@@ -147,8 +147,10 @@ Deno.serve(async (req: Request) => {
           const genericPositions = new Set(["", "MEMBER", "MEMBER CANDIDATE", "PENDING", "SUSPENDED"]);
           const positionHolder = !genericPositions.has(position) && !new Set(["PENDING", "SUSPENDED"]).has(status);
           const unlimited = isAdmin || positionHolder;
-          if (!unlimited && memberPayload.fullNameEditUsed === true) return json({ error: "Your one-time Full Name edit has already been used" }, 409);
-          if (!unlimited && currentFullName.length > 0) profile.fullNameEditUsed = true;
+          if (!unlimited && currentFullName.length > 0) {
+            if (memberPayload.fullNameEditUsed === true) return json({ error: "Your one-time Full Name edit has already been used" }, 409);
+            return json({ error: "Please submit a Full Name change request for leadership approval" }, 403);
+          }
         }
       }
 

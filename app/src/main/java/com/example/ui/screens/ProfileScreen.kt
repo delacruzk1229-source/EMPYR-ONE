@@ -19,6 +19,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,7 +58,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -239,7 +239,7 @@ fun ProfileScreen(
                                                         )
                                                     }
                                                 },
-                                                modifier = Modifier.fillMaxWidth().testTag("profile_upload_photo_btn")
+                                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("profile_upload_photo_btn")
                                             )
                                             if (!profile.photoData.isNullOrBlank()) {
                                                 TextButton(
@@ -255,7 +255,6 @@ fun ProfileScreen(
                                                 }
                                             }
                                         }
-                                    }
                                     if (uploadingPhoto) {
                                         Spacer(Modifier.height(7.dp))
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -265,6 +264,7 @@ fun ProfileScreen(
                                         Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp)).background(cs.surfaceVariant)) {
                                             Box(modifier = Modifier.fillMaxWidth(photoUploadProgress.coerceIn(0, 100) / 100f).height(4.dp).background(EmpyrGold))
                                         }
+                                    }
                                     }
                                     IconButton(
                                         onClick = onOpenSelfConversation,
@@ -621,7 +621,7 @@ fun ProfileScreen(
                         cropPhotoUri = null
                         onUpdatePhoto(
                             encoded,
-                            { percent -> photoUploadProgress = percent.coerceIn(1, 100) },
+                            { percent -> scope.launch { photoUploadProgress = percent.coerceIn(1, 100) } },
                             { success ->
                                 uploadingPhoto = false
                                 if (!success) photoUploadProgress = 0
