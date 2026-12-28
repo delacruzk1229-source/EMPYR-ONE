@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.DirectoryMember
 import com.example.data.Recognition
 import com.example.data.UiState
 import com.example.ui.components.EmpyrEmptyState
@@ -54,6 +55,7 @@ import com.example.ui.components.EmpyrErrorBanner
 import com.example.ui.components.EmpyrLoadingBox
 import com.example.ui.components.EmpyrSurfaceCard
 import com.example.ui.components.EmpyrTopBar
+import com.example.ui.components.MemberAvatarBadge
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StatusTone
@@ -72,6 +74,7 @@ import com.example.ui.theme.EmpyrWhite
 @Composable
 fun RecognitionScreen(
     recognitionsState: UiState<List<Recognition>>,
+    directoryMembers: List<DirectoryMember> = emptyList(),
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -177,7 +180,19 @@ fun RecognitionScreen(
                                     }
                                 }
                                 Spacer(Modifier.height(12.dp))
-                                Text(honor.recipientName, style = MaterialTheme.typography.titleLarge, color = empyrPrimaryTextColor())
+                                val recipient = directoryMembers.firstOrNull {
+                                    it.memberId.equals(honor.recipientMemberId, ignoreCase = true) ||
+                                        it.publicScreenName.equals(honor.recipientName, ignoreCase = true)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    MemberAvatarBadge(
+                                        initials = recipient?.avatarInitials ?: honor.recipientName.take(2),
+                                        photoData = recipient?.photoData,
+                                        size = 44.dp
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(honor.recipientName, style = MaterialTheme.typography.titleLarge, color = empyrPrimaryTextColor())
+                                }
                                 Text(
                                     text = "${honor.starshipName} • ${honor.recipientMemberId}",
                                     style = MaterialTheme.typography.bodySmall,

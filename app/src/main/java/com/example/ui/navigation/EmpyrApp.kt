@@ -879,6 +879,7 @@ private fun AuthenticatedEmpyrShell(
                         composable(EmpyrRoutes.RECOGNITION) {
                             RecognitionScreen(
                                 recognitionsState = recognitionsState,
+                                directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
                                 onBack = { navController.popBackStack() }
                             )
                         }

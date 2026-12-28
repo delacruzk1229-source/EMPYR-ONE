@@ -103,6 +103,20 @@ fun ManageMemberDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MemberAvatarBadge(
+                        initials = member.avatarInitials,
+                        photoData = member.photoData,
+                        size = 52.dp,
+                        highlightGold = member.tier in setOf("FOUNDER", "CO-FOUNDER", "COMMANDER", "ADMIN")
+                    )
+                    Text(
+                        member.publicScreenName,
+                        modifier = Modifier.padding(start = 12.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 Text("STANDING", color = empyrGoldTextColor())
                 ChipSelectRow(statuses, status) { status = it }
                 Text("TIER", color = empyrGoldTextColor())
