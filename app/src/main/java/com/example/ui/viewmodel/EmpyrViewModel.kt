@@ -233,6 +233,7 @@ class EmpyrViewModel(
                     val profile = state.data
                     if (profile != null && profile.verificationToken.isNullOrBlank()) {
                         socialRepository.syncVerificationTokenForUser(profile)
+                            .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
                     }
                     if (!postLoginInitialized && profile != null) {
                         postLoginInitialized = true
