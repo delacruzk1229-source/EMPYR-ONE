@@ -570,6 +570,7 @@ class EmpyrSocialRepository(
                             authorPhotoData = payload.optString("authorPhotoData").takeIf { it.isNotBlank() },
                             body = payload.optString("body"),
                             createdAt = row.optString("created_at").toTimestampOrNull()
+                                ?: payload.optString("createdAt").takeIf { it.isNotBlank() }?.toTimestampOrNull()
                         )
                     )
                 }
@@ -577,33 +578,66 @@ class EmpyrSocialRepository(
         }
     }
 
-    suspend fun addComment(post: CommunityPost, authorScreenName: String, authorInitials: String, authorPhotoData: String?, body: String): Result<Unit> {
+    suspend fun addComment(post: CommunityPost, authorScreenName: String, authorInitials: String, authorPhotoData: String?, body: String): Result<CommunityComment> {
         val uid = requireUserId()
         val clean = body.trim().take(600)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Comment cannot be empty."))
         val id = "cmt_${shortId()}"
+        val createdAt = java.time.Instant.now()
         return try {
             SupabaseRestClient(auth).insert(
                 "community_post_comments",
                 JSONObject()
-                    .put("id", id)
-                    .put("post_id", post.id)
-                    .put("author_uid", uid)
-                    .put(
-                        "payload",
-                        JSONObject()
-                            .put("authorScreenName", authorScreenName.trim().take(100))
-                            .put("authorInitials", authorInitials.trim().take(4).ifBlank { "EM" })
-                            .put("authorPhotoData", authorPhotoData ?: JSONObject.NULL)
-                            .put("body", clean)
-                    )
+                    .put("id", id).put("post_id", post.id).put("author_uid", uid)
+                    .put("created_at", createdAt.toString())
+                    .put("payload", JSONObject()
+                        .put("authorScreenName", authorScreenName.trim().take(100))
+                        .put("authorInitials", authorInitials.trim().take(4).ifBlank { "EM" })
+                        .put("authorPhotoData", authorPhotoData ?: JSONObject.NULL)
+                        .put("body", clean).put("createdAt", createdAt.toString()))
             )
+            Result.success(CommunityComment(
+                id = id, postId = post.id, authorUid = uid,
+                authorScreenName = authorScreenName.trim().take(100),
+                authorInitials = authorInitials.trim().take(4).ifBlank { "EM" },
+                authorPhotoData = authorPhotoData, body = clean,
+                createdAt = com.google.firebase.Timestamp(java.util.Date.from(createdAt))
+            ))
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Result.failure(e) }
+    }
+
+    suspend fun editOwnComment(comment: CommunityComment, body: String): Result<Unit> {
+        val uid = requireUserId()
+        val clean = body.trim().take(600)
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Comment cannot be empty."))
+        return try {
+            require(comment.authorUid == uid) { "You can only edit your own comments." }
+            val payload = JSONObject()
+                .put("authorScreenName", comment.authorScreenName)
+                .put("authorInitials", comment.authorInitials)
+                .put("authorPhotoData", comment.authorPhotoData ?: JSONObject.NULL)
+                .put("body", clean)
+                .put("createdAt", comment.createdAt?.toDate()?.toInstant()?.toString() ?: java.time.Instant.now().toString())
+            val rows = SupabaseRestClient(auth).update("community_post_comments",
+                mapOf("id" to "eq.${comment.id}", "author_uid" to "eq.$uid"),
+                JSONObject().put("payload", payload))
+            require(rows.length() > 0) { "Comment could not be updated. Please try again." }
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Result.failure(e) }
+    }
+
+    suspend fun deleteOwnComment(comment: CommunityComment): Result<Unit> {
+        val uid = requireUserId()
+        return try {
+            require(comment.authorUid == uid) { "You can only delete your own comments." }
+            val rows = SupabaseRestClient(auth).delete("community_post_comments",
+                mapOf("id" to "eq.${comment.id}", "author_uid" to "eq.$uid"))
+            require(rows.length() > 0) { "Comment could not be deleted. Please try again." }
+            Result.success(Unit)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Result.failure(e) }
     }
 
     // --- PRIVATE MESSAGING (APPROVED MEMBERS ONLY; ENFORCED BY RULES) ---
