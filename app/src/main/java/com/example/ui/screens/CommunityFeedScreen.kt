@@ -514,8 +514,8 @@ fun CommunityFeedScreen(
         var editingComment by remember { mutableStateOf<CommunityComment?>(null) }
         var editCommentBody by remember { mutableStateOf("") }
         var deletingComment by remember { mutableStateOf<CommunityComment?>(null) }
-        val visibleComments = (comments.filterNot { it.id in hiddenCommentIds } +
-            optimisticComments.filterNot { pending -> comments.any { it.id == pending.id } })
+        val visibleComments = (comments.associateBy { it.id } + optimisticComments.associateBy { it.id })
+            .values.filterNot { it.id in hiddenCommentIds }
             .sortedBy { it.createdAt?.toDate()?.time ?: Long.MAX_VALUE }
         ModalBottomSheet(onDismissRequest = { commentPost = null }) {
             Column(
