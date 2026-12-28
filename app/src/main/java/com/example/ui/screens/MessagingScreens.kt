@@ -114,6 +114,7 @@ import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrObsidian
 import com.example.ui.theme.LocalEmpyrDarkTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -643,17 +644,18 @@ fun ChatDetailScreen(
             message.imageGroupId.isNullOrBlank() || index == 0 || allMessages[index - 1].imageGroupId != message.imageGroupId
         }
     }
+    val messageListOffset = 1 + if (isSelfConversation) 1 else 0
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
 
     LaunchedEffect(imeBottom, messages.lastOrNull()?.id) {
         if (imeBottom > 0 && visibleMessages.isNotEmpty()) {
-            listState.animateScrollToItem(visibleMessages.lastIndex + 1)
+            listState.animateScrollToItem(visibleMessages.lastIndex + messageListOffset)
         }
     }
 
     LaunchedEffect(conversation.id, messages.lastOrNull()?.id) {
         if (visibleMessages.isNotEmpty()) {
-            val lastItemIndex = visibleMessages.lastIndex + 1
+            val lastItemIndex = visibleMessages.lastIndex + messageListOffset
             val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             val shouldFollowLatest = !initialScrollDone || lastVisibleIndex >= lastItemIndex - 1
             if (shouldFollowLatest) {
@@ -813,7 +815,7 @@ fun ChatDetailScreen(
                                                     if (newOlder.isNotEmpty()) {
                                                         olderMessages = newOlder + olderMessages
                                                         androidx.compose.runtime.withFrameNanos { }
-                                                        listState.scrollToItem(newOlder.size + 1)
+                                                        listState.scrollToItem(newOlder.size + messageListOffset)
                                                     }
                                                     if (older.size < 100) hasMoreOlderMessages = false
                                                 } catch (_: Exception) {
@@ -987,7 +989,7 @@ fun ChatDetailScreen(
                                                             val targetIndex = visibleMessages.indexOfFirst { it.id == msg.replyToMessageId }
                                                             if (targetIndex >= 0) {
                                                                 messageScope.launch {
-                                                                    listState.animateScrollToItem(targetIndex + 1)
+                                                                    listState.animateScrollToItem(targetIndex + messageListOffset)
                                                                     highlightedMessageId = msg.replyToMessageId
                                                                     kotlinx.coroutines.delay(1200)
                                                                     highlightedMessageId = null
