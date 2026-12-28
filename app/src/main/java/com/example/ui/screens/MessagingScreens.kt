@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -231,11 +232,15 @@ fun MessagingInboxScreen(
                             tint = if (dark) EmpyrGoldBright else cs.primary
                         )
                     }
-                    TextButton(
+                    IconButton(
                         onClick = onOpenSelfConversation,
                         modifier = Modifier.testTag("messages_self_chat_btn")
                     ) {
-                        Text("My Notes", color = if (dark) EmpyrGoldBright else cs.primary)
+                        Icon(
+                            Icons.Filled.StickyNote2,
+                            contentDescription = "Open My Notes",
+                            tint = if (dark) EmpyrGoldBright else cs.primary
+                        )
                     }
                     }
                 }
