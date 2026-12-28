@@ -30,7 +30,7 @@ Deno.serve(async(req:Request)=>{
    const status=String(row?.membership_status??profile.membershipStatus??"").trim().toUpperCase();
    const genericPositions=new Set(["","MEMBER","MEMBER CANDIDATE","PENDING","SUSPENDED"]);
    const positionHolder=!genericPositions.has(position)&&!new Set(["PENDING","SUSPENDED"]).has(status);
-   if(!isAdmin&&!(field==="FULL_NAME"&&positionHolder))return json({error:"Administrator or eligible position-holder access required"},403);
+   if(!isAdmin&&!positionHolder)return json({error:"Administrator or eligible position-holder access required"},403);
    const current=field==="FULL_NAME"?(profile.fullName??""):(profile.empyrScreenName??"");
    if(current===value)return json({ok:true,unchanged:true});
    if(field==="FULL_NAME"&&profile.fullNameEditUsed===true&&!isAdmin&&!positionHolder)return json({error:"Your one-time Full Name edit has already been used"},409);
