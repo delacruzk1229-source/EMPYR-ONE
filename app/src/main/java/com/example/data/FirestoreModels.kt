@@ -329,6 +329,7 @@ data class Conversation(
     val lastMessage: String = "",
     val lastSenderUid: String = "",
     val unreadCounts: Map<String, Long> = emptyMap(),
+    val readAtByUid: Map<String, String> = emptyMap(),
     val deletedFor: List<String> = emptyList(),
     val archivedFor: List<String> = emptyList(),
     val pinnedFor: List<String> = emptyList(),
