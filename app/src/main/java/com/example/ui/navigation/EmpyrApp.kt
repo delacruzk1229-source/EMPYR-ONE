@@ -511,6 +511,8 @@ private fun AuthenticatedEmpyrShell(
                 CommunityFeedScreen(
                     postsState = communityPostsState,
                     currentUserId = currentUserId,
+                    currentUserPhotoData = (profileState as? UiState.Success)?.data?.photoData,
+                    directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
                     isApprovedMember = isApprovedMember,
                     isAdmin = isAdmin,
                     isRefreshing = isRefreshing,
@@ -786,6 +788,8 @@ private fun AuthenticatedEmpyrShell(
                                     3 -> CommunityFeedScreen(
                                         postsState = communityPostsState,
                                         currentUserId = currentUserId,
+                                        currentUserPhotoData = (profileState as? UiState.Success)?.data?.photoData,
+                                        directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
                                         isApprovedMember = isApprovedMember,
                                         isAdmin = isAdmin,
                                         isRefreshing = isRefreshing,
