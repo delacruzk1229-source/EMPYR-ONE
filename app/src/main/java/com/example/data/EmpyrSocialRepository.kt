@@ -36,15 +36,26 @@ class EmpyrSocialRepository(
         load: suspend () -> T
     ): Flow<T> = kotlinx.coroutines.flow.channelFlow {
         val realtimeConnected = kotlinx.coroutines.flow.MutableStateFlow(false)
-        send(load())
+        suspend fun refreshQuietly() {
+            try {
+                send(load())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Background refresh failures must not surface as misleading network
+                // alerts or terminate the collection. The next realtime event/poll retries.
+            }
+        }
+
+        refreshQuietly()
         val realtimeJob = launch {
             realtimeClient.observeChanges(subscriptions).collect { signal ->
                 when (signal) {
                     RealtimeSignal.Connected -> {
                         realtimeConnected.value = true
-                        send(load())
+                        refreshQuietly()
                     }
-                    RealtimeSignal.Changed -> send(load())
+                    RealtimeSignal.Changed -> refreshQuietly()
                     RealtimeSignal.Disconnected -> realtimeConnected.value = false
                 }
             }
@@ -52,7 +63,7 @@ class EmpyrSocialRepository(
         val fallbackJob = launch {
             while (isActive) {
                 kotlinx.coroutines.delay(if (realtimeConnected.value) 60_000L else 15_000L)
-                send(load())
+                refreshQuietly()
             }
         }
         try {
