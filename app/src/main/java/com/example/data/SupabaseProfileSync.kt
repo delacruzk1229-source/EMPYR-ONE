@@ -430,9 +430,13 @@ internal object SupabaseProfileSync {
         conversationId: String,
         participantUids: List<String>
     ): Result<Unit> = try {
-        require(conversationId.matches(Regex("^conv_[A-Za-z0-9_-]{1,120}$"))) { "Invalid direct conversation ID." }
-        require(participantUids.size == 2 && participantUids.distinct().size == 2) {
-            "A direct conversation must have exactly two participants."
+        require(conversationId.matches(Regex("^(conv_[A-Za-z0-9_-]{1,120}|self_[A-Za-z0-9_-]{1,120})$"))) { "Invalid direct conversation ID." }
+        require(participantUids.isNotEmpty() && participantUids.size <= 2 && participantUids.distinct().size == participantUids.size) {
+            "A direct conversation must have one or two unique participants."
+        }
+        require((participantUids.size == 1 && conversationId.startsWith("self_")) ||
+            (participantUids.size == 2 && conversationId.startsWith("conv_"))) {
+            "Conversation type does not match its participant list."
         }
         val body = JSONObject()
             .put("conversationId", conversationId)
