@@ -1209,7 +1209,7 @@ fun ChatDetailScreen(
                                     } else if (msg.imageBase64.isNullOrBlank()) {
                                         Surface(
                                             modifier = Modifier.combinedClickable(
-                                                onClick = { if (mine) selectedMessage = msg },
+                                                onClick = { },
                                                 onLongClick = { reactingMessage = msg; showAllReactionEmoji = false }
                                             ),
                                             shape = RoundedCornerShape(14.dp),
@@ -1700,11 +1700,12 @@ fun ChatDetailScreen(
                 }
             }
         }
-        if (!isLeaving) Row(
-            modifier = Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        if (!isLeaving) Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
             IconButton(onClick = { if (!loadingImage) imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !loadingImage) {
                 Icon(Icons.Default.AddAPhoto, contentDescription = "Attach image", tint = if (dark) EmpyrGoldBright else cs.primary)
             }
@@ -1733,6 +1734,44 @@ fun ChatDetailScreen(
                 }
             }, enabled = draft.isNotBlank() || pendingImagesBase64.isNotEmpty(), modifier = Modifier.testTag("chat_send_btn")) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message", tint = if (draft.isNotBlank() || pendingImagesBase64.isNotEmpty()) (if (dark) EmpyrGoldBright else cs.primary) else cs.onSurfaceVariant)
+            }
+            }
+            AnimatedVisibility(
+                visible = reactingMessage != null && !showAllReactionEmoji,
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 14.dp).zIndex(3f),
+                enter = fadeIn() + scaleIn(initialScale = 0.94f),
+                exit = fadeOut() + scaleOut(targetScale = 0.96f)
+            ) {
+                val actionMessage = reactingMessage
+                if (actionMessage != null) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = cs.surface,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
+                        shadowElevation = 12.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = { reactingMessage = null }) { Text("Cancel") }
+                            if (actionMessage.senderUid == currentUserId && actionMessage.imageBase64.isNullOrBlank()) {
+                                TextButton(onClick = {
+                                    editingMessage = actionMessage
+                                    editMessageText = actionMessage.body
+                                    reactingMessage = null
+                                }) { Text("Edit") }
+                            }
+                            if (actionMessage.senderUid == currentUserId) {
+                                TextButton(onClick = {
+                                    deletingMessage = actionMessage
+                                    reactingMessage = null
+                                }) { Text("Delete", color = cs.error) }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
