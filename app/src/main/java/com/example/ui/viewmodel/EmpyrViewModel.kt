@@ -892,6 +892,16 @@ class EmpyrViewModel(
         }
     }
 
+    private fun restoreOptimisticConversationPreview(
+        conversationId: String,
+        previousPreview: Conversation?
+    ) {
+        optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+            if (previousPreview == null) remove(conversationId)
+            else put(conversationId, previousPreview)
+        }
+    }
+
     fun sendChatContent(conv: Conversation, body: String, imagesBase64: List<String>, replyTo: ChatMessage? = null, mentionedNames: Map<String, String> = emptyMap()) {
         viewModelScope.launch {
             val cleanBody = body.trim()
@@ -917,6 +927,7 @@ class EmpyrViewModel(
                 }
                 // Update the inbox preview on the sender's screen immediately while
                 // the database write and realtime confirmation are still in flight.
+                val previousTextPreview = optimisticConversationPreviews.value[conv.id]
                 updateOptimisticConversationPreview(conv, cleanBody)
                 val textResult = socialRepository.sendMessage(
                     conv, currentMemberName(), cleanBody, replyTo, mentionedNames, messageId
@@ -926,6 +937,7 @@ class EmpyrViewModel(
                         val remaining = get(conv.id).orEmpty().filterNot { it.id == messageId }
                         if (remaining.isEmpty()) remove(conv.id) else put(conv.id, remaining)
                     }
+                    restoreOptimisticConversationPreview(conv.id, previousTextPreview)
                     _statusMessage.tryEmit(friendlyDataSourceMessage(textResult.exceptionOrNull()!!))
                     return@launch
                 }
@@ -942,9 +954,13 @@ class EmpyrViewModel(
             if (imagesBase64.isNotEmpty()) {
                 // Match the persisted "Photo" preview value so private chats render
                 // "You sent a photo" and group chats render "Sender: Photo".
+                val previousPhotoPreview = optimisticConversationPreviews.value[conv.id]
                 updateOptimisticConversationPreview(conv, "Photo")
-                socialRepository.sendImageMessages(conv, currentMemberName(), imagesBase64)
-                    .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+                val imageResult = socialRepository.sendImageMessages(conv, currentMemberName(), imagesBase64)
+                if (imageResult.isFailure) {
+                    restoreOptimisticConversationPreview(conv.id, previousPhotoPreview)
+                    _statusMessage.tryEmit(friendlyDataSourceMessage(imageResult.exceptionOrNull()!!))
+                }
             }
             if (cleanBody.isNotEmpty() || imagesBase64.isNotEmpty()) {
                 draftConversations.remove(conv.id)
