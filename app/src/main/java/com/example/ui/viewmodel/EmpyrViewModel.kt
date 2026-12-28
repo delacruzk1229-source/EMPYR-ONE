@@ -528,10 +528,11 @@ class EmpyrViewModel(
         }
     }
 
-    fun toggleLike(post: CommunityPost) {
+    fun toggleLike(post: CommunityPost, onDone: (Result<Boolean>) -> Unit) {
         viewModelScope.launch {
-            socialRepository.toggleLike(post)
-                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+            val result = socialRepository.toggleLike(post)
+            result.onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+            onDone(result)
         }
     }
 
