@@ -48,10 +48,10 @@ fun AppUpdateDialog(
                     AppUpdateStage.READY_TO_INSTALL ->
                         Text("The update has been downloaded and verified. Continue to Android's installation screen to apply it.")
                     AppUpdateStage.PERMISSION_REQUIRED ->
-                        Text("Allow EMPYR CONNECT to install updates in Android settings. Return here and tap Install update again.")
+                        Text("Allow Empyr Connect to install updates in Android settings. Return here and tap Install update again.")
                     AppUpdateStage.FAILED ->
                         Text(state.message ?: "Please try again.")
-                    else -> Text("Update EMPYR CONNECT to enjoy a smoother and more seamless experience. Get the latest version to benefit from the newest enhancements and improvements.")
+                    else -> Text("Update Empyr Connect to enjoy a smoother and more seamless experience. Get the latest version to benefit from the newest enhancements and improvements.")
                 }
             }
         },
