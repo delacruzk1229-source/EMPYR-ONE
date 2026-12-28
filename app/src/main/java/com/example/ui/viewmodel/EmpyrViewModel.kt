@@ -874,6 +874,24 @@ class EmpyrViewModel(
         }
     }
 
+    private fun updateOptimisticConversationPreview(
+        conversation: Conversation,
+        latestMessage: String
+    ) {
+        val now = Timestamp.now()
+        optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+            put(
+                conversation.id,
+                conversation.copy(
+                    lastMessage = latestMessage,
+                    lastSenderUid = currentUserId,
+                    lastMessageAt = now,
+                    updatedAt = now
+                )
+            )
+        }
+    }
+
     fun sendChatContent(conv: Conversation, body: String, imagesBase64: List<String>, replyTo: ChatMessage? = null, mentionedNames: Map<String, String> = emptyMap()) {
         viewModelScope.launch {
             val cleanBody = body.trim()
@@ -897,6 +915,9 @@ class EmpyrViewModel(
                 pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
                     put(conv.id, get(conv.id).orEmpty() + optimisticMessage)
                 }
+                // Update the inbox preview on the sender's screen immediately while
+                // the database write and realtime confirmation are still in flight.
+                updateOptimisticConversationPreview(conv, cleanBody)
                 val textResult = socialRepository.sendMessage(
                     conv, currentMemberName(), cleanBody, replyTo, mentionedNames, messageId
                 )
@@ -919,6 +940,9 @@ class EmpyrViewModel(
                 }
             }
             if (imagesBase64.isNotEmpty()) {
+                // Match the persisted "Photo" preview value so private chats render
+                // "You sent a photo" and group chats render "Sender: Photo".
+                updateOptimisticConversationPreview(conv, "Photo")
                 socialRepository.sendImageMessages(conv, currentMemberName(), imagesBase64)
                     .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
             }
