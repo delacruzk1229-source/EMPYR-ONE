@@ -1048,25 +1048,15 @@ class EmpyrSocialRepository(
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
     suspend fun markConversationRead(conv: Conversation): Result<Unit> {
-        val uid = requireUserId()
+        requireUserId()
         return try {
-            val client = SupabaseRestClient(auth)
-            val row = client.select("conversations", mapOf("id" to "eq.${conv.id}"), limit = 1).optJSONObject(0)
-                ?: return Result.success(Unit)
-            val p = row.optJSONObject("payload") ?: JSONObject()
-            val unread = p.optJSONObject("unreadCounts") ?: JSONObject()
-            unread.put(uid, 0)
-            p.put("unreadCounts", unread)
-            val readAt = p.optJSONObject("readAtByUid") ?: JSONObject()
-            readAt.put(uid, java.time.Instant.now().toString())
-            p.put("readAtByUid", readAt)
-            client.update("conversations", mapOf("id" to "eq.${conv.id}"),
-                JSONObject().put("payload", p).put("updated_at", java.time.Instant.now().toString()))
-            client.update("conversation_participants",
-                mapOf("conversation_id" to "eq.${conv.id}", "user_id" to "eq.$uid"),
-                JSONObject().put("unread_count", 0))
+            SupabaseProfileSync.markEmpyrConversationRead(auth, conv.id).getOrThrow()
             Result.success(Unit)
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { Result.success(Unit) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
     suspend fun hideConversationForSelf(conv: Conversation): Result<Unit> {
         val uid = requireUserId()
