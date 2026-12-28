@@ -416,20 +416,27 @@ private fun AuthenticatedEmpyrShell(
         }
     }
 
+    var tabTransitionInProgress by remember { mutableStateOf(false) }
     val navigateToTab: (Int) -> Unit = { index ->
-        if (currentRoute != EmpyrRoutes.MAIN) {
-            navController.popBackStack(EmpyrRoutes.MAIN, inclusive = false)
-        }
-        shellScope.launch {
-            val target = index.coerceIn(0, primaryTabs.lastIndex)
-            if (target == pagerState.currentPage) return@launch
-            // Briefly cover the pager so a distant tab jump never visibly travels through
-            // intermediate tabs. The cover fades away after the destination is in place.
-            tabCoverVisible = true
-            delay(160)
-            pagerState.scrollToPage(target)
-            delay(45)
-            tabCoverVisible = false
+        if (!tabTransitionInProgress) {
+            shellScope.launch {
+                tabTransitionInProgress = true
+                val target = index.coerceIn(0, primaryTabs.lastIndex)
+                // Use one cover transition whether returning from a chat/detail route
+                // or switching directly between tabs. This also animates when the
+                // Messages tab is tapped while a private/group conversation is open.
+                tabCoverVisible = true
+                delay(140)
+                if (currentRouteRef != EmpyrRoutes.MAIN) {
+                    navController.popBackStack(EmpyrRoutes.MAIN, inclusive = false)
+                }
+                if (target != pagerState.currentPage) {
+                    pagerState.scrollToPage(target)
+                }
+                delay(45)
+                tabCoverVisible = false
+                tabTransitionInProgress = false
+            }
         }
     }
 
