@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.UnknownHostException
 import java.net.URLEncoder
 
 /**
@@ -29,6 +30,7 @@ internal class SupabaseRestClient(
         private const val SCHEMA = "empyr_app"
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 25_000
+        private val DNS_RETRY_DELAYS_MS = longArrayOf(500L, 1_500L, 3_000L)
     }
 
     suspend fun select(
@@ -119,24 +121,26 @@ internal class SupabaseRestClient(
         }
         val endpoint = "$BASE_URL/rest/v1/$resource" +
             if (queryString.isBlank()) "" else "?$queryString"
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            setRequestProperty("apikey", PUBLISHABLE_KEY)
-            setRequestProperty("Authorization", "Bearer $token")
-            val requestSchema = if (rpc) "public" else SCHEMA
-            setRequestProperty("Accept-Profile", requestSchema)
-            setRequestProperty("Content-Profile", requestSchema)
-            setRequestProperty("Accept", "application/json")
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        var attempt = 0
+        while (true) {
+            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                setRequestProperty("apikey", PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $token")
+                val requestSchema = if (rpc) "public" else SCHEMA
+                setRequestProperty("Accept-Profile", requestSchema)
+                setRequestProperty("Content-Profile", requestSchema)
+                setRequestProperty("Accept", "application/json")
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                if (prefer != null) setRequestProperty("Prefer", prefer)
             }
-            if (prefer != null) setRequestProperty("Prefer", prefer)
-        }
-        try {
-            if (body != null) {
+            try {
+                if (body != null) {
                 val bytes = body.toString().toByteArray(Charsets.UTF_8)
                 connection.setFixedLengthStreamingMode(bytes.size)
                 connection.outputStream.use { output ->
@@ -175,14 +179,21 @@ internal class SupabaseRestClient(
                         diagnostic.ifBlank { fallback ?: "No error details were returned." }
                 )
             }
-            when {
-                response.isBlank() -> JSONArray()
-                response.trimStart().startsWith("[") -> JSONArray(response)
-                response.trimStart().startsWith("{") -> JSONObject(response)
-                else -> response
+                when {
+                    response.isBlank() -> return@withContext JSONArray()
+                    response.trimStart().startsWith("[") -> return@withContext JSONArray(response)
+                    response.trimStart().startsWith("{") -> return@withContext JSONObject(response)
+                    else -> return@withContext response
+                }
+            } catch (error: UnknownHostException) {
+                // DNS failures happen before an HTTP request reaches Supabase, so retrying
+                // is safe for reads and writes alike. Keep the retry window short.
+                if (attempt >= DNS_RETRY_DELAYS_MS.size) throw error
+                kotlinx.coroutines.delay(DNS_RETRY_DELAYS_MS[attempt])
+                attempt += 1
+            } finally {
+                connection.disconnect()
             }
-        } finally {
-            connection.disconnect()
         }
     }
 
