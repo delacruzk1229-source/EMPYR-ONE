@@ -968,6 +968,7 @@ class EmpyrViewModel(
         }
     }
 
+    // Apply the edited text to the open chat and inbox preview before the network round-trip.
     fun editOwnChatMessage(conv: Conversation, message: ChatMessage, newBody: String) {
         val cleanBody = newBody.trim().take(2000)
         if (cleanBody.isEmpty() || message.senderUid != currentUserId || message.imageBase64 != null) return
