@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -96,6 +97,10 @@ import com.example.ui.components.statusToneFor
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.EmpyrGold
 import com.example.ui.theme.EmpyrGoldBright
+import com.example.ui.theme.EmpyrGoldBevelGradient
+import com.example.ui.theme.EmpyrGoldDeep
+import com.example.ui.theme.EmpyrGoldShadow
+import com.example.ui.theme.EmpyrGoldSpecular
 import com.example.ui.theme.EmpyrGoldContainer
 import com.example.ui.theme.EmpyrIvory
 import com.example.ui.theme.EmpyrMetallicSurfaceGradient
@@ -598,56 +603,69 @@ private fun MetricTile(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.985f else 1f,
-        animationSpec = spring(stiffness = 800f, dampingRatio = 0.7f),
-        label = "metric_press"
+    val pressTravel by animateFloatAsState(
+        targetValue = if (pressed) 3f else 0f,
+        animationSpec = spring(stiffness = 900f, dampingRatio = 0.65f),
+        label = "metric_gold_press"
     )
     val shape = RoundedCornerShape(13.dp)
+    val lipHeight = 4.dp
 
-    Surface(
+    Box(
         modifier = modifier
-            .height(64.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .shadow(
-                elevation = if (pressed) 1.dp else 3.dp,
-                shape = shape,
-                ambientColor = Color(0xFF9B762D),
-                spotColor = Color(0xFF9B762D)
-            )
-            .clip(shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(color = Color.Black.copy(alpha = 0.16f)),
-                onClick = onClick
-            ),
-        shape = shape,
-        color = Color(0xFFB58A32),
-        border = BorderStroke(
-            1.dp,
-            Brush.verticalGradient(listOf(Color(0xFFD9B96F), Color(0xFF8D6826)))
-        )
+            .height(58.dp)
+            .padding(bottom = lipHeight)
     ) {
+        // Match MetallicGoldButton's underside bevel and gold shadow.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(y = lipHeight)
+                .shadow(
+                    elevation = if (pressed) 2.dp else 10.dp,
+                    shape = shape,
+                    ambientColor = EmpyrGold.copy(alpha = 0.45f),
+                    spotColor = EmpyrGoldBright.copy(alpha = 0.45f)
+                )
+                .clip(shape)
+                .background(EmpyrGoldShadow)
+        )
+
+        // Reuse the exact metallic face, border and top specular highlight.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFFC7A24F), Color(0xFFB58A32), Color(0xFF9C7429))
-                    )
+                .graphicsLayer { translationY = pressTravel * density }
+                .clip(shape)
+                .background(EmpyrGoldBevelGradient)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(EmpyrGoldSpecular.copy(alpha = 0.85f), EmpyrGoldDeep)
+                    ),
+                    shape = shape
                 )
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(color = Color.Black.copy(alpha = 0.16f)),
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Color(0xFFFFE7A3).copy(alpha = 0.45f))
                     .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 1.dp)
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.9f), Color.Transparent)
+                        )
+                    )
             )
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
