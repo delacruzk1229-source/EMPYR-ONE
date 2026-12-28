@@ -303,46 +303,19 @@ fun DashboardScreen(
                 ) {
                     AsyncBannerImage(
                         resId = R.drawable.img_empyr_hero,
-                        contentDescription = "EMPYR premium dark gold welcome background",
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.68f }
-                    )
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                listOf(Color(0x55050505), Color(0x35101010), Color(0x78050505))
-                            )
-                        )
-                    )
-                    // Soft, slow smoke drift only: no shine sweep, particles, text, or decorative objects.
-                    Box(
+                        contentDescription = "EMPYR black and gold flowing welcome card background",
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                translationX = (welcomeSmoke - 0.5f) * 46.dp.toPx()
-                                translationY = (welcomeSmokeDrift - 0.5f) * 16.dp.toPx()
+                                scaleX = 1.04f
+                                scaleY = 1.04f
+                                translationX = (welcomeSmoke - 0.5f) * 8.dp.toPx()
+                                translationY = (welcomeSmokeDrift - 0.5f) * 4.dp.toPx()
                             }
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(Color(0x665D5140), Color(0x333B3936), Color.Transparent),
-                                    center = androidx.compose.ui.geometry.Offset(150f, 170f),
-                                    radius = 430f
-                                )
-                            )
                     )
+                    // The supplied artwork stays clean; only a very light overlay protects text contrast.
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                translationX = (welcomeSmokeDrift - 0.5f) * -58.dp.toPx()
-                                translationY = (welcomeSmoke - 0.5f) * -20.dp.toPx()
-                            }
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(Color(0x554A443B), Color(0x223B3936), Color.Transparent),
-                                    center = androidx.compose.ui.geometry.Offset(620f, 80f),
-                                    radius = 380f
-                                )
-                            )
+                        modifier = Modifier.fillMaxSize().background(Color(0x1A050505))
                     )
                     Box(
                         modifier = Modifier.fillMaxSize().padding(20.dp)
