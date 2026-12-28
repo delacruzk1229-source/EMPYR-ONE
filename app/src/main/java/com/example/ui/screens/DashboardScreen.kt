@@ -140,14 +140,23 @@ fun DashboardScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
-    val welcomeSheen by rememberInfiniteTransition(label = "home_welcome_sheen").animateFloat(
-        initialValue = -1.15f,
-        targetValue = 2.15f,
+    val welcomeSmoke by rememberInfiniteTransition(label = "home_welcome_smoke").animateFloat(
+        initialValue = -0.25f,
+        targetValue = 1.25f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
+            animation = tween(durationMillis = 18000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
         ),
-        label = "home_welcome_sheen_offset"
+        label = "home_welcome_smoke_offset"
+    )
+    val welcomeSmokeDrift by rememberInfiniteTransition(label = "home_welcome_smoke_drift").animateFloat(
+        initialValue = 1.15f,
+        targetValue = -0.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 23000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "home_welcome_smoke_drift_offset"
     )
 
     val profile = (profileState as? UiState.Success)?.data
@@ -295,26 +304,43 @@ fun DashboardScreen(
                     AsyncBannerImage(
                         resId = R.drawable.img_empyr_hero,
                         contentDescription = "EMPYR premium dark gold welcome background",
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.42f }
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.68f }
                     )
                     Box(
                         modifier = Modifier.fillMaxSize().background(
                             Brush.verticalGradient(
-                                listOf(Color(0xCC050505), Color(0xA6101010), Color(0xE6050505))
+                                listOf(Color(0x55050505), Color(0x35101010), Color(0x78050505))
                             )
                         )
                     )
+                    // Soft, slow smoke drift only: no shine sweep, particles, text, or decorative objects.
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .width(190.dp)
+                            .fillMaxSize()
                             .graphicsLayer {
-                                translationX = welcomeSheen * 420.dp.toPx()
-                                rotationZ = 18f
+                                translationX = (welcomeSmoke - 0.5f) * 46.dp.toPx()
+                                translationY = (welcomeSmokeDrift - 0.5f) * 16.dp.toPx()
                             }
                             .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color.Transparent, EmpyrGold.copy(alpha = 0.025f), EmpyrGoldBright.copy(alpha = 0.13f), EmpyrSilverLight.copy(alpha = 0.06f), Color.Transparent)
+                                Brush.radialGradient(
+                                    colors = listOf(Color(0x665D5140), Color(0x333B3936), Color.Transparent),
+                                    center = androidx.compose.ui.geometry.Offset(150f, 170f),
+                                    radius = 430f
+                                )
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = (welcomeSmokeDrift - 0.5f) * -58.dp.toPx()
+                                translationY = (welcomeSmoke - 0.5f) * -20.dp.toPx()
+                            }
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(Color(0x554A443B), Color(0x223B3936), Color.Transparent),
+                                    center = androidx.compose.ui.geometry.Offset(620f, 80f),
+                                    radius = 380f
                                 )
                             )
                     )
@@ -655,8 +681,12 @@ private fun MetricTile(
                 onClick = onClick
             ),
         shape = RoundedCornerShape(14.dp),
-        color = cs.surface,
-        border = BorderStroke(1.dp, if (dark) EmpyrSilverBevelGradient else Brush.linearGradient(listOf(EmpyrGold.copy(alpha = 0.45f), cs.outlineVariant)))
+        color = if (dark) Color(0xFF100D08) else cs.surface,
+        border = BorderStroke(
+            1.dp,
+            if (dark) Brush.linearGradient(listOf(EmpyrGoldBright.copy(alpha = 0.88f), EmpyrGoldDeep.copy(alpha = 0.72f), EmpyrSilverDark.copy(alpha = 0.42f)))
+            else Brush.linearGradient(listOf(EmpyrGold.copy(alpha = 0.62f), EmpyrGoldBright.copy(alpha = 0.32f), cs.outlineVariant))
+        )
     ) {
         Box(
             modifier = if (dark) Modifier.background(EmpyrMetallicSurfaceGradient) else Modifier.background(cs.surface)
