@@ -31,6 +31,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify migration branch build source
+        if: github.ref == 'refs/heads/supabase-android-migration'
+        run: |
+          test "$GITHUB_REF" = "refs/heads/supabase-android-migration"
+          echo "Building Supabase migration branch at $GITHUB_SHA"
+          echo "### Build source" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Branch:** $GITHUB_REF" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Commit:** $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
         with:
