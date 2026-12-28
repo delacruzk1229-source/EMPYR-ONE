@@ -600,8 +600,8 @@ private fun AuthenticatedEmpyrShell(
                                                 modifier = Modifier
                                                     .size(27.dp)
                                                     .graphicsLayer {
-                                                        alpha = if (selected) shineAlpha else 0.88f
-                                                        shadowElevation = if (selected) 7f else 0f
+                                                        alpha = shineAlpha
+                                                        shadowElevation = 4f
                                                     }
                                             )
                                         }
