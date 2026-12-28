@@ -9,14 +9,8 @@ import com.example.ui.theme.empyrSecondaryTextColor
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -142,24 +136,6 @@ fun DashboardScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
-    val welcomeSmoke by rememberInfiniteTransition(label = "home_welcome_smoke").animateFloat(
-        initialValue = -0.25f,
-        targetValue = 1.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "home_welcome_smoke_offset"
-    )
-    val welcomeSmokeDrift by rememberInfiniteTransition(label = "home_welcome_smoke_drift").animateFloat(
-        initialValue = 1.15f,
-        targetValue = -0.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 23000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "home_welcome_smoke_drift_offset"
-    )
     val profile = (profileState as? UiState.Success)?.data
     val welcomeMemberName = remember(profile, fallbackDisplayName) {
         val fromProfile = profile?.let { p ->
@@ -301,37 +277,6 @@ fun DashboardScreen(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
-                    // Soft, continuous drifting smoke haze moves independently over the still artwork.
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val smokeRadius = size.width * 0.48f
-                        val smokeColors = listOf(
-                            Color(0x26D8D0C0),
-                            Color(0x12C69A2B),
-                            Color.Transparent
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = smokeColors,
-                                center = androidx.compose.ui.geometry.Offset(
-                                    size.width * welcomeSmoke,
-                                    size.height * (0.25f + welcomeSmokeDrift * 0.5f)
-                                ),
-                                radius = smokeRadius
-                            ),
-                            radius = smokeRadius
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0x1CD5D0C7), Color(0x0CC69A2B), Color.Transparent),
-                                center = androidx.compose.ui.geometry.Offset(
-                                    size.width * (1f - welcomeSmokeDrift),
-                                    size.height * (0.75f - welcomeSmoke * 0.35f)
-                                ),
-                                radius = smokeRadius * 0.82f
-                            ),
-                            radius = smokeRadius * 0.82f
-                        )
-                    }
                     // The artwork remains text-free; this light overlay protects the separate text layer.
                     Box(
                         modifier = Modifier.fillMaxSize().background(Color(0x1A050505))
