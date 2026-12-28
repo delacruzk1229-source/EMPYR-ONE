@@ -1011,6 +1011,7 @@ class EmpyrSocialRepository(
             SupabaseProfileSync.sendEmpyrMessage(
                 auth, msgId, conv.id, senderScreenName, clean, messagePayload
             ).getOrThrow()
+            refreshConversationPreview(conv.id)
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
@@ -1034,8 +1035,32 @@ class EmpyrSocialRepository(
             val deleted = SupabaseRestClient(auth).delete("chat_messages",
                 mapOf("id" to "eq.${message.id}", "conversation_id" to "eq.$convId", "sender_uid" to "eq.$uid"))
             if (deleted.length() == 0) throw IllegalStateException("Message not found or permission denied.")
+            refreshConversationPreview(convId)
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+    }
+    private suspend fun refreshConversationPreview(convId: String) {
+        val client = SupabaseRestClient(auth)
+        val conversationRow = client.select(
+            "conversations", mapOf("id" to "eq.$convId"), select = "id,payload", limit = 1
+        ).optJSONObject(0) ?: return
+        val payload = conversationRow.optJSONObject("payload") ?: JSONObject()
+        val participantNames = payload.optJSONObject("participantNames") ?: JSONObject()
+        val latestRows = client.select(
+            "chat_messages",
+            mapOf("conversation_id" to "eq.$convId"),
+            order = "created_at.desc",
+            limit = 1
+        )
+        val latest = parseChatMessageRows(latestRows, participantNames).firstOrNull()
+        val latestAt = latest?.createdAt?.toDate()?.toInstant()?.toString()
+        payload.put("lastMessage", latest?.body ?: "")
+            .put("lastSenderUid", latest?.senderUid ?: "")
+        val update = JSONObject()
+            .put("payload", payload)
+            .put("last_message_at", latestAt ?: JSONObject.NULL)
+            .put("updated_at", java.time.Instant.now().toString())
+        client.update("conversations", mapOf("id" to "eq.$convId"), update)
     }
     suspend fun sendImageMessages(
         conv: Conversation,
@@ -1068,6 +1093,7 @@ class EmpyrSocialRepository(
             SupabaseProfileSync.sendEmpyrMessage(
                 auth, msgId, conv.id, senderScreenName, "Photo", messagePayload
             ).getOrThrow()
+            refreshConversationPreview(conv.id)
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
