@@ -760,6 +760,7 @@ class EmpyrSocialRepository(
                         replyToSenderUid = cleanOptional(p.optString("replyToSenderUid")),
                         replyToSenderScreenName = cleanOptional(p.optString("replyToSenderScreenName")),
                         replyToBody = cleanOptional(p.optString("replyToBody")),
+                        mentionedNames = run { val o = p.optJSONObject("mentionedNames") ?: JSONObject(); buildMap { val keys=o.keys(); while(keys.hasNext()){ val k=keys.next(); val n=o.optString(k); if(n.isNotBlank() && !n.equals("null", ignoreCase=true)) put(k,n) } } },
                         createdAt = row.optString("created_at").toTimestampOrNull(),
                         editedAt = row.optString("edited_at").toTimestampOrNull()
                     ))
@@ -919,7 +920,7 @@ class EmpyrSocialRepository(
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-    suspend fun sendMessage(conv: Conversation, senderScreenName: String, body: String, replyTo: ChatMessage? = null): Result<Unit> {
+    suspend fun sendMessage(conv: Conversation, senderScreenName: String, body: String, replyTo: ChatMessage? = null, mentionedNames: Map<String, String> = emptyMap()): Result<Unit> {
         val uid = requireUserId()
         val clean = body.trim().take(2000)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
@@ -934,6 +935,11 @@ class EmpyrSocialRepository(
                 .put("replyToSenderUid", replyTo?.senderUid ?: JSONObject.NULL)
                 .put("replyToSenderScreenName", replyTo?.senderScreenName ?: JSONObject.NULL)
                 .put("replyToBody", replyTo?.body?.take(300) ?: JSONObject.NULL)
+                .put("mentionedNames", JSONObject().apply {
+                    mentionedNames.filter { (targetUid, name) ->
+                        targetUid.isNotBlank() && targetUid != uid && name.isNotBlank() && name.length <= 100
+                    }.forEach { (targetUid, name) -> put(targetUid, name.take(100)) }
+                })
             SupabaseProfileSync.sendEmpyrMessage(
                 auth, msgId, conv.id, senderScreenName, clean, messagePayload
             ).getOrThrow()
