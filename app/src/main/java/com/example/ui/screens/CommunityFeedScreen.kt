@@ -145,6 +145,7 @@ fun CommunityFeedScreen(
     var optimisticPosts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
     var optimisticLikeStates by remember { mutableStateOf<Map<String, CommunityPost>>(emptyMap()) }
     var pendingLikeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var optimisticCommentCounts by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     val feedListState = rememberLazyListState()
 
     var editingPost by remember { mutableStateOf<CommunityPost?>(null) }
@@ -196,10 +197,22 @@ fun CommunityFeedScreen(
         if (confirmedIds.isNotEmpty()) {
             optimisticLikeStates = optimisticLikeStates - confirmedIds
         }
+        val confirmedCommentIds = optimisticCommentCounts.filter { (postId, targetCount) ->
+            (serverPosts.firstOrNull { it.id == postId }?.commentsCount ?: -1L) >= targetCount
+        }.keys
+        if (confirmedCommentIds.isNotEmpty()) {
+            optimisticCommentCounts = optimisticCommentCounts - confirmedCommentIds
+        }
     }
-    val allPosts = remember(serverPosts, optimisticPosts, serverPostIds, optimisticLikeStates) {
+    val allPosts = remember(serverPosts, optimisticPosts, serverPostIds, optimisticLikeStates, optimisticCommentCounts) {
         optimisticPosts.filterNot { it.id in serverPostIds } +
-            serverPosts.map { post -> optimisticLikeStates[post.id] ?: post }
+            serverPosts.map { post ->
+                val likedPost = optimisticLikeStates[post.id] ?: post
+                val commentCount = optimisticCommentCounts[post.id]
+                if (commentCount != null && commentCount > likedPost.commentsCount) {
+                    likedPost.copy(commentsCount = commentCount)
+                } else likedPost
+            }
     }
     val filteredPosts = remember(allPosts, filter, currentUserId) {
         when (filter) {
@@ -685,6 +698,12 @@ fun CommunityFeedScreen(
                                         result.fold(
                                             onSuccess = { saved ->
                                                 optimisticComments = optimisticComments.filterNot { it.id == localId } + saved
+                                                val currentCount = maxOf(
+                                                    optimisticCommentCounts[post.id] ?: post.commentsCount,
+                                                    post.commentsCount
+                                                )
+                                                optimisticCommentCounts = optimisticCommentCounts +
+                                                    (post.id to (currentCount + 1L))
                                             },
                                             onFailure = {
                                                 optimisticComments = optimisticComments.filterNot { it.id == localId }
@@ -770,6 +789,12 @@ fun CommunityFeedScreen(
                                 onSuccess = {
                                     hiddenCommentIds = hiddenCommentIds + target.id
                                     optimisticComments = optimisticComments.filterNot { it.id == target.id }
+                                    val currentCount = maxOf(
+                                        optimisticCommentCounts[post.id] ?: post.commentsCount,
+                                        post.commentsCount
+                                    )
+                                    optimisticCommentCounts = optimisticCommentCounts +
+                                        (post.id to (currentCount - 1L).coerceAtLeast(0L))
                                 },
                                 onFailure = {
                                     optimisticComments = optimisticComments.filterNot { it.id == target.id }
