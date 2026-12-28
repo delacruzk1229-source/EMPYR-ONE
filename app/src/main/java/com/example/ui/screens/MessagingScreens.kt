@@ -709,6 +709,16 @@ fun ChatDetailScreen(
                         val nextTimeStr = nextDate?.let { timeFormat.format(it) }.orEmpty()
                         // Show one timestamp at the end of each consecutive same-minute message group.
                         val showTime = timeStr.isNotBlank() && (nextTimeStr != timeStr || nextDateKey != dateKey)
+                        val seenAtMillis = if (mine && sentDate != null) {
+                            conversation.readAtByUid.asSequence()
+                                .filter { (readerUid, _) -> readerUid != currentUserId && readerUid in conversation.participantUids }
+                                .mapNotNull { (_, rawTime) ->
+                                    runCatching { java.time.Instant.parse(rawTime).toEpochMilli() }.getOrNull()
+                                }
+                                .filter { it >= sentDate.time }
+                                .minOrNull()
+                        } else null
+                        val seenTimeStr = seenAtMillis?.let { timeFormat.format(java.util.Date(it)) }.orEmpty()
 
                         Column(
                             modifier = Modifier.fillMaxWidth()
@@ -898,6 +908,19 @@ fun ChatDetailScreen(
                                             color = cs.onSurfaceVariant
                                         )
                                     }
+                                }
+                            }
+                            if (mine && seenTimeStr.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    Text(
+                                        text = "Seen • $seenTimeStr",
+                                        modifier = Modifier.padding(top = 1.dp, end = 4.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
