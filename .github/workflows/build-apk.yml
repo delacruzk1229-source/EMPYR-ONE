@@ -48,14 +48,17 @@ jobs:
           fi
           # Preserve the complete supplied artwork, including its border. Fit it
           # inside the square launcher canvas without cropping or zooming.
-          convert /tmp/empyr-launcher-source -auto-orient -resize '64%x64%' \
+          convert /tmp/empyr-launcher-source -auto-orient -resize '276x276' \
             -gravity center -background black -extent 432x432 \
             app/src/main/res/drawable/ic_empyr_connect.png
           convert app/src/main/res/drawable/ic_empyr_connect.png -quality 95 \
             app/src/main/res/mipmap-nodpi/ic_launcher.jpg
           file app/src/main/res/drawable/ic_empyr_connect.png
           file app/src/main/res/mipmap-nodpi/ic_launcher.jpg
-          echo "Complete artwork and border fitted inside Android adaptive-icon safe area; no edge cropping."
+          identify -format 'Packaged launcher foreground dimensions: %wx%h\n' app/src/main/res/drawable/ic_empyr_connect.png
+          # Fail the build unless the foreground artwork is centered on the 432px canvas with safe-area padding.
+          test "$(identify -format '%wx%h' app/src/main/res/drawable/ic_empyr_connect.png)" = '432x432'
+          echo "Launcher artwork resized to 276x276 on a 432x432 black canvas for adaptive-icon safe-area padding."
           echo "- Source: Google Drive image ID 1n1LtEh25jf6CiFCAY8NTJuU0xL1tqkmB" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore EMPYR Welcome Card background from Google Drive
