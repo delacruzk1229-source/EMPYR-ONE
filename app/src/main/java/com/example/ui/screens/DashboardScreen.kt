@@ -641,14 +641,14 @@ private fun MetricTile(
                         fontFamily = CinzelFontFamily,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Color(0xFF211A0B),
+                    color = EmpyrGoldBright,
                     maxLines = 1
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = label.uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold),
-                    color = Color(0xFF211A0B),
+                    color = EmpyrGoldBright,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
