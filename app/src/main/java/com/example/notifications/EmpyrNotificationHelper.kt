@@ -98,34 +98,48 @@ object EmpyrNotificationHelper {
     fun syncFcmToken(context: Context, uid: String) {
         if (uid.isBlank()) return
         ensureChannels(context)
-        FirebaseMessaging.getInstance().token
-            .addOnSuccessListener { token ->
-                if (!token.isNullOrBlank()) persistToken(uid, token)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            var lastError: Throwable? = null
+            repeat(3) { attempt ->
+                try {
+                    val token = FirebaseMessaging.getInstance().token.await()
+                    if (token.isBlank()) throw IllegalStateException("Firebase returned an empty FCM token.")
+                    persistTokenNow(uid, token)
+                    Log.i(TAG, "FCM token sync completed for signed-in user.")
+                    return@launch
+                } catch (e: Exception) {
+                    lastError = e
+                    Log.w(TAG, "FCM token sync attempt ${attempt + 1}/3 failed: ${e.message}")
+                    if (attempt < 2) kotlinx.coroutines.delay(2_000L * (attempt + 1))
+                }
             }
-            .addOnFailureListener { e ->
-                Log.w(TAG, "Failed to retrieve FCM token: ${e.message}")
-            }
+            Log.e(TAG, "FCM token sync failed after 3 attempts.", lastError)
+        }
     }
 
     fun persistToken(uid: String, token: String) {
         if (uid.isBlank() || token.isBlank()) return
-        val tokenId = hashTokenId(token)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            runCatching {
-                SupabaseRestClient(FirebaseAuth.getInstance()).upsert(
-                    "user_fcm_tokens",
-                    JSONObject()
-                        .put("id", tokenId)
-                        .put("user_id", uid)
-                        .put("platform", "ANDROID")
-                        .put("token", token)
-                        .put("payload", JSONObject().put("platform", "android"))
-                        .put("updated_at", java.time.Instant.now().toString()),
-                    onConflict = "user_id,id"
-                )
-            }.onFailure { e ->
-                Log.w(TAG, "Failed to persist FCM token to Supabase: ${e.message}")
-            }
+            runCatching { persistTokenNow(uid, token) }
+                .onFailure { e -> Log.w(TAG, "Failed to persist FCM token to Supabase: ${e.message}") }
+        }
+    }
+
+    private suspend fun persistTokenNow(uid: String, token: String) {
+        val tokenId = hashTokenId(token)
+        val rows = SupabaseRestClient(FirebaseAuth.getInstance()).upsert(
+            "user_fcm_tokens",
+            JSONObject()
+                .put("id", tokenId)
+                .put("user_id", uid)
+                .put("platform", "ANDROID")
+                .put("token", token)
+                .put("payload", JSONObject().put("platform", "android"))
+                .put("updated_at", java.time.Instant.now().toString()),
+            onConflict = "user_id,id"
+        )
+        if (rows.length() == 0) {
+            Log.w(TAG, "FCM token upsert returned no rows; verify the signed-in user's RLS access.")
         }
     }
 
