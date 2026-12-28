@@ -850,6 +850,17 @@ class EmpyrSocialRepository(
                             }
                         }
                     },
+                    reactions = run {
+                        val o = p.optJSONObject("reactions") ?: JSONObject()
+                        buildMap {
+                            val keys = o.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                val emoji = o.optString(key)
+                                if (key.isNotBlank() && emoji.isNotBlank() && !emoji.equals("null", ignoreCase = true)) put(key, emoji)
+                            }
+                        }
+                    },
                     createdAt = row.optString("created_at").toTimestampOrNull(),
                     editedAt = row.optString("edited_at").toTimestampOrNull()
                 ))
@@ -1127,6 +1138,25 @@ class EmpyrSocialRepository(
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
+    suspend fun toggleMessageReaction(convId: String, message: ChatMessage, emoji: String): Result<Unit> {
+        val uid = requireUserId()
+        val allowed = setOf("❤️", "😂", "😮", "😢", "👍", "🔥", "👎", "🎉", "🙏", "😍", "👏", "💯", "🥰", "🤔", "😭", "✨")
+        if (emoji !in allowed) return Result.failure(IllegalArgumentException("That reaction is not supported."))
+        if (message.conversationId != convId || uid !in message.participantUids) {
+            return Result.failure(IllegalArgumentException("Message not found in this conversation."))
+        }
+        return try {
+            SupabaseRestClient(auth).rpc(
+                "toggle_empyr_message_reaction",
+                JSONObject()
+                    .put("p_conversation_id", convId)
+                    .put("p_message_id", message.id)
+                    .put("p_emoji", emoji)
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+    }
+
     suspend fun deleteOwnMessage(convId: String, message: ChatMessage): Result<Unit> {
         val uid = requireUserId()
         if (message.senderUid != uid) return Result.failure(IllegalArgumentException("You can only delete your own messages."))
