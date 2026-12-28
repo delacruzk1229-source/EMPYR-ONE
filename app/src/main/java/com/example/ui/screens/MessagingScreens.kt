@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -686,7 +687,8 @@ fun ChatDetailScreen(
         if (messagesLoaded && visibleMessages.isNotEmpty()) {
             val lastItemIndex = visibleMessages.lastIndex + messageListOffset
             val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            val shouldFollowLatest = !initialScrollDone || lastVisibleIndex >= lastItemIndex - 1
+            val latestMessageWasSentByMe = messages.lastOrNull()?.senderUid == currentUserId
+            val shouldFollowLatest = !initialScrollDone || lastVisibleIndex >= lastItemIndex - 1 || latestMessageWasSentByMe
             if (shouldFollowLatest) {
                 listState.animateScrollToItem(lastItemIndex)
                 initialScrollDone = true
@@ -930,6 +932,8 @@ fun ChatDetailScreen(
                             else allMessages.filter { it.imageGroupId == msg.imageGroupId }
                         }
                         val mine = msg.senderUid == currentUserId
+                        var swipeOffset by remember(msg.id) { mutableStateOf(0f) }
+                        val animatedSwipeOffset by animateFloatAsState(targetValue = swipeOffset, label = "reply_swipe_${msg.id}")
                         val sentDate = msg.createdAt?.toDate()
                         val nextDate = visibleMessages.getOrNull(index + 1)?.createdAt?.toDate()
                         val dateKey = sentDate?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) }
@@ -949,13 +953,35 @@ fun ChatDetailScreen(
                                 .filter { it >= sentDate.time }
                                 .minOrNull()
                         } else null
-                        val seenTimeStr = seenAtMillis?.let { timeFormat.format(java.util.Date(it)) }.orEmpty()
+                        val wasSeen = seenAtMillis != null
 
                         Column(
                             modifier = Modifier.fillMaxWidth()
+                                .graphicsLayer { translationX = animatedSwipeOffset }
+                                .pointerInput(msg.id, mine) {
+                                    var dragDistance = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { dragDistance = 0f; swipeOffset = 0f },
+                                        onHorizontalDrag = { change, amount ->
+                                            if (!mine && amount > 0f) {
+                                                dragDistance = (dragDistance + amount).coerceAtLeast(0f)
+                                                swipeOffset = dragDistance.coerceAtMost(104f)
+                                                change.consume()
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            if (!mine && dragDistance > 72f) replyingTo = msg
+                                            swipeOffset = 0f
+                                        },
+                                        onDragCancel = { swipeOffset = 0f }
+                                    )
+                                }
                                 .background(
-                                    if (highlightedMessageId == msg.id) cs.tertiaryContainer.copy(alpha = 0.35f)
-                                    else Color.Transparent,
+                                    when {
+                                        highlightedMessageId == msg.id -> cs.tertiaryContainer.copy(alpha = 0.35f)
+                                        swipeOffset > 54f -> EmpyrGold.copy(alpha = 0.12f)
+                                        else -> Color.Transparent
+                                    },
                                     RoundedCornerShape(16.dp)
                                 )
                                 .padding(3.dp),
@@ -1033,22 +1059,7 @@ fun ChatDetailScreen(
                                                     onClick = { },
                                                     onLongClick = { if (mine) selectedMessage = msg }
                                                 )
-                                                .pointerInput(msg.id, mine) {
-                                                    var dragDistance = 0f
-                                                    detectHorizontalDragGestures(
-                                                        onDragStart = { dragDistance = 0f },
-                                                        onHorizontalDrag = { change, amount ->
-                                                            if (!mine && amount > 0f) {
-                                                                dragDistance += amount
-                                                                change.consume()
-                                                            }
-                                                        },
-                                                        onDragEnd = {
-                                                            if (!mine && dragDistance > 72f) replyingTo = msg
-                                                        },
-                                                        onDragCancel = { dragDistance = 0f }
-                                                    )
-                                                },
+                                                ,
                                             shape = RoundedCornerShape(14.dp),
                                             color = if (mine) EmpyrGold else cs.surface,
                                             border = BorderStroke(1.dp, if (mine) EmpyrGoldBright.copy(alpha = 0.72f) else cs.outlineVariant.copy(alpha = 0.72f)),
@@ -1147,13 +1158,13 @@ fun ChatDetailScreen(
                                     }
                                 }
                             }
-                            if (mine && seenTimeStr.isNotBlank()) {
+                            if (mine && wasSeen && timeStr.isNotBlank()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End
                                 ) {
                                     Text(
-                                        text = "Seen • $seenTimeStr",
+                                        text = "Seen • $timeStr",
                                         modifier = Modifier.padding(top = 1.dp, end = 4.dp),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant
