@@ -249,7 +249,7 @@ fun MessagingInboxScreen(
                                 // Use the conversation snapshot for inbox previews. Opening a full
                                 // message stream for every inbox row needlessly downloads message history.
                                 val otherUid = conv.participantUids.firstOrNull { it != currentUserId }.orEmpty()
-                                val isGroupConversation = conv.isGroup || conv.id.startsWith("grp_") || !conv.groupName.isNullOrBlank()
+                                val isGroupConversation = conv.isGroup || conv.id.startsWith("grp_") || conv.participantUids.distinct().size > 2
                                 val rawDisplayName = if (isGroupConversation) conv.groupName ?: "Group Chat"
                                     else conv.participantNames[otherUid] ?: "Member"
                                 val displayName = rawDisplayName.takeIf {
@@ -493,7 +493,7 @@ fun ChatDetailScreen(
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
     val otherUid = conversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
-    val isGroupConversation = conversation.isGroup || conversation.id.startsWith("grp_") || !conversation.groupName.isNullOrBlank()
+    val isGroupConversation = conversation.isGroup || conversation.id.startsWith("grp_") || conversation.participantUids.distinct().size > 2
     val otherMemberPhoto = directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData
     val rawHeaderTitle = if (isGroupConversation) conversation.groupName ?: "Group Chat"
         else conversation.participantNames[otherUid] ?: "Member"
