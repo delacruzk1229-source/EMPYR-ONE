@@ -751,6 +751,11 @@ private fun AuthenticatedEmpyrShell(
                                                     navController.navigate(EmpyrRoutes.chat(convId))
                                                 }
                                             },
+                                            onOpenSelfConversation = {
+                                                viewModel.openSelfConversation { convId ->
+                                                    navController.navigate(EmpyrRoutes.chat(convId))
+                                                }
+                                            },
                                             onCreateGroupChat = { name, photoB64, selected ->
                                                 viewModel.createGroupConversation(name, photoB64, selected) { convId ->
                                                     navController.navigate(EmpyrRoutes.chat(convId))
@@ -934,6 +939,11 @@ private fun AuthenticatedEmpyrShell(
                                     onRefresh = viewModel::triggerRefresh,
                                     onStartChatWithMember = { member ->
                                         viewModel.openOrCreateConversation(member) { convId ->
+                                            navController.navigate(EmpyrRoutes.chat(convId))
+                                        }
+                                    },
+                                    onOpenSelfConversation = {
+                                        viewModel.openSelfConversation { convId ->
                                             navController.navigate(EmpyrRoutes.chat(convId))
                                         }
                                     },
