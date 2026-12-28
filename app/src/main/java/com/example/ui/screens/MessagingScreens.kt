@@ -527,6 +527,8 @@ fun ChatDetailScreen(
     currentUserId: String,
     directoryMembers: List<DirectoryMember> = emptyList(),
     observeMessages: (String) -> Flow<List<ChatMessage>>,
+    observeMessagesLoaded: (String) -> Flow<Boolean>,
+    observeConversation: (String) -> Flow<Conversation?>,
     onMarkRead: (Conversation) -> Unit,
     onSendContent: (Conversation, String, List<String>, ChatMessage?, Map<String, String>) -> Unit,
     onLoadOlderMessages: suspend (String, String) -> List<ChatMessage> = { _, _ -> emptyList() },
@@ -588,9 +590,12 @@ fun ChatDetailScreen(
     } else {
         otherMemberPhoto?.takeIf { it.isNotBlank() } ?: conversation.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
     }
-    var messagesLoaded by remember(conversation.id) { mutableStateOf(false) }
+    val messagesLoaded by observeMessagesLoaded(conversation.id)
+        .collectAsStateWithLifecycle(initialValue = false)
+    val liveReceiptConversation by observeConversation(conversation.id)
+        .collectAsStateWithLifecycle(initialValue = null)
+    val receiptConversation = liveReceiptConversation ?: conversation
     val messages by observeMessages(conversation.id)
-        .onEach { messagesLoaded = true }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var draft by remember { mutableStateOf("") }
     var selectedMentions by remember(conversation.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -648,6 +653,7 @@ fun ChatDetailScreen(
     var hasMoreOlderMessages by remember(conversation.id) { mutableStateOf(true) }
     var loadingOlderMessages by remember(conversation.id) { mutableStateOf(false) }
     var initialScrollDone by remember(conversation.id) { mutableStateOf(false) }
+    var pendingReplyScrollTarget by remember(conversation.id) { mutableStateOf<String?>(null) }
     val messageScope = androidx.compose.runtime.rememberCoroutineScope()
     val allMessages = remember(messages, olderMessages) {
         (olderMessages + messages)
@@ -669,18 +675,31 @@ fun ChatDetailScreen(
     }
 
     LaunchedEffect(conversation.id, messagesLoaded, messages.lastOrNull()?.id) {
-        if (messagesLoaded) onMarkRead(conversation)
+        if (messagesLoaded) onMarkRead(receiptConversation)
     }
 
-    LaunchedEffect(conversation.id, messages.lastOrNull()?.id) {
-        if (visibleMessages.isNotEmpty()) {
+    LaunchedEffect(conversation.id, messagesLoaded, visibleMessages.lastOrNull()?.id) {
+        if (messagesLoaded && visibleMessages.isNotEmpty()) {
             val lastItemIndex = visibleMessages.lastIndex + messageListOffset
             val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             val shouldFollowLatest = !initialScrollDone || lastVisibleIndex >= lastItemIndex - 1
             if (shouldFollowLatest) {
-                listState.scrollToItem(lastItemIndex)
+                listState.animateScrollToItem(lastItemIndex)
                 initialScrollDone = true
             }
+        }
+    }
+
+    LaunchedEffect(pendingReplyScrollTarget, messagesLoaded, visibleMessages.size) {
+        val targetId = pendingReplyScrollTarget ?: return@LaunchedEffect
+        if (!messagesLoaded) return@LaunchedEffect
+        val targetIndex = visibleMessages.indexOfFirst { it.id == targetId }
+        if (targetIndex >= 0) {
+            listState.animateScrollToItem(targetIndex + messageListOffset)
+            highlightedMessageId = targetId
+            kotlinx.coroutines.delay(1400)
+            highlightedMessageId = null
+            pendingReplyScrollTarget = null
         }
     }
 
@@ -891,7 +910,7 @@ fun ChatDetailScreen(
                         // Show one timestamp at the end of each consecutive same-minute message group.
                         val showTime = timeStr.isNotBlank() && (nextTimeStr != timeStr || nextDateKey != dateKey)
                         val seenAtMillis = if (mine && sentDate != null) {
-                            conversation.readAtByUid.asSequence()
+                            receiptConversation.readAtByUid.asSequence()
                                 .filter { (readerUid, _) -> readerUid != currentUserId && readerUid in conversation.participantUids }
                                 .mapNotNull { (_, rawTime) ->
                                     runCatching { java.time.Instant.parse(rawTime).toEpochMilli() }.getOrNull()
@@ -1505,7 +1524,9 @@ fun ChatDetailScreen(
                 val text = draft.trim()
                 if (text.isNotEmpty() || pendingImagesBase64.isNotEmpty()) {
                     val mentions = selectedMentions.filterValues { name -> text.contains(name, ignoreCase = true) }
+                    val replyTargetId = replyingTo?.id
                     onSendContent(conversation, text, pendingImagesBase64, replyingTo, mentions)
+                    if (!replyTargetId.isNullOrBlank()) pendingReplyScrollTarget = replyTargetId
                     replyingTo = null
                     draft = ""
                     selectedMentions = emptyMap()
