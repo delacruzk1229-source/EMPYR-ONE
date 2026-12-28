@@ -17,18 +17,25 @@ Deno.serve(async(req:Request)=>{
   if(!["FULL_NAME","EMPYR_SCREEN_NAME"].includes(field)||value.length<2)return json({error:"Invalid name change"},400);
   const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!url||!key)return json({error:"Server credentials are not configured"},500);
-  const a=await fetch(`${url}/rest/v1/admins?user_id=eq.${encodeURIComponent(caller)}&select=user_id&limit=1`,{headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}});
-  if(!a.ok)return json({error:"Administrator authorization could not be verified"},502);
-  const admins=await a.json();if(!Array.isArray(admins)||admins.length===0)return json({error:"Administrator access required"},403);
-  const p=await fetch(`${url}/rest/v1/member_profiles?user_id=eq.${encodeURIComponent(caller)}&select=payload&limit=1`,{headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}});
-  if(!p.ok)return json({error:"Member profile lookup failed"},502);
-  const rows=await p.json();const profile=Array.isArray(rows)?rows[0]?.payload:null;
-  if(!profile)return json({error:"Member profile has not been migrated to Supabase"},409);
-  const current=field==="FULL_NAME"?(profile.fullName??""):(profile.empyrScreenName??"");
-  if(current===value)return json({ok:true,unchanged:true});
-  if(field==="FULL_NAME"&&profile.fullNameEditUsed===true)return json({error:"Your one-time Full Name edit has already been used"},409);
-  const patch=field==="FULL_NAME"?{fullName:value,fullNameEditUsed:true}:{empyrScreenName:value,displayName:value,avatarInitials:initials(value)};
-  const rpc=await fetch(`${url}/rest/v1/rpc/sync_empyr_profile`,{method:"POST",
+     const headers={apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"};
+   const a=await fetch(`${url}/rest/v1/admins?user_id=eq.${encodeURIComponent(caller)}&select=user_id&limit=1`,{headers});
+   if(!a.ok)return json({error:"Administrator authorization could not be verified"},502);
+   const admins=await a.json();
+   const p=await fetch(`${url}/rest/v1/member_profiles?user_id=eq.${encodeURIComponent(caller)}&select=role,membership_status,payload&limit=1`,{headers});
+   if(!p.ok)return json({error:"Member profile lookup failed"},502);
+   const rows=await p.json();const row=Array.isArray(rows)?rows[0]:null;const profile=row?.payload;
+   if(!profile)return json({error:"Member profile has not been migrated to Supabase"},409);
+   const isAdmin=(Array.isArray(admins)&&admins.length>0)||String(row?.role??"").toUpperCase()==="ADMIN";
+   const position=String(profile.position??"").trim().toUpperCase();
+   const status=String(row?.membership_status??profile.membershipStatus??"").trim().toUpperCase();
+   const genericPositions=new Set(["","MEMBER","MEMBER CANDIDATE","PENDING","SUSPENDED"]);
+   const positionHolder=!genericPositions.has(position)&&!new Set(["PENDING","SUSPENDED"]).has(status);
+   if(!isAdmin&&!(field==="FULL_NAME"&&positionHolder))return json({error:"Administrator or eligible position-holder access required"},403);
+   const current=field==="FULL_NAME"?(profile.fullName??""):(profile.empyrScreenName??"");
+   if(current===value)return json({ok:true,unchanged:true});
+   if(field==="FULL_NAME"&&profile.fullNameEditUsed===true&&!isAdmin&&!positionHolder)return json({error:"Your one-time Full Name edit has already been used"},409);
+   const patch=field==="FULL_NAME"?{fullName:value,...(isAdmin||positionHolder?{}:{fullNameEditUsed:true})}:{empyrScreenName:value,displayName:value,avatarInitials:initials(value)};
+const rpc=await fetch(`${url}/rest/v1/rpc/sync_empyr_profile`,{method:"POST",
    headers:{apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json","Content-Profile":"public","Accept-Profile":"public"},
    body:JSON.stringify({p_user_id:caller,p_profile:patch})});
   const result=await rpc.json().catch(()=>null);

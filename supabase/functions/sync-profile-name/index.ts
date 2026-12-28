@@ -117,13 +117,67 @@ Deno.serve(async (req: Request) => {
     }
     if (Object.keys(profile).length === 0) return json({ error: "No editable profile fields were supplied" }, 400);
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+        const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!supabaseUrl || !serviceKey) {
       return json({ error: "Supabase server credentials are not configured" }, 500);
     }
 
+    let previousUsername = "";
+    let newlyReservedUsername = "";
+    if (fullName !== undefined || username !== undefined) {
+      const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Accept-Profile": "empyr_app", "Content-Profile": "empyr_app" };
+      const memberResponse = await fetch(`${supabaseUrl}/rest/v1/member_profiles?user_id=eq.${uid}&select=role,membership_status,payload&limit=1`, { headers });
+      if (!memberResponse.ok) return json({ error: "Member profile authorization could not be verified" }, 502);
+      const memberRows = await memberResponse.json();
+      const memberRow = Array.isArray(memberRows) ? memberRows[0] : null;
+      const memberPayload = memberRow?.payload ?? {};
+      if (!memberRow) return json({ error: "Member profile has not been migrated to Supabase" }, 409);
+
+      if (fullName !== undefined) {
+        const currentFullName = String(memberPayload.fullName ?? "");
+        if (fullName.length < 2) return json({ error: "Full name must be 2-100 characters" }, 400);
+        if (fullName !== currentFullName) {
+          const adminResponse = await fetch(`${supabaseUrl}/rest/v1/admins?user_id=eq.${uid}&select=user_id&limit=1`, { headers });
+          if (!adminResponse.ok) return json({ error: "Administrator authorization could not be verified" }, 502);
+          const adminRows = await adminResponse.json();
+          const isAdmin = (Array.isArray(adminRows) && adminRows.length > 0) || String(memberRow.role ?? "").toUpperCase() === "ADMIN";
+          const position = String(memberPayload.position ?? "").trim().toUpperCase();
+          const status = String(memberRow.membership_status ?? memberPayload.membershipStatus ?? "").trim().toUpperCase();
+          const genericPositions = new Set(["", "MEMBER", "MEMBER CANDIDATE", "PENDING", "SUSPENDED"]);
+          const positionHolder = !genericPositions.has(position) && !new Set(["PENDING", "SUSPENDED"]).has(status);
+          const unlimited = isAdmin || positionHolder;
+          if (!unlimited && memberPayload.fullNameEditUsed === true) return json({ error: "Your one-time Full Name edit has already been used" }, 409);
+          if (!unlimited && currentFullName.length > 0) profile.fullNameEditUsed = true;
+        }
+      }
+
+      if (username !== undefined) {
+        const cleanUsername = username.toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 40);
+        if (cleanUsername.length < 3) return json({ error: "Username must be 3-40 characters" }, 400);
+        previousUsername = String(memberPayload.username ?? "").toLowerCase();
+        if (cleanUsername !== previousUsername) {
+          const usernameResponse = await fetch(`${supabaseUrl}/rest/v1/usernames?username=eq.${encodeURIComponent(cleanUsername)}&select=username,user_id&limit=1`, { headers });
+          if (!usernameResponse.ok) return json({ error: "Username availability could not be checked" }, 502);
+          const usernameRows = await usernameResponse.json();
+          const existing = Array.isArray(usernameRows) ? usernameRows[0] : null;
+          if (existing && existing.user_id !== uid) return json({ error: "That username is already taken. Please choose another." }, 409);
+          if (!existing) {
+            const reserveResponse = await fetch(`${supabaseUrl}/rest/v1/usernames`, {
+              method: "POST",
+              headers: { ...headers, "Content-Type": "application/json", Prefer: "return=minimal" },
+              body: JSON.stringify({ username: cleanUsername, user_id: uid, payload: { username: cleanUsername, userId: uid } }),
+            });
+            if (!reserveResponse.ok) return json({ error: "That username is already taken. Please choose another." }, 409);
+            newlyReservedUsername = cleanUsername;
+          }
+        }
+        profile.username = cleanUsername;
+      }
+    }
+
     const rpc = await fetch(`${supabaseUrl}/rest/v1/rpc/sync_empyr_profile`, {
+const rpc = await fetch(`${supabaseUrl}/rest/v1/rpc/sync_empyr_profile`, {
       method: "POST",
       headers: {
         "apikey": serviceKey,
@@ -135,11 +189,20 @@ Deno.serve(async (req: Request) => {
 
     const result = await rpc.json().catch(() => null);
     if (!rpc.ok) {
+      if (newlyReservedUsername) {
+        await fetch(`${supabaseUrl}/rest/v1/usernames?username=eq.${encodeURIComponent(newlyReservedUsername)}&user_id=eq.${encodeURIComponent(uid)}`, { method: "DELETE", headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Accept-Profile": "empyr_app", "Content-Profile": "empyr_app" } });
+      }
       console.error("Full profile sync RPC failed", rpc.status);
       return json({ error: "Supabase profile synchronization failed" }, 502);
     }
     if (result?.ok !== true) {
+      if (newlyReservedUsername) {
+        await fetch(`${supabaseUrl}/rest/v1/usernames?username=eq.${encodeURIComponent(newlyReservedUsername)}&user_id=eq.${encodeURIComponent(uid)}`, { method: "DELETE", headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Accept-Profile": "empyr_app", "Content-Profile": "empyr_app" } });
+      }
       return json({ error: "This member profile has not been migrated to Supabase yet", code: "PROFILE_NOT_MIGRATED" }, 409);
+    }
+    if (previousUsername && profile.username && previousUsername !== profile.username) {
+      await fetch(`${supabaseUrl}/rest/v1/usernames?username=eq.${encodeURIComponent(previousUsername)}&user_id=eq.${encodeURIComponent(uid)}`, { method: "DELETE", headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Accept-Profile": "empyr_app", "Content-Profile": "empyr_app" } });
     }
     return json({ ok: true, updated: result.updated ?? {} });
   } catch (error) {
