@@ -40,7 +40,6 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Cake
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
@@ -201,23 +200,27 @@ fun ProfileScreen(
                     ) {
                         // Profile Photo Upload / Change Card
                         item {
-                            EmpyrSurfaceCard(featured = false) {
+                            EmpyrSurfaceCard(
+                                featured = false,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     MemberAvatarBadge(
                                         initials = profile.avatarInitials,
-                                        size = 76.dp,
+                                        size = 68.dp,
                                         highlightGold = true,
                                         photoData = profile.photoData
                                     )
-                                    Spacer(Modifier.width(16.dp))
+                                    Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = profile.publicScreenName,
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = cs.onSurface
+                                            color = cs.onSurface,
+                                            maxLines = 1
                                         )
                                         Text(
                                             text = "Profile Photo",
@@ -225,53 +228,65 @@ fun ProfileScreen(
                                             color = cs.onSurfaceVariant
                                         )
                                         Spacer(Modifier.height(8.dp))
-                                        OutlinedGoldButton(
-                                            text = when {
-                                                uploadingPhoto -> "Uploading..."
-                                                !profile.photoData.isNullOrBlank() -> "Change photo"
-                                                else -> "Upload photo"
-                                            },
-                                            icon = Icons.Default.AddAPhoto,
-                                            onClick = {
-                                                if (!uploadingPhoto) {
-                                                    photoPicker.launch(
-                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            OutlinedGoldButton(
+                                                text = when {
+                                                    uploadingPhoto -> "Updating..."
+                                                    !profile.photoData.isNullOrBlank() -> "Change photo"
+                                                    else -> "Upload photo"
+                                                },
+                                                icon = Icons.Default.AddAPhoto,
+                                                onClick = {
+                                                    if (!uploadingPhoto) {
+                                                        photoPicker.launch(
+                                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                        )
+                                                    }
+                                                },
+                                                modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("profile_upload_photo_btn")
+                                            )
+                                            if (!profile.photoData.isNullOrBlank()) {
+                                                IconButton(
+                                                    onClick = {
+                                                        if (!uploadingPhoto) {
+                                                            uploadingPhoto = true
+                                                            photoUploadProgress = 1
+                                                            onUpdatePhoto(
+                                                                null,
+                                                                { percent -> scope.launch { photoUploadProgress = percent.coerceIn(1, 100) } },
+                                                                { success ->
+                                                                    uploadingPhoto = false
+                                                                    if (success) onRefresh() else photoUploadProgress = 0
+                                                                }
+                                                            )
+                                                        }
+                                                    },
+                                                    enabled = !uploadingPhoto,
+                                                    modifier = Modifier.size(44.dp).testTag("profile_remove_photo_btn")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.DeleteOutline,
+                                                        contentDescription = "Remove profile photo",
+                                                        tint = if (uploadingPhoto) cs.onSurfaceVariant else EmpyrUrgent,
+                                                        modifier = Modifier.size(21.dp)
                                                     )
                                                 }
-                                            },
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("profile_upload_photo_btn")
-                                        )
-                                        if (!profile.photoData.isNullOrBlank()) {
-                                            TextButton(
-                                                onClick = { onUpdatePhoto(null, {}, {}) },
-                                                modifier = Modifier.align(Alignment.End).testTag("profile_remove_photo_btn")
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.DeleteOutline,
-                                                    contentDescription = "Remove profile photo",
-                                                    tint = EmpyrUrgent,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(Modifier.width(5.dp))
-                                                Text("Remove photo", color = EmpyrUrgent)
                                             }
                                         }
-                                    if (uploadingPhoto) {
-                                        Spacer(Modifier.height(7.dp))
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Uploading photo", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                                            Text("$photoUploadProgress%", style = MaterialTheme.typography.labelSmall, color = EmpyrGoldBright)
+                                        if (uploadingPhoto) {
+                                            Spacer(Modifier.height(7.dp))
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Updating photo", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                                Text("$photoUploadProgress%", style = MaterialTheme.typography.labelSmall, color = EmpyrGoldBright)
+                                            }
+                                            Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp)).background(cs.surfaceVariant)) {
+                                                Box(modifier = Modifier.fillMaxWidth(photoUploadProgress.coerceIn(0, 100) / 100f).height(4.dp).background(EmpyrGold))
+                                            }
                                         }
-                                        Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp)).background(cs.surfaceVariant)) {
-                                            Box(modifier = Modifier.fillMaxWidth(photoUploadProgress.coerceIn(0, 100) / 100f).height(4.dp).background(EmpyrGold))
-                                        }
-                                    }
-                                    }
-                                    IconButton(
-                                        onClick = onOpenSelfConversation,
-                                        modifier = Modifier.testTag("profile_my_notes_btn")
-                                    ) {
-                                        Icon(Icons.Default.Chat, contentDescription = "Open My Notes", tint = if (dark) EmpyrGoldBright else cs.primary)
                                     }
                                 }
                             }
@@ -625,7 +640,7 @@ fun ProfileScreen(
                             { percent -> scope.launch { photoUploadProgress = percent.coerceIn(1, 100) } },
                             { success ->
                                 uploadingPhoto = false
-                                if (!success) photoUploadProgress = 0
+                                if (success) onRefresh() else photoUploadProgress = 0
                             }
                         )
                     }
