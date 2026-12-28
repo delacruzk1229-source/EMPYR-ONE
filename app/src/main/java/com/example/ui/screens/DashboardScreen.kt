@@ -218,8 +218,8 @@ fun DashboardScreen(
                                 text = "EMPYR CONNECT",
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontFamily = CinzelFontFamily,
-                                    fontSize = 19.sp,
-                                    letterSpacing = 1.4.sp,
+                                    fontSize = 21.sp,
+                                    letterSpacing = 1.2.sp,
                                     fontWeight = FontWeight.Black
                                 ),
                                 color = if (dark) EmpyrGoldBright else cs.primary,

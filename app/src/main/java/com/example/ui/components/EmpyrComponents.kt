@@ -1040,7 +1040,7 @@ fun DigitalMembershipCard(
             initialValue = -0.8f,
             targetValue = 1.8f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2400, easing = LinearEasing),
+                animation = tween(durationMillis = 3600, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "card_sheen_x"
@@ -1136,7 +1136,7 @@ fun DigitalMembershipCard(
                     val x = w * sheenOffset
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f), Color.Transparent),
+                            colors = listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.62f), Color.White.copy(alpha = 0.24f), EmpyrGoldBright.copy(alpha = 0.34f), Color.Transparent),
                             start = Offset(x - w * 0.32f, 0f),
                             end = Offset(x + w * 0.20f, h)
                         )

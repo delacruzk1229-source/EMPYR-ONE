@@ -35,9 +35,13 @@ Deno.serve(async(req:Request)=>{
    if(current===value)return json({ok:true,unchanged:true});
    if(field==="FULL_NAME"&&profile.fullNameEditUsed===true&&!isAdmin&&!positionHolder)return json({error:"Your one-time Full Name edit has already been used"},409);
    const patch=field==="FULL_NAME"?{fullName:value,...(isAdmin||positionHolder?{}:{fullNameEditUsed:true})}:{empyrScreenName:value,displayName:value,avatarInitials:initials(value)};
-const rpc=await fetch(`${url}/rest/v1/rpc/sync_empyr_profile`,{method:"POST",
-   headers:{apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json","Content-Profile":"public","Accept-Profile":"public"},
-   body:JSON.stringify({p_user_id:caller,p_profile:patch})});
+const rpc=field==="EMPYR_SCREEN_NAME"
+   ? await fetch(`${url}/rest/v1/rpc/sync_empyr_profile_name`,{method:"POST",
+       headers:{apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json","Content-Profile":"public","Accept-Profile":"public"},
+       body:JSON.stringify({p_user_id:caller,p_screen_name:value,p_initials:initials(value)})})
+   : await fetch(`${url}/rest/v1/rpc/sync_empyr_profile`,{method:"POST",
+       headers:{apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json","Content-Profile":"public","Accept-Profile":"public"},
+       body:JSON.stringify({p_user_id:caller,p_profile:patch})});
   const result=await rpc.json().catch(()=>null);
   if(!rpc.ok||result?.ok!==true)return json({error:"Member name could not be updated"},502);
   return json({ok:true,updated:result.updated??{}});
