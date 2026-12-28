@@ -117,6 +117,7 @@ import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrObsidian
 import com.example.ui.theme.LocalEmpyrDarkTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.SimpleDateFormat
@@ -543,6 +544,7 @@ fun ChatDetailScreen(
     onLoadOlderMessages: suspend (String, String) -> List<ChatMessage> = { _, _ -> emptyList() },
     onEditMessage: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
     onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
+    isDeletingMessage: Flow<Boolean> = flowOf(false),
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
     onRemoveGroupMember: (convId: String, memberUid: String) -> Unit = { _, _ -> },
@@ -607,6 +609,7 @@ fun ChatDetailScreen(
     val receiptConversation = liveReceiptConversation ?: conversation
     val messages by observeMessages(conversation.id)
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val deletingInProgress by isDeletingMessage.collectAsStateWithLifecycle(initialValue = false)
     var draft by remember { mutableStateOf("") }
     var selectedMentions by remember(conversation.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val activeMentionQuery = remember(draft) {
@@ -1142,7 +1145,7 @@ fun ChatDetailScreen(
                                     }
                                 }
                             }
-                            if (showTime || msg.editedAt != null) {
+                            if (showTime || msg.editedAt != null || msg.isSending) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -1157,9 +1160,9 @@ fun ChatDetailScreen(
                                             color = cs.onSurfaceVariant
                                         )
                                     }
-                                    if (showTime) {
+                                    if (showTime || msg.isSending) {
                                         Text(
-                                            text = timeStr,
+                                            text = if (msg.isSending) "Sending" else timeStr,
                                             modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.onSurfaceVariant
@@ -1167,7 +1170,7 @@ fun ChatDetailScreen(
                                     }
                                 }
                             }
-                            if (mine && wasSeen && timeStr.isNotBlank()) {
+                            if (mine && wasSeen && timeStr.isNotBlank() && !msg.isSending) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End
@@ -1313,6 +1316,20 @@ fun ChatDetailScreen(
                     }) { Text("Delete", color = cs.error) }
                 },
                 dismissButton = { TextButton(onClick = { deletingMessage = null }) { Text("Cancel") } }
+            )
+        }
+        if (deletingInProgress) {
+            AlertDialog(
+                onDismissRequest = {},
+                containerColor = cs.surface,
+                title = { Text("Deleting a message", color = cs.onSurface) },
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Text("Please wait while your message is being deleted.", color = cs.onSurfaceVariant)
+                    }
+                },
+                confirmButton = {}
             )
         }
 
