@@ -522,9 +522,9 @@ fun EmpyrSurfaceCard(
         Brush.linearGradient(
             colors = listOf(
                 Color.Transparent,
-                EmpyrGoldSpecular.copy(alpha = 0.34f),
-                Color.White.copy(alpha = 0.12f),
-                EmpyrGoldBright.copy(alpha = 0.18f),
+                EmpyrGoldSpecular.copy(alpha = 0.18f),
+                Color.White.copy(alpha = 0.06f),
+                EmpyrGoldBright.copy(alpha = 0.10f),
                 Color.Transparent
             )
         )
@@ -532,9 +532,9 @@ fun EmpyrSurfaceCard(
         Brush.linearGradient(
             colors = listOf(
                 Color.Transparent,
-                EmpyrGoldSpecular.copy(alpha = 0.62f),
-                Color.White.copy(alpha = 0.24f),
-                EmpyrGoldBright.copy(alpha = 0.34f),
+                EmpyrGoldSpecular.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.09f),
+                EmpyrGoldBright.copy(alpha = 0.14f),
                 Color.Transparent
             ),
             start = Offset(sheenProgress * 1100f - 500f, 0f),
