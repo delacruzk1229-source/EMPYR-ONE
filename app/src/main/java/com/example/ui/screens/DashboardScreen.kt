@@ -596,41 +596,63 @@ private fun MetricTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val cs = MaterialTheme.colorScheme
-    val dark = LocalEmpyrDarkTheme.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
+        targetValue = if (pressed) 0.97f else 1f,
         animationSpec = spring(stiffness = 800f, dampingRatio = 0.7f),
         label = "metric_press"
+    )
+    val goldFace = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFFFFF1A8),
+            Color(0xFFFFD84D),
+            Color(0xFFE5A91B),
+            Color(0xFFB97908),
+            Color(0xFFF2C64A)
+        )
     )
 
     Surface(
         modifier = modifier
-            .heightIn(min = 62.dp)
+            .height(78.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .shadow(if (dark) 6.dp else 2.dp, RoundedCornerShape(14.dp), ambientColor = EmpyrGold.copy(alpha = 0.16f))
+            .shadow(
+                elevation = if (pressed) 3.dp else 9.dp,
+                shape = RoundedCornerShape(14.dp),
+                ambientColor = Color(0xFF9B6500),
+                spotColor = Color(0xFF9B6500)
+            )
             .clip(RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(color = empyrGoldTextColor().copy(alpha = 0.25f)),
+                indication = androidx.compose.material3.ripple(color = Color.Black.copy(alpha = 0.12f)),
                 onClick = onClick
             ),
         shape = RoundedCornerShape(14.dp),
-        color = EmpyrGoldContainer,
+        color = Color(0xFFE5A91B),
         border = BorderStroke(
             1.dp,
-            if (dark) Brush.linearGradient(listOf(EmpyrGoldBright.copy(alpha = 0.88f), EmpyrGold.copy(alpha = 0.72f), EmpyrSilverDark.copy(alpha = 0.42f)))
-            else Brush.linearGradient(listOf(EmpyrGold.copy(alpha = 0.62f), EmpyrGoldBright.copy(alpha = 0.32f), cs.outlineVariant))
+            Brush.verticalGradient(
+                listOf(Color(0xFFFFF7C7), Color(0xFFD99A12), Color(0xFFFFE68A))
+            )
         )
     ) {
         Box(
-            modifier = Modifier.background(EmpyrGoldContainer)
+            modifier = Modifier
+                .fillMaxSize()
+                .background(goldFace)
         ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.White.copy(alpha = 0.62f))
+                    .align(Alignment.TopCenter)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -641,14 +663,17 @@ private fun MetricTile(
                         fontFamily = CinzelFontFamily,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = EmpyrGoldBright,
+                    color = Color(0xFF17110A),
                     maxLines = 1
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = label.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold),
-                    color = EmpyrGoldBright,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 0.7.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = Color(0xFF17110A),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
