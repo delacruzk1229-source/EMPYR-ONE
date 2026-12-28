@@ -626,6 +626,10 @@ class EmpyrViewModel(
     suspend fun fetchConversation(convId: String): Conversation? =
         socialRepository.fetchConversation(convId) ?: draftConversations[convId]
 
+    // Keep the last successful message snapshot across lifecycle collector restarts.
+    // Without this cache, collectAsStateWithLifecycle can briefly re-emit an empty list
+    // while the screen resumes, even though this conversation already has messages.
+    private val cachedChatMessages = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
     private val loadedChatConversations = MutableStateFlow<Set<String>>(emptySet())
 
     fun observeConversation(convId: String): Flow<Conversation?> =
@@ -635,6 +639,9 @@ class EmpyrViewModel(
     fun observeMessages(convId: String): Flow<List<ChatMessage>> =
         socialRepository.observeMessages(currentUserId, convId)
             .onEach { serverMessages ->
+                cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
+                    put(convId, serverMessages)
+                }
                 loadedChatConversations.value = loadedChatConversations.value + convId
                 val confirmedIds = serverMessages.mapTo(mutableSetOf()) { it.id }
                 if (confirmedIds.isNotEmpty()) {
@@ -644,9 +651,11 @@ class EmpyrViewModel(
                     }
                 }
             }
-            // Let optimistic messages render immediately while the first server request is running.
-            // This emission does not mark the history as loaded.
-            .onStart { emit(emptyList()) }
+            // Reuse the last successful snapshot on lifecycle restarts so the empty-state
+            // screen never flashes over an already-populated conversation while reloading.
+            // On a first visit this is empty; the screen remains in its loading state until
+            // the repository delivers the initial history response.
+            .onStart { emit(cachedChatMessages.value[convId].orEmpty()) }
             .combine(pendingChatMessages) { serverMessages, pending ->
                 (serverMessages + pending[convId].orEmpty())
                     .distinctBy { it.id }
