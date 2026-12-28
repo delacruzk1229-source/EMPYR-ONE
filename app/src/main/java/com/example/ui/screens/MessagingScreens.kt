@@ -1086,7 +1086,9 @@ fun ChatDetailScreen(
                                                 if (!msg.replyToMessageId.isNullOrBlank() && !msg.replyToMessageId.equals("null", ignoreCase = true)) {
                                                     val quotedMine = msg.replyToSenderUid == currentUserId
                                                     Surface(
-                                                        modifier = Modifier.clickable {
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable {
                                                             val targetIndex = visibleMessages.indexOfFirst { it.id == msg.replyToMessageId }
                                                             if (targetIndex >= 0) {
                                                                 messageScope.launch {
