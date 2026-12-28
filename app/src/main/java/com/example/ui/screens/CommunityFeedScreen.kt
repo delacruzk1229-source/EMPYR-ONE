@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -260,7 +261,7 @@ fun CommunityFeedScreen(
                             maxLines = 1,
                             softWrap = false,
                             textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.25).sp)
                         )
                     }
                 )
@@ -286,9 +287,10 @@ fun CommunityFeedScreen(
                     shape = RoundedCornerShape(14.dp)
                 )
                 IconButton(onClick = {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    uploadCaption = shareThoughts
+                    showUploadDialog = true
                 }) {
-                    Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Add photo", tint = empyrGoldTextColor())
+                    Icon(Icons.Default.PostAdd, contentDescription = "Create a feed post", tint = empyrGoldTextColor())
                 }
                 TextButton(
                     enabled = shareThoughts.isNotBlank() && !isUploading,
