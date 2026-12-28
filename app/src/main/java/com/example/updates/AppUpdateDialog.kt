@@ -33,7 +33,7 @@ fun AppUpdateDialog(
                     AppUpdateStage.READY_TO_INSTALL -> "Update ready"
                     AppUpdateStage.PERMISSION_REQUIRED -> "Allow app updates"
                     AppUpdateStage.FAILED -> "Update could not be completed"
-                    else -> "A new EMPYR CONNECT update is available"
+                    else -> "Latest version is now available!"
                 }
             )
         },
@@ -51,7 +51,7 @@ fun AppUpdateDialog(
                         Text("Allow EMPYR CONNECT to install updates in Android settings. Return here and tap Install update again.")
                     AppUpdateStage.FAILED ->
                         Text(state.message ?: "Please try again.")
-                    else -> Text(state.info.releaseNotes.ifBlank { "The latest improvements are ready." })
+                    else -> Text("Update EMPYR CONNECT to enjoy a smoother and more seamless experience. Get the latest version to benefit from the newest enhancements and improvements.")
                 }
             }
         },
@@ -66,7 +66,7 @@ fun AppUpdateDialog(
                         AppUpdateStage.READY_TO_INSTALL,
                         AppUpdateStage.PERMISSION_REQUIRED -> "Install update"
                         AppUpdateStage.FAILED -> "Try again"
-                        else -> "Update now"
+                        else -> "Update Now"
                     }
                 )
             }
