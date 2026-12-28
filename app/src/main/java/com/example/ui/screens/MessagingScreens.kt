@@ -199,6 +199,11 @@ fun MessagingInboxScreen(
             conv.lastMessage.contains(query, ignoreCase = true))
     }
     val selectedConversations = visibleConversations.filter { it.id in selectedConversationIds }
+    val pinActionLabel = when {
+        selectedConversations.isNotEmpty() && selectedConversations.all { currentUserId in it.pinnedFor } -> "Unpin"
+        selectedConversations.any { currentUserId in it.pinnedFor } -> "Pin / Unpin"
+        else -> "Pin"
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -269,7 +274,7 @@ fun MessagingInboxScreen(
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { selectedConversations.forEach(onMarkRead); selectedConversationIds = emptySet() }) { Icon(Icons.Default.DoneAll, contentDescription = null); Text("Read") }
                 TextButton(onClick = { selectedConversations.forEach { onArchive(it, showArchived.not()) }; selectedConversationIds = emptySet() }) { Icon(Icons.Default.Archive, contentDescription = null); Text(if (showArchived) "Restore" else "Archive") }
-                TextButton(onClick = { selectedConversations.forEach { onPin(it, currentUserId !in it.pinnedFor) }; selectedConversationIds = emptySet() }) { Icon(Icons.Default.PushPin, contentDescription = null); Text("Pin") }
+                TextButton(onClick = { selectedConversations.forEach { onPin(it, currentUserId !in it.pinnedFor) }; selectedConversationIds = emptySet() }) { Icon(Icons.Default.PushPin, contentDescription = null); Text(pinActionLabel) }
                 TextButton(onClick = { confirmBulkDelete = true }) { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = cs.error); Text("Delete", color = cs.error) }
             }
         }
