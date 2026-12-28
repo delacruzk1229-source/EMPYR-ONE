@@ -1570,9 +1570,9 @@ fun ChatDetailScreen(
                 val text = draft.trim()
                 if (text.isNotEmpty() || pendingImagesBase64.isNotEmpty()) {
                     val mentions = selectedMentions.filterValues { name -> text.contains(name, ignoreCase = true) }
-                    val replyTargetId = replyingTo?.id
+                    // Sending a reply should follow the newly sent message at the bottom.
+                    // pendingReplyScrollTarget is reserved for tapping an existing reply preview.
                     onSendContent(conversation, text, pendingImagesBase64, replyingTo, mentions)
-                    if (!replyTargetId.isNullOrBlank()) pendingReplyScrollTarget = replyTargetId
                     replyingTo = null
                     draft = ""
                     selectedMentions = emptyMap()
