@@ -556,13 +556,13 @@ fun ChatDetailScreen(
     val activeMentionQuery = remember(draft) {
         val at = draft.lastIndexOf('@')
         if (at >= 0 && (at == 0 || draft[at - 1].isWhitespace())) {
-            draft.substring(at + 1).takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) }
+            draft.substring(at + 1).takeIf { it.isNotEmpty() && it.none { ch -> ch.isWhitespace() } }
         } else null
     }
     val mentionSuggestions = remember(activeMentionQuery, directoryMembers, currentUserId) {
         activeMentionQuery?.let { query ->
             directoryMembers.asSequence()
-                .filter { it.ownerUid.isNotBlank() && it.ownerUid != currentUserId }
+                .filter { it.ownerUid.isNotBlank() && it.ownerUid != currentUserId && it.ownerUid in conversation.participantUids }
                 .filter { it.publicScreenName.startsWith(query, ignoreCase = true) }
                 .sortedBy { it.publicScreenName.lowercase(Locale.getDefault()) }
                 .take(6)
