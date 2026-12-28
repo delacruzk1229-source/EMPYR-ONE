@@ -686,12 +686,16 @@ fun ChatDetailScreen(
     LaunchedEffect(conversation.id, messagesLoaded, visibleMessages.lastOrNull()?.id) {
         if (messagesLoaded && visibleMessages.isNotEmpty()) {
             val lastItemIndex = visibleMessages.lastIndex + messageListOffset
-            val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            val latestMessageWasSentByMe = messages.lastOrNull()?.senderUid == currentUserId
-            val shouldFollowLatest = !initialScrollDone || lastVisibleIndex >= lastItemIndex - 1 || latestMessageWasSentByMe
-            if (shouldFollowLatest) {
-                listState.animateScrollToItem(lastItemIndex)
+            if (!initialScrollDone) {
+                // Position the first frame at the latest message without showing a scroll from history.
+                androidx.compose.runtime.withFrameNanos { }
+                listState.scrollToItem(lastItemIndex)
                 initialScrollDone = true
+            } else {
+                val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                val latestMessageWasSentByMe = messages.lastOrNull()?.senderUid == currentUserId
+                val shouldFollowLatest = lastVisibleIndex >= lastItemIndex - 1 || latestMessageWasSentByMe
+                if (shouldFollowLatest) listState.animateScrollToItem(lastItemIndex)
             }
         }
     }
