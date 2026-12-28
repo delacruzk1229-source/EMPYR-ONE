@@ -17,7 +17,6 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Co
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
-import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -27,24 +26,8 @@ import kotlinx.coroutines.withContext
 
 private const val AUTH_TAG = "Auth"
 
-/** Ensure Firebase ID tokens carry the Supabase-required authenticated role. */
-private suspend fun ensureSupabaseAuthenticatedRole() {
-    val user = Firebase.auth.currentUser ?: throw IllegalStateException("Sign in first.")
-    val currentToken = user.getIdToken(false).await()
-    if (currentToken.claims["role"] == "authenticated") return
-
-    val result = FirebaseFunctions.getInstance("us-central1")
-        .getHttpsCallable("ensureSupabaseAuthenticatedRole")
-        .call()
-        .await()
-    val resultData = result.data as? Map<*, *>
-        ?: throw IllegalStateException("Secure access setup returned an invalid response.")
-    val tokenRefreshRequired = resultData["tokenRefreshRequired"] == true
-    val refreshedToken = user.getIdToken(tokenRefreshRequired || currentToken.claims["role"] != "authenticated").await()
-    if (refreshedToken.claims["role"] != "authenticated") {
-        throw IllegalStateException("Secure access setup did not issue the required authenticated role.")
-    }
-}
+// Firebase ID tokens without a custom role claim use Supabase's anon role.
+// EMPYR's anon grants are protected by Firebase issuer/audience/UID RLS policies.
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -60,17 +43,7 @@ fun attemptAutoSignIn(
     scope: CoroutineScope
 ) {
     if (Firebase.auth.currentUser != null) {
-        scope.launch {
-            try {
-                ensureSupabaseAuthenticatedRole()
-                onAuthSuccess()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(AUTH_TAG, "Supabase access setup failed for the existing Firebase session.", e)
-                onUnauthenticated()
-            }
-        }
+        scope.launch { onAuthSuccess() }
         return
     }
     val activity = context.findActivity() ?: run {
@@ -97,7 +70,6 @@ fun attemptAutoSignIn(
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-                ensureSupabaseAuthenticatedRole()
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -138,7 +110,6 @@ fun onGoogleSignInClicked(
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-                ensureSupabaseAuthenticatedRole()
                 onAuthSuccess()
             } else {
                 onAuthError("Unexpected credential type returned.")
