@@ -44,72 +44,30 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Approved membership is required" }, 403);
     }
 
-    const conversationUrl = new URL(`${url}/rest/v1/conversations`);
-    conversationUrl.searchParams.set("id", `eq.${conversationId}`);
-    conversationUrl.searchParams.set("select", "id,payload");
-    const conversationResponse = await fetch(conversationUrl, {
-      headers: { apikey: key, Authorization: `Bearer ${key}`, "Accept-Profile": "empyr_app" },
-    });
-    const rows = conversationResponse.ok ? await conversationResponse.json().catch(() => []) : [];
-    const row = Array.isArray(rows) ? rows[0] : null;
-    if (!row) return json({ error: "Conversation not found" }, 404);
-
-    const currentPayload = row.payload && typeof row.payload === "object" ? row.payload : {};
-    const participants = Array.isArray(currentPayload.participantUids)
-      ? currentPayload.participantUids.filter((value: unknown): value is string => typeof value === "string")
-      : [];
-    if (!participants.includes(uid)) return json({ error: "You are not a member of this conversation" }, 403);
-
-    const readAtByUid = currentPayload.readAtByUid && typeof currentPayload.readAtByUid === "object"
-      ? currentPayload.readAtByUid
-      : {};
-    const unreadCounts = currentPayload.unreadCounts && typeof currentPayload.unreadCounts === "object"
-      ? currentPayload.unreadCounts
-      : {};
-    const now = new Date().toISOString();
-    const nextPayload = {
-      ...currentPayload,
-      readAtByUid: { ...readAtByUid, [uid]: now },
-      unreadCounts: { ...unreadCounts, [uid]: 0 },
-    };
-
-    const updateConversationUrl = new URL(`${url}/rest/v1/conversations`);
-    updateConversationUrl.searchParams.set("id", `eq.${conversationId}`);
-    const updateResponse = await fetch(updateConversationUrl, {
-      method: "PATCH",
+    const rpcResponse = await fetch(`${url}/rest/v1/rpc/mark_empyr_conversation_read`, {
+      method: "POST",
       headers: {
         apikey: key,
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
-        "Content-Profile": "empyr_app",
-        "Prefer": "return=minimal",
+        "Content-Profile": "public",
+        "Accept-Profile": "public",
       },
-      body: JSON.stringify({ payload: nextPayload, updated_at: now }),
+      body: JSON.stringify({
+        p_conversation_id: conversationId,
+        p_user_id: uid,
+      }),
     });
-    if (!updateResponse.ok) {
-      console.error("Conversation read state update failed", updateResponse.status);
+    const rpcResult = await rpcResponse.json().catch(() => null);
+    if (!rpcResponse.ok || rpcResult?.ok !== true) {
+      console.error("Atomic conversation read update failed", rpcResponse.status);
       return json({ error: "Read status could not be saved" }, 502);
     }
-
-    const participantUrl = new URL(`${url}/rest/v1/conversation_participants`);
-    participantUrl.searchParams.set("conversation_id", `eq.${conversationId}`);
-    participantUrl.searchParams.set("user_id", `eq.${uid}`);
-    const participantResponse = await fetch(participantUrl, {
-      method: "PATCH",
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-        "Content-Profile": "empyr_app",
-        "Prefer": "return=minimal",
-      },
-      body: JSON.stringify({ unread_count: 0 }),
+    return json({
+      ok: true,
+      conversationId,
+      readAt: rpcResult.readAt,
     });
-    if (!participantResponse.ok) {
-      console.error("Conversation participant unread reset failed", participantResponse.status);
-    }
-
-    return json({ ok: true, conversationId, readAt: now });
   } catch (error) {
     console.error("Conversation read request rejected", error instanceof Error ? error.message : "unknown");
     return json({ error: "Request could not be verified" }, 401);
