@@ -82,6 +82,7 @@ fun DirectoryScreen(
     currentUserId: String = "",
     isApprovedMember: Boolean = false,
     onMessageMember: ((DirectoryMember) -> Unit)? = null,
+    onPrepareMessageMember: ((DirectoryMember) -> Unit)? = null,
     initialSelectedMemberUid: String? = null,
     onBack: (() -> Unit)? = null
 ) {
@@ -227,6 +228,12 @@ fun DirectoryScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(filteredMembers, key = { it.id }) { member ->
+                            LaunchedEffect(member.ownerUid, isApprovedMember) {
+                                if (isApprovedMember && member.ownerUid.isNotBlank() && member.ownerUid != currentUserId &&
+                                    (member.status == "ACTIVE" || member.status == "HONORARY")) {
+                                    onPrepareMessageMember?.invoke(member)
+                                }
+                            }
                             EmpyrSurfaceCard(
                                 onClick = { selectedMember = member },
                                 modifier = Modifier.testTag("directory_card_${member.id}")
