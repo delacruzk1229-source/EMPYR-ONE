@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -625,9 +626,16 @@ class EmpyrViewModel(
     suspend fun fetchConversation(convId: String): Conversation? =
         socialRepository.fetchConversation(convId) ?: draftConversations[convId]
 
+    private val loadedChatConversations = MutableStateFlow<Set<String>>(emptySet())
+
+    fun observeConversation(convId: String): Flow<Conversation?> =
+        socialRepository.observeConversations(currentUserId)
+            .map { conversations -> conversations.firstOrNull { it.id == convId } }
+
     fun observeMessages(convId: String): Flow<List<ChatMessage>> =
         socialRepository.observeMessages(currentUserId, convId)
             .onEach { serverMessages ->
+                loadedChatConversations.value = loadedChatConversations.value + convId
                 val confirmedIds = serverMessages.mapTo(mutableSetOf()) { it.id }
                 if (confirmedIds.isNotEmpty()) {
                     pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
@@ -636,11 +644,17 @@ class EmpyrViewModel(
                     }
                 }
             }
+            // Let optimistic messages render immediately while the first server request is running.
+            // This emission does not mark the history as loaded.
+            .onStart { emit(emptyList()) }
             .combine(pendingChatMessages) { serverMessages, pending ->
                 (serverMessages + pending[convId].orEmpty())
                     .distinctBy { it.id }
                     .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
             }
+
+    fun observeMessagesLoaded(convId: String): Flow<Boolean> =
+        loadedChatConversations.map { convId in it }
 
     suspend fun loadOlderMessages(conversationId: String, beforeCreatedAt: String): List<ChatMessage> =
         socialRepository.fetchOlderMessages(currentUserId, conversationId, beforeCreatedAt)
