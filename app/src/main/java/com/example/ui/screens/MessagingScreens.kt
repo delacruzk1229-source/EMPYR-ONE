@@ -4,6 +4,7 @@ import com.example.ui.theme.empyrGoldTextColor
 import com.example.ui.theme.empyrPrimaryTextColor
 import com.example.ui.theme.empyrIvoryTextColor
 import com.example.ui.theme.empyrSecondaryTextColor
+import androidx.emoji2.emojipicker.EmojiPickerView
 
 import android.net.Uri
 import android.graphics.BitmapFactory
@@ -12,6 +13,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -40,6 +47,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -83,6 +92,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -1039,6 +1049,52 @@ fun ChatDetailScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                     horizontalAlignment = if (mine) Alignment.End else Alignment.Start
                                 ) {
+                                    AnimatedVisibility(
+                                        visible = reactingMessage?.id == msg.id,
+                                        enter = fadeIn() + scaleIn(initialScale = 0.88f),
+                                        exit = fadeOut() + scaleOut(targetScale = 0.92f)
+                                    ) {
+                                        Surface(
+                                            modifier = Modifier.animateContentSize(),
+                                            shape = RoundedCornerShape(28.dp),
+                                            color = cs.surface,
+                                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+                                            shadowElevation = 8.dp
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 7.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                listOf("❤️", "😂", "😮", "😢", "👍", "🔥").forEach { emoji ->
+                                                    Box(
+                                                        modifier = Modifier.size(38.dp).clickable {
+                                                            onToggleReaction(conversation, msg, emoji)
+                                                            reactingMessage = null
+                                                        },
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(emoji, fontSize = 25.sp)
+                                                    }
+                                                }
+                                                Box(
+                                                    modifier = Modifier.size(36.dp).clickable { showAllReactionEmoji = true },
+                                                    contentAlignment = Alignment.Center
+                                                ) { Text("＋", fontSize = 25.sp, color = cs.primary) }
+                                                if (mine) {
+                                                    Box(
+                                                        modifier = Modifier.size(34.dp).clickable {
+                                                            selectedMessage = msg
+                                                            reactingMessage = null
+                                                        },
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = cs.onSurfaceVariant)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     if (!msg.imageBase64.isNullOrBlank()) {
                                         imageGroup.chunked(2).forEachIndexed { rowIndex, rowImages ->
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1157,7 +1213,7 @@ fun ChatDetailScreen(
                             }
                             if (msg.reactions.isNotEmpty()) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -1292,49 +1348,50 @@ fun ChatDetailScreen(
             }
         }
 
-        reactingMessage?.let { message ->
-            val quickReactions = listOf("❤️", "😂", "😮", "😢", "👍", "🔥")
-            val allReactions = listOf("❤️", "😂", "😮", "😢", "👍", "🔥", "👎", "🎉", "🙏", "😍", "👏", "💯", "🥰", "🤔", "😭", "✨")
-            AlertDialog(
-                onDismissRequest = { reactingMessage = null; showAllReactionEmoji = false },
-                containerColor = cs.surface,
-                title = { Text("React to message", color = cs.onSurface) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        (if (showAllReactionEmoji) allReactions else quickReactions).chunked(3).forEach { emojiRow ->
+        if (showAllReactionEmoji) {
+            val message = reactingMessage
+            if (message != null) {
+                Dialog(onDismissRequest = { showAllReactionEmoji = false }) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = cs.surface,
+                        tonalElevation = 6.dp
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                emojiRow.forEach { emoji ->
-                                    TextButton(onClick = {
-                                        onToggleReaction(conversation, message, emoji)
-                                        reactingMessage = null
-                                        showAllReactionEmoji = false
-                                    }) {
-                                        Text(emoji, fontSize = 26.sp)
-                                    }
+                                Text("Choose an emoji", style = MaterialTheme.typography.titleMedium, color = cs.onSurface, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { showAllReactionEmoji = false }) {
+                                    Text("✕", color = cs.onSurfaceVariant)
                                 }
                             }
+                            AndroidView(
+                                modifier = Modifier.fillMaxWidth().height(420.dp),
+                                factory = { context ->
+                                    EmojiPickerView(context).apply {
+                                        emojiGridColumns = 8
+                                        setOnEmojiPickedListener { item ->
+                                            onToggleReaction(conversation, message, item.emoji)
+                                            showAllReactionEmoji = false
+                                            reactingMessage = null
+                                        }
+                                    }
+                                },
+                                update = { picker ->
+                                    picker.setOnEmojiPickedListener { item ->
+                                        onToggleReaction(conversation, message, item.emoji)
+                                        showAllReactionEmoji = false
+                                        reactingMessage = null
+                                    }
+                                }
+                            )
                         }
-                    }
-                },
-                confirmButton = {
-                    Row {
-                        if (message.senderUid == currentUserId) {
-                            TextButton(onClick = {
-                                selectedMessage = message
-                                reactingMessage = null
-                                showAllReactionEmoji = false
-                            }) { Text("More options") }
-                        }
-                        if (!showAllReactionEmoji) {
-                            TextButton(onClick = { showAllReactionEmoji = true }) { Text("➕ More") }
-                        }
-                        TextButton(onClick = { reactingMessage = null; showAllReactionEmoji = false }) { Text("Close") }
                     }
                 }
-            )
+            }
         }
         selectedMessage?.let { message ->
             AlertDialog(
