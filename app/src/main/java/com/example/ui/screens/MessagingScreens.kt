@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -114,6 +115,7 @@ import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrObsidian
 import com.example.ui.theme.LocalEmpyrDarkTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -586,7 +588,10 @@ fun ChatDetailScreen(
     } else {
         otherMemberPhoto?.takeIf { it.isNotBlank() } ?: conversation.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
     }
-    val messages by observeMessages(conversation.id).collectAsStateWithLifecycle(initialValue = emptyList())
+    var messagesLoaded by remember(conversation.id) { mutableStateOf(false) }
+    val messages by observeMessages(conversation.id)
+        .onEach { messagesLoaded = true }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     var draft by remember { mutableStateOf("") }
     var selectedMentions by remember(conversation.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val activeMentionQuery = remember(draft) {
@@ -784,7 +789,11 @@ fun ChatDetailScreen(
             onRefresh = onRefresh,
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
-            if (visibleMessages.isEmpty()) {
+            if (!messagesLoaded) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = if (dark) EmpyrGoldBright else cs.primary)
+                }
+            } else if (visibleMessages.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     EmpyrEmptyState(
                         icon = Icons.Default.Chat,
