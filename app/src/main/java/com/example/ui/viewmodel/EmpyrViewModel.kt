@@ -902,6 +902,15 @@ class EmpyrViewModel(
                     _statusMessage.tryEmit(friendlyDataSourceMessage(textResult.exceptionOrNull()!!))
                     return@launch
                 }
+                // The send RPC has confirmed the database write. Stop showing
+                // "Sending" immediately; keep the optimistic bubble until realtime
+                // delivers the persisted row and replaces it.
+                pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
+                    val updated = get(conv.id).orEmpty().map { message ->
+                        if (message.id == messageId) message.copy(isSending = false) else message
+                    }
+                    if (updated.isEmpty()) remove(conv.id) else put(conv.id, updated)
+                }
             }
             if (imagesBase64.isNotEmpty()) {
                 socialRepository.sendImageMessages(conv, currentMemberName(), imagesBase64)
