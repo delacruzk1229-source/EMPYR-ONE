@@ -893,7 +893,11 @@ class EmpyrSocialRepository(
     suspend fun openOrCreateSelfConversation(): Result<String> {
         return try {
             val uid = requireUserId()
-            val conversationId = "self_${uid.take(123)}"
+            val selfIdSuffix = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(uid.toByteArray(Charsets.UTF_8))
+                .take(16)
+                .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+            val conversationId = "self_$selfIdSuffix"
             SupabaseProfileSync.ensureDirectConversation(auth, conversationId, listOf(uid)).getOrThrow()
             Result.success(conversationId)
         } catch (e: CancellationException) {
