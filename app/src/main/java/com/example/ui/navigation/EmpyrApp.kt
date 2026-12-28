@@ -992,6 +992,7 @@ private fun AuthenticatedEmpyrShell(
                                         observeMessages = viewModel::observeMessages,
                                         onMarkRead = viewModel::markConversationRead,
                                         onSendContent = viewModel::sendChatContent,
+                                        onLoadOlderMessages = viewModel::loadOlderMessages,
                                         onEditMessage = viewModel::editOwnChatMessage,
                                         onDeleteMessage = viewModel::deleteOwnChatMessage,
                                         onUpdateGroupDetails = viewModel::updateGroupDetails,
