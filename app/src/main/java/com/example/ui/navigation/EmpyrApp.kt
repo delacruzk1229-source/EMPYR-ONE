@@ -731,7 +731,12 @@ private fun AuthenticatedEmpyrShell(
                                                 navController.navigate(EmpyrRoutes.chat(convId))
                                             }
                                         },
-                                        onPrepareMessageMember = viewModel::prepareMemberConversation
+                                        onPrepareMessageMember = viewModel::prepareMemberConversation,
+                                        onOpenSelfConversation = {
+                                            viewModel.openSelfConversation { convId ->
+                                                navController.navigate(EmpyrRoutes.chat(convId))
+                                            }
+                                        }
                                     )
                                     2 -> if (isApprovedMember) {
                                         MessagingInboxScreen(
