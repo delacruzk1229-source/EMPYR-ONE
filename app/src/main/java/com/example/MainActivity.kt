@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
                         awaitResumed()
                         val result = runCatching { updateManager.checkForUpdate() }
                         result.onSuccess { info ->
+                            // Do not surface the update dialog over another app while backgrounded.
+                            if (info != null) awaitResumed()
                             // The manifest can change while the app is open. Replace an older
                             // available/failed prompt when a newer version is published.
                             val current = updateState
