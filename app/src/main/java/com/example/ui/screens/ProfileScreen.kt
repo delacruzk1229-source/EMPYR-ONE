@@ -146,6 +146,8 @@ fun ProfileScreen(
     var savingCard by remember { mutableStateOf(false) }
     var uploadingPhoto by remember { mutableStateOf(false) }
     var photoUploadProgress by remember { mutableStateOf(0) }
+    var hasPhotoOverride by remember { mutableStateOf(false) }
+    var displayedPhotoData by remember { mutableStateOf<String?>(null) }
     var showFullNameWarning by remember { mutableStateOf(false) }
     var cropPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var cropZoom by remember { mutableStateOf(1f) }
@@ -164,6 +166,10 @@ fun ProfileScreen(
     }
 
     val profile = (profileState as? UiState.Success)?.data
+    if (profile != null && hasPhotoOverride && profile.photoData == displayedPhotoData) {
+        hasPhotoOverride = false
+    }
+    val currentPhotoData = if (hasPhotoOverride) displayedPhotoData else profile?.photoData
     val activeRegs = (registrationsState as? UiState.Success)?.data.orEmpty()
         .filter { it.attendanceStatus != "CANCELLED" }
     val openEditProfile = {
@@ -212,7 +218,7 @@ fun ProfileScreen(
                                         initials = profile.avatarInitials,
                                         size = 68.dp,
                                         highlightGold = true,
-                                        photoData = profile.photoData
+                                        photoData = currentPhotoData
                                     )
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
@@ -236,7 +242,7 @@ fun ProfileScreen(
                                             OutlinedGoldButton(
                                                 text = when {
                                                     uploadingPhoto -> "Updating..."
-                                                    !profile.photoData.isNullOrBlank() -> "Change photo"
+                                                    !currentPhotoData.isNullOrBlank() -> "Change photo"
                                                     else -> "Upload photo"
                                                 },
                                                 icon = Icons.Default.AddAPhoto,
@@ -249,7 +255,7 @@ fun ProfileScreen(
                                                 },
                                                 modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("profile_upload_photo_btn")
                                             )
-                                            if (!profile.photoData.isNullOrBlank()) {
+                                            if (!currentPhotoData.isNullOrBlank()) {
                                                 IconButton(
                                                     onClick = {
                                                         if (!uploadingPhoto) {
@@ -260,7 +266,12 @@ fun ProfileScreen(
                                                                 { percent -> scope.launch { photoUploadProgress = percent.coerceIn(1, 100) } },
                                                                 { success ->
                                                                     uploadingPhoto = false
-                                                                    if (success) onRefresh() else photoUploadProgress = 0
+                                                                    if (success) {
+                                                                        hasPhotoOverride = true
+                                                                        displayedPhotoData = null
+                                                                        photoUploadProgress = 100
+                                                                        onRefresh()
+                                                                    } else photoUploadProgress = 0
                                                                 }
                                                             )
                                                         }
@@ -640,7 +651,12 @@ fun ProfileScreen(
                             { percent -> scope.launch { photoUploadProgress = percent.coerceIn(1, 100) } },
                             { success ->
                                 uploadingPhoto = false
-                                if (success) onRefresh() else photoUploadProgress = 0
+                                if (success) {
+                                    hasPhotoOverride = true
+                                    displayedPhotoData = encoded
+                                    photoUploadProgress = 100
+                                    onRefresh()
+                                } else photoUploadProgress = 0
                             }
                         )
                     }
