@@ -150,7 +150,7 @@ jobs:
           {
             "versionCode": ${APP_VERSION_CODE},
             "versionName": "${APP_VERSION_NAME}",
-            "apkUrl": "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/latest/download/EMPYR-CONNECT.apk",
+            "apkUrl": "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/migration-test/EMPYR-CONNECT.apk",
             "sha256": "${APK_SHA256}",
             "releaseNotes": "The latest EMPYR CONNECT improvements and fixes.",
             "mandatory": false
@@ -168,16 +168,17 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/supabase-android-migration'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: "EMPYR CONNECT (Latest Android APK)"
+          tag_name: migration-test
+          name: "EMPYR CONNECT (Migration Test APK)"
           body: |
-            Download EMPYR-CONNECT.apk to install EMPYR CONNECT on Android.
+            Test build for the Supabase migration branch. Not the production release.
           files: |
             EMPYR-CONNECT.apk
             update.json
           overwrite_files: true
           fail_on_unmatched_files: true
-          make_latest: true
+          prerelease: true
+          make_latest: false
