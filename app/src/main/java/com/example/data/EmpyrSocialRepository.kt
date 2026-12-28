@@ -804,7 +804,7 @@ class EmpyrSocialRepository(
                 order = "created_at.desc",
                 limit = 100
             )
-            parseChatMessageRows(rows, participantNames)
+            return parseChatMessageRows(rows, participantNames)
         }
 
         var pendingReload: kotlinx.coroutines.Job? = null
