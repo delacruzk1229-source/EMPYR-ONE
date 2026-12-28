@@ -54,6 +54,7 @@ import com.example.data.Starship
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.ui.components.EmpyrEmptyState
+import com.example.ui.components.EventPhoto
 import com.example.ui.components.EmpyrSurfaceCard
 import com.example.ui.components.EmpyrTopBar
 import com.example.ui.components.GoldHairlineDivider
