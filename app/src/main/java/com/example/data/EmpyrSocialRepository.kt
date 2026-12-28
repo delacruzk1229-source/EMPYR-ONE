@@ -772,7 +772,8 @@ class EmpyrSocialRepository(
         fun scheduleConversationReload() {
             pendingReload?.cancel()
             pendingReload = launch {
-                kotlinx.coroutines.delay(50L)
+                // Refresh immediately on the realtime event; do not wait for a polling
+                // interval or an artificial debounce before updating the inbox preview.
                 send(loadConversations())
             }
         }
@@ -781,7 +782,10 @@ class EmpyrSocialRepository(
             realtimeClient.observeChanges(
                 listOf(
                     RealtimeSubscription("conversations"),
-                    RealtimeSubscription("conversation_participants", "user_id=eq.$uid")
+                    RealtimeSubscription("conversation_participants", "user_id=eq.$uid"),
+                    // Message INSERT events must also refresh the inbox preview. RLS
+                    // limits visible rows to conversations the current member can access.
+                    RealtimeSubscription("chat_messages")
                 )
             ).collect { signal ->
                 when (signal) {
