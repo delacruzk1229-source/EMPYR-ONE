@@ -776,7 +776,7 @@ fun ChatDetailScreen(
                                                             }
                                                         },
                                                         onDragEnd = {
-                                                            if (!mine && dragDistance > 72f) replyingTo = msg
+                                                            if (conversation.isGroup && !mine && dragDistance > 72f) replyingTo = msg
                                                         },
                                                         onDragCancel = { dragDistance = 0f }
                                                     )
@@ -787,7 +787,7 @@ fun ChatDetailScreen(
                                             shadowElevation = if (mine) 2.dp else 1.dp
                                         ) {
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                if (!msg.replyToMessageId.isNullOrBlank()) {
+                                                if (conversation.isGroup && !msg.replyToMessageId.isNullOrBlank() && !msg.replyToMessageId.equals("null", ignoreCase = true)) {
                                                     val quotedMine = msg.replyToSenderUid == currentUserId
                                                     Surface(
                                                         shape = RoundedCornerShape(8.dp),
@@ -1192,7 +1192,7 @@ fun ChatDetailScreen(
                 Text("Remove ${pendingImagesBase64.size} attached image${if (pendingImagesBase64.size == 1) "" else "s"}")
             }
         }
-        if (!isLeaving && replyingTo != null) {
+        if (!isLeaving && conversation.isGroup && replyingTo != null) {
             val reply = replyingTo!!
             Row(Modifier.fillMaxWidth().background(cs.surfaceVariant).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -1214,7 +1214,7 @@ fun ChatDetailScreen(
             IconButton(onClick = {
                 val text = draft.trim()
                 if (text.isNotEmpty() || pendingImagesBase64.isNotEmpty()) {
-                    onSendContent(conversation, text, pendingImagesBase64, replyingTo?.takeIf { it.senderUid != currentUserId })
+                    onSendContent(conversation, text, pendingImagesBase64, replyingTo?.takeIf { conversation.isGroup && it.senderUid != currentUserId })
                     replyingTo = null
                     draft = ""
                     pendingImagesBase64 = emptyList()
