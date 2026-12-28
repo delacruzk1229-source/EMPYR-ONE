@@ -344,6 +344,14 @@ fun AdminConsoleScreen(
                     items(events, key = { it.id }) { evt ->
                         val evtRegs = registrations.filter { it.eventId == evt.id && it.attendanceStatus != "CANCELLED" }
                         EmpyrSurfaceCard {
+                            if (evt.photoUrl.isNotBlank()) {
+                                EventPhoto(
+                                    photoUrl = evt.photoUrl,
+                                    contentDescription = "${evt.title} event photo",
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(Modifier.height(10.dp))
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -82,6 +82,7 @@ import com.example.data.Recognition
 import com.example.data.Starship
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.ui.components.EventPhoto
 import com.example.ui.components.AsyncBannerImage
 import com.example.ui.components.EmpyrSurfaceCard
 import com.example.ui.components.GoldHairlineDivider
@@ -493,13 +494,21 @@ fun DashboardScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(136.dp)
+                                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                                 ) {
-                                    AsyncBannerImage(
-                                        resId = R.drawable.img_empyr_summit,
-                                        contentDescription = "EMPYR event banner",
-                                        modifier = Modifier.fillMaxSize()
-                                    )
+                                    if (evt.photoUrl.isNotBlank()) {
+                                        EventPhoto(
+                                            photoUrl = evt.photoUrl,
+                                            contentDescription = "${evt.title} event photo",
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    } else {
+                                        AsyncBannerImage(
+                                            resId = R.drawable.img_empyr_summit,
+                                            contentDescription = "EMPYR event banner",
+                                            modifier = Modifier.fillMaxWidth().height(136.dp)
+                                        )
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()

@@ -57,7 +57,7 @@ import com.example.R
 import com.example.data.EmpyrEvent
 import com.example.data.EventRegistration
 import com.example.data.UiState
-import coil.compose.AsyncImage
+import com.example.ui.components.EventPhoto
 import com.example.ui.components.AsyncBannerImage
 import com.example.ui.components.EmpyrEmptyState
 import com.example.ui.components.EmpyrErrorBanner
@@ -225,11 +225,11 @@ fun EventsScreen(
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 if (event.photoUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = event.photoUrl,
+                                    EventPhoto(
+                                        photoUrl = event.photoUrl,
                                         contentDescription = "${event.title} event photo",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(14.dp))
+                                        modifier = Modifier.fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
                                     )
                                     Spacer(Modifier.height(10.dp))
                                 }
