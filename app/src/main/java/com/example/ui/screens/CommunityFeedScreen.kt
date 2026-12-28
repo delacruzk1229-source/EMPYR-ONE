@@ -520,7 +520,26 @@ fun CommunityFeedScreen(
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    TextButton(enabled = !isUploading, onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Add photos", color = empyrGoldTextColor()) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x26C69A2B))
+                            .clickable(enabled = !isUploading) {
+                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.AddPhotoAlternate,
+                            contentDescription = null,
+                            tint = empyrGoldTextColor()
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add photos", color = empyrGoldTextColor(), style = MaterialTheme.typography.labelLarge)
+                    }
                     if (isUploading) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             LinearProgressIndicator(progress = uploadProgress / 100f, modifier = Modifier.fillMaxWidth(), color = empyrGoldTextColor())
