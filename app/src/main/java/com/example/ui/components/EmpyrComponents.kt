@@ -1057,8 +1057,8 @@ fun DigitalMembershipCard(
             .shadow(
                 elevation = 16.dp,
                 shape = RoundedCornerShape(20.dp),
-                ambientColor = EmpyrGold.copy(alpha = 0.35f),
-                spotColor = EmpyrGoldBright.copy(alpha = 0.3f)
+                ambientColor = EmpyrGold.copy(alpha = 0.16f),
+                spotColor = EmpyrGoldBright.copy(alpha = 0.14f)
             )
             .clip(RoundedCornerShape(20.dp))
             .border(
@@ -1135,7 +1135,7 @@ fun DigitalMembershipCard(
                     val x = w * sheenOffset
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.62f), Color.White.copy(alpha = 0.24f), EmpyrGoldBright.copy(alpha = 0.34f), Color.Transparent),
+                            colors = listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f), EmpyrGoldBright.copy(alpha = 0.12f), Color.Transparent),
                             start = Offset(x - w * 0.32f, 0f),
                             end = Offset(x + w * 0.20f, h)
                         )
