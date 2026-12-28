@@ -1100,7 +1100,14 @@ private fun AuthenticatedEmpyrShell(
                     if (selectedProfile != null) {
                         MemberProfilePopup(
                             member = selectedProfile,
-                            onDismiss = { selectedMemberProfileUid = null }
+                            onDismiss = { selectedMemberProfileUid = null },
+                            onMessage = if (isApprovedMember && selectedProfile.ownerUid != currentUserId) {
+                                {
+                                    viewModel.openOrCreateConversation(selectedProfile) { convId ->
+                                        navController.navigate(EmpyrRoutes.chat(convId))
+                                    }
+                                }
+                            } else null
                         )
                     }
                     if (tabCoverAlpha > 0.001f) {

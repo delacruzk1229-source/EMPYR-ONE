@@ -57,6 +57,7 @@ import com.example.ui.components.EmpyrEmptyState
 import com.example.ui.components.EmpyrSurfaceCard
 import com.example.ui.components.EmpyrTopBar
 import com.example.ui.components.GoldHairlineDivider
+import com.example.ui.components.MemberAvatarBadge
 import com.example.ui.components.MetallicGoldButton
 import com.example.ui.components.OutlinedGoldButton
 import com.example.ui.components.SectionHeader
@@ -232,6 +233,13 @@ fun AdminConsoleScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    MemberAvatarBadge(
+                                        initials = member.avatarInitials,
+                                        photoData = member.photoData,
+                                        size = 48.dp,
+                                        highlightGold = member.tier in setOf("FOUNDER", "CO-FOUNDER", "COMMANDER", "ADMIN")
+                                    )
+                                    Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(member.publicScreenName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                                         Text(member.email ?: member.memberId, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

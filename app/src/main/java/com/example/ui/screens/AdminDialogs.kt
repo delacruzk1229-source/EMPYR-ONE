@@ -47,6 +47,7 @@ import com.example.data.Recognition
 import com.example.data.ResourceDocument
 import com.example.data.Starship
 import com.example.data.UserProfile
+import com.example.ui.components.MemberAvatarBadge
 import com.example.ui.theme.EmpyrCard
 import com.example.ui.theme.EmpyrDivider
 import com.example.ui.theme.EmpyrGold
@@ -510,7 +511,20 @@ fun CreateRecognitionDialog(
                             onClick = {
                                 selectedMemberIds = if (memberKey in selectedMemberIds) selectedMemberIds - memberKey else selectedMemberIds + memberKey
                             },
-                            label = { Text("${member.publicScreenName} • ${member.memberId}", maxLines = 1) },
+                            label = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    MemberAvatarBadge(
+                                        initials = member.avatarInitials,
+                                        photoData = member.photoData,
+                                        size = 28.dp
+                                    )
+                                    Text(
+                                        "${member.publicScreenName} • ${member.memberId}",
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(start = 8.dp)
+                                    )
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

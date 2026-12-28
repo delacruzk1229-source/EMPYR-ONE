@@ -423,7 +423,8 @@ fun DetailInfoRow(label: String, value: String) {
 @Composable
 fun MemberProfilePopup(
     member: DirectoryMember,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onMessage: (() -> Unit)? = null
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
@@ -479,6 +480,18 @@ fun MemberProfilePopup(
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurface
             )
+            if (onMessage != null) {
+                Spacer(Modifier.height(18.dp))
+                MetallicGoldButton(
+                    text = "Send Private Message",
+                    icon = Icons.Default.Chat,
+                    onClick = {
+                        onDismiss()
+                        onMessage()
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("message_profile_action_btn")
+                )
+            }
         }
     }
 }
