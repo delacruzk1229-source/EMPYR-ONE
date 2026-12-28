@@ -173,7 +173,7 @@ fun DirectoryScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             statusOptions.forEach { st ->
@@ -183,7 +183,7 @@ fun DirectoryScreen(
                     label = {
                         Text(
                             text = if (st == "ALL") "ALL" else st,
-                            fontSize = 9.sp,
+                            fontSize = 11.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Clip
                         )
