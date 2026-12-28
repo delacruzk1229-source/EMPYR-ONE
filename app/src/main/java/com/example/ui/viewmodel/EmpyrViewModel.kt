@@ -969,7 +969,53 @@ class EmpyrViewModel(
     }
 
     fun editOwnChatMessage(conv: Conversation, message: ChatMessage, newBody: String) {
-        runAction("Message edited.") { socialRepository.editOwnMessage(conv.id, message, newBody) }
+        val cleanBody = newBody.trim().take(2000)
+        if (cleanBody.isEmpty() || message.senderUid != currentUserId || message.imageBase64 != null) return
+
+        val originalMessages = cachedChatMessages.value[conv.id].orEmpty()
+        val isLatestMessage = originalMessages.lastOrNull()?.id == message.id ||
+            (originalMessages.isEmpty() && conv.lastMessage == message.body &&
+                conv.lastSenderUid == message.senderUid)
+        val updatedMessage = message.copy(body = cleanBody)
+        cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
+            put(
+                conv.id,
+                (get(conv.id).orEmpty().map { if (it.id == message.id) updatedMessage else it })
+                    .ifEmpty { listOf(updatedMessage) }
+            )
+        }
+
+        val previousPreview = optimisticConversationPreviews.value[conv.id]
+        if (isLatestMessage) updateOptimisticConversationPreview(conv, cleanBody)
+
+        viewModelScope.launch {
+            try {
+                val result = socialRepository.editOwnMessage(conv.id, message, cleanBody)
+                if (result.isFailure) {
+                    cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
+                        put(
+                            conv.id,
+                            get(conv.id).orEmpty().map { if (it.id == message.id) message else it }
+                        )
+                    }
+                    if (isLatestMessage) restoreOptimisticConversationPreview(conv.id, previousPreview)
+                    _statusMessage.tryEmit(friendlyDataSourceMessage(result.exceptionOrNull()!!))
+                } else {
+                    _statusMessage.tryEmit("Message edited.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
+                    put(
+                        conv.id,
+                        get(conv.id).orEmpty().map { if (it.id == message.id) message else it }
+                    )
+                }
+                if (isLatestMessage) restoreOptimisticConversationPreview(conv.id, previousPreview)
+                _statusMessage.tryEmit(friendlyDataSourceMessage(e))
+            }
+        }
     }
 
     fun deleteOwnChatMessage(conv: Conversation, message: ChatMessage) {
@@ -1230,19 +1276,16 @@ class EmpyrViewModel(
     ) {
         val recipientNames = recipients.joinToString(", ") { it.publicScreenName }
         runAction("Honor conferred upon $recipientNames.") {
-            if (recipients.isEmpty()) {
-                Result.failure<Unit>(IllegalArgumentException("Select at least one registered member."))
-            } else {
-                var result: Result<Unit> = Result.success(Unit)
-                for (recipient in recipients) {
-                    result = repository.createRecognition(
-                        recipient.publicScreenName, recipient.memberId, OFFICIAL_STARSHIP_NAME,
-                        awardTitle, category, citation, seasonLabel, currentMemberName()
-                    )
-                    if (result.isFailure) break
-                }
-                result
+            require(recipients.isNotEmpty()) { "Select at least one registered member." }
+            var result: Result<Unit> = Result.success(Unit)
+            for (recipient in recipients) {
+                result = repository.createRecognition(
+                    recipient.publicScreenName, recipient.memberId, OFFICIAL_STARSHIP_NAME,
+                    awardTitle, category, citation, seasonLabel, currentMemberName()
+                )
+                if (result.isFailure) break
             }
+            result
         }
     }
 
