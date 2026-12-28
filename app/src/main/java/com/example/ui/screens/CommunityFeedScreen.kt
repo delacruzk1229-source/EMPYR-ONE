@@ -621,8 +621,8 @@ fun CommunityFeedScreen(
                         enabled = editCommentBody.isNotBlank() && !target.isSaving,
                         onClick = {
                             val updatedBody = editCommentBody.trim()
-                            optimisticComments = (optimisticComments + target.copy(body = updatedBody, isSaving = true))
-                                .distinctBy { it.id }
+                            optimisticComments = optimisticComments.filterNot { it.id == target.id } +
+                                target.copy(body = updatedBody, isSaving = true)
                             editingComment = null
                             onEditComment(target, updatedBody) { result ->
                                 result.fold(
@@ -650,19 +650,17 @@ fun CommunityFeedScreen(
                 text = { Text("This comment will be permanently deleted.") },
                 confirmButton = {
                     TextButton(onClick = {
-                        hiddenCommentIds = hiddenCommentIds + target.id
-                        optimisticComments = optimisticComments.map {
-                            if (it.id == target.id) it.copy(isDeleting = true) else it
-                        }
+                        optimisticComments = optimisticComments.filterNot { it.id == target.id } +
+                            target.copy(isDeleting = true)
                         deletingComment = null
                         onDeleteComment(target) { result ->
                             result.fold(
-                                onSuccess = { optimisticComments = optimisticComments.filterNot { it.id == target.id } },
+                                onSuccess = {
+                                    hiddenCommentIds = hiddenCommentIds + target.id
+                                    optimisticComments = optimisticComments.filterNot { it.id == target.id }
+                                },
                                 onFailure = {
-                                    hiddenCommentIds = hiddenCommentIds - target.id
-                                    optimisticComments = optimisticComments.map {
-                                        if (it.id == target.id) it.copy(isDeleting = false) else it
-                                    }
+                                    optimisticComments = optimisticComments.filterNot { it.id == target.id }
                                 }
                             )
                         }
