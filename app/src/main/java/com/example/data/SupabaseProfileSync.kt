@@ -430,7 +430,7 @@ internal object SupabaseProfileSync {
         conversationId: String,
         participantUids: List<String>
     ): Result<Unit> = try {
-        require(conversationId.matches(Regex("^(conv_[A-Za-z0-9_-]{1,120}|self_[A-Za-z0-9_-]{1,120})$"))) { "Invalid direct conversation ID." }
+        require(conversationId.matches(Regex("^(conv_[A-Za-z0-9_-]{1,120}|self_[A-Za-z0-9_-]{1,123})$"))) { "Invalid direct conversation ID." }
         require(participantUids.isNotEmpty() && participantUids.size <= 2 && participantUids.distinct().size == participantUids.size) {
             "A direct conversation must have one or two unique participants."
         }
