@@ -6,6 +6,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
@@ -66,6 +70,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -569,6 +574,16 @@ private fun AuthenticatedEmpyrShell(
                         ) {
                             primaryTabs.forEach { tab ->
                                 val selected = pagerState.currentPage == tab.index
+                                val shineTransition = rememberInfiniteTransition(label = "nav_icon_shine_${tab.index}")
+                                val shineAlpha by shineTransition.animateFloat(
+                                    initialValue = 0.72f,
+                                    targetValue = 1f,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(durationMillis = 1050),
+                                        repeatMode = RepeatMode.Reverse
+                                    ),
+                                    label = "nav_icon_shine_alpha_${tab.index}"
+                                )
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { navigateToTab(tab.index) },
@@ -583,24 +598,25 @@ private fun AuthenticatedEmpyrShell(
                                             ) {
                                                 Icon(
                                                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = tab.label
+                                                    contentDescription = tab.label,
+                                                    modifier = Modifier.graphicsLayer {
+                                                        alpha = if (selected) shineAlpha else 0.82f
+                                                        shadowElevation = if (selected) 8f else 0f
+                                                    }
                                                 )
                                             }
                                         } else {
                                             Icon(
                                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.label
+                                                contentDescription = tab.label,
+                                                modifier = Modifier.graphicsLayer {
+                                                    alpha = if (selected) shineAlpha else 0.82f
+                                                    shadowElevation = if (selected) 8f else 0f
+                                                }
                                             )
                                         }
                                     },
-                                    label = {
-                                        MetallicShimmerText(
-                                            text = tab.label,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                                            maxLines = 1,
-                                            durationMillis = 4200
-                                        )
-                                    },
+                                    label = null,
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = if (dark) EmpyrGoldBright else cs.primary,
                                         selectedTextColor = if (dark) EmpyrGoldBright else cs.primary,
