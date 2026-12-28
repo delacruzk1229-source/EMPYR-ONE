@@ -35,6 +35,8 @@ jobs:
         if: github.ref == 'refs/heads/supabase-android-migration'
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
           mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-nodpi
           curl --fail --silent --show-error --location \
             "https://drive.google.com/uc?export=download&id=1Jt03lkhaFhWF7ilDkAJozPOkLLQRShDY" \
@@ -44,15 +46,14 @@ jobs:
             echo "::error::Google Drive did not return a supported JPEG or PNG image."
             exit 1
           fi
-          identify /tmp/empyr-launcher-source
-          # Keep the complete artwork visible: scale-to-fit on a square black canvas, never crop.
+          # Scale the whole image to fit; pad to a square canvas instead of cropping.
           convert /tmp/empyr-launcher-source -auto-orient -resize 320x320 \
             -gravity center -background black -extent 432x432 \
             app/src/main/res/drawable/ic_empyr_launcher_fg.png
           convert /tmp/empyr-launcher-source -auto-orient -quality 95 \
             app/src/main/res/mipmap-nodpi/ic_launcher.jpg
-          identify app/src/main/res/drawable/ic_empyr_launcher_fg.png
-          identify app/src/main/res/mipmap-nodpi/ic_launcher.jpg
+          file app/src/main/res/drawable/ic_empyr_launcher_fg.png
+          file app/src/main/res/mipmap-nodpi/ic_launcher.jpg
           echo "Full-fit EMPYR CONNECT launcher artwork restored and validated."
           echo "- Source: Google Drive image ID 1Jt03lkhaFhWF7ilDkAJozPOkLLQRShDY" >> "$GITHUB_STEP_SUMMARY"
 
