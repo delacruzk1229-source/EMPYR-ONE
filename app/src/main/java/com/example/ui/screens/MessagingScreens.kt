@@ -678,7 +678,7 @@ fun ChatDetailScreen(
     LaunchedEffect(conversation.id, visibleMessages.size) {
         androidx.compose.runtime.snapshotFlow {
             val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            val lastItemIndex = visibleMessages.lastIndex + 1
+            val lastItemIndex = visibleMessages.lastIndex + messageListOffset
             visibleMessages.isNotEmpty() && lastVisibleIndex >= lastItemIndex
         }.distinctUntilChanged().collect { atBottom ->
             if (atBottom) onMarkRead(conversation)
@@ -1011,7 +1011,13 @@ fun ChatDetailScreen(
                                                     ) {
                                                         Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
                                                             Text(
-                                                                "Replying to ${msg.replyToSenderScreenName.orEmpty()}",
+                                                                "Replying to " + (
+                                                                    msg.replyToSenderScreenName
+                                                                        ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                                                                        ?: directoryMembers.firstOrNull { it.ownerUid == msg.replyToSenderUid }
+                                                                            ?.publicScreenName?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                                                                        ?: "Member"
+                                                                ),
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 color = if (quotedMine) EmpyrObsidian.copy(alpha = 0.75f) else cs.onSurfaceVariant
                                                             )
@@ -1423,7 +1429,12 @@ fun ChatDetailScreen(
             val reply = replyingTo!!
             Row(Modifier.fillMaxWidth().background(cs.surfaceVariant).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Replying to ${reply.senderScreenName}", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                    val replySenderName = reply.senderScreenName
+                        .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                        ?: directoryMembers.firstOrNull { it.ownerUid == reply.senderUid }
+                            ?.publicScreenName?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                        ?: "Member"
+                    Text("Replying to $replySenderName", style = MaterialTheme.typography.labelMedium, color = cs.primary)
                     Text(reply.body.ifBlank { "Photo" }, style = MaterialTheme.typography.bodySmall, maxLines = 1, color = cs.onSurfaceVariant)
                 }
                 TextButton(onClick = { replyingTo = null }) { Text("Cancel") }
