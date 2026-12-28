@@ -83,6 +83,7 @@ fun DirectoryScreen(
     isApprovedMember: Boolean = false,
     onMessageMember: ((DirectoryMember) -> Unit)? = null,
     onPrepareMessageMember: ((DirectoryMember) -> Unit)? = null,
+    onOpenSelfConversation: (() -> Unit)? = null,
     initialSelectedMemberUid: String? = null,
     onBack: (() -> Unit)? = null
 ) {
@@ -287,21 +288,26 @@ fun DirectoryScreen(
                                             )
                                         }
                                     }
-                                    // Direct Message shortcut strictly for approved members viewing other approved members
-                                    if (
-                                        isApprovedMember &&
+                                    // Every approved member sees a message shortcut on their own directory card.
+                                    // Their own shortcut opens the persistent My Notes conversation.
+                                    val isOwnMemberCard = member.ownerUid.isNotBlank() && member.ownerUid == currentUserId
+                                    val canOpenOwnNotes = isApprovedMember && isOwnMemberCard && onOpenSelfConversation != null
+                                    val canMessageOtherMember = isApprovedMember &&
                                         onMessageMember != null &&
                                         member.ownerUid.isNotBlank() &&
-                                        member.ownerUid != currentUserId &&
+                                        !isOwnMemberCard &&
                                         (member.status == "ACTIVE" || member.status == "HONORARY")
-                                    ) {
+                                    if (canOpenOwnNotes || canMessageOtherMember) {
                                         IconButton(
-                                            onClick = { onMessageMember(member) },
+                                            onClick = {
+                                                if (canOpenOwnNotes) onOpenSelfConversation?.invoke()
+                                                else onMessageMember?.invoke(member)
+                                            },
                                             modifier = Modifier.size(48.dp).testTag("message_member_${member.id}")
                                         ) {
                                             Icon(
                                                 Icons.Default.Chat,
-                                                contentDescription = "Message ${member.publicScreenName}",
+                                                contentDescription = if (isOwnMemberCard) "Open My Notes" else "Message ${member.publicScreenName}",
                                                 tint = if (dark) EmpyrGoldBright else cs.primary
                                             )
                                         }
@@ -317,11 +323,11 @@ fun DirectoryScreen(
     }
 
     selectedMember?.let { member ->
-        val canMessage = isApprovedMember &&
-            onMessageMember != null &&
-            member.ownerUid.isNotBlank() &&
-            member.ownerUid != currentUserId &&
-            (member.status == "ACTIVE" || member.status == "HONORARY")
+        val isOwnMemberCard = member.ownerUid.isNotBlank() && member.ownerUid == currentUserId
+        val canMessage = isApprovedMember && (
+            (isOwnMemberCard && onOpenSelfConversation != null) ||
+            (!isOwnMemberCard && onMessageMember != null && (member.status == "ACTIVE" || member.status == "HONORARY"))
+        )
 
         ModalBottomSheet(
             onDismissRequest = { selectedMember = null },
@@ -382,11 +388,12 @@ fun DirectoryScreen(
                 if (canMessage) {
                     Spacer(Modifier.height(18.dp))
                     MetallicGoldButton(
-                        text = "Send Private Message",
+                        text = if (isOwnMemberCard) "Open My Notes" else "Send Private Message",
                         icon = Icons.Default.Chat,
                         onClick = {
                             selectedMember = null
-                            onMessageMember?.invoke(member)
+                            if (isOwnMemberCard) onOpenSelfConversation?.invoke()
+                            else onMessageMember?.invoke(member)
                         },
                         modifier = Modifier.fillMaxWidth().testTag("member_sheet_message_btn")
                     )
