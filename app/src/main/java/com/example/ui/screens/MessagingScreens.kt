@@ -1756,10 +1756,6 @@ fun ChatDetailScreen(
                 visible = reactingMessage != null && !showAllReactionEmoji,
                 modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 14.dp).zIndex(3f)
             ) {
-                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 14.dp).zIndex(3f),
-                enter = fadeIn() + scaleIn(initialScale = 0.94f),
-                exit = fadeOut() + scaleOut(targetScale = 0.96f)
-            ) {
                 val actionMessage = reactingMessage
                 if (actionMessage != null) {
                     Surface(
