@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -68,9 +69,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -587,32 +594,50 @@ private fun AuthenticatedEmpyrShell(
                                     selected = selected,
                                     onClick = { navigateToTab(tab.index) },
                                     icon = {
-                                        if (tab.index == 2 && unreadMessagesCount > 0) {
-                                            BadgedBox(
-                                                badge = {
-                                                    Badge(containerColor = EmpyrGoldBright, contentColor = cs.background) {
-                                                        Text(if (unreadMessagesCount > 99) "99+" else unreadMessagesCount.toString())
-                                                    }
-                                                }
-                                            ) {
+                                        val borderAlpha = if (selected) shineAlpha else 0.58f
+                                        Box(
+                                            modifier = Modifier
+                                                .border(
+                                                    width = if (selected) 1.8.dp else 1.35.dp,
+                                                    brush = Brush.linearGradient(
+                                                        listOf(
+                                                            EmpyrGoldBright.copy(alpha = borderAlpha),
+                                                            EmpyrGold.copy(alpha = borderAlpha * 0.72f),
+                                                            EmpyrGoldBright.copy(alpha = borderAlpha)
+                                                        )
+                                                    ),
+                                                    shape = CircleShape
+                                                )
+                                                .background(
+                                                    color = if (selected) EmpyrGoldContainer.copy(alpha = 0.58f) else Color.Transparent,
+                                                    shape = CircleShape
+                                                )
+                                                .padding(5.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            val navIcon: @Composable () -> Unit = {
                                                 Icon(
                                                     imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                                     contentDescription = tab.label,
-                                                    modifier = Modifier.graphicsLayer {
-                                                        alpha = if (selected) shineAlpha else 0.82f
-                                                        shadowElevation = if (selected) 8f else 0f
-                                                    }
+                                                    modifier = Modifier
+                                                        .size(27.dp)
+                                                        .graphicsLayer {
+                                                            alpha = if (selected) shineAlpha else 0.88f
+                                                            shadowElevation = if (selected) 7f else 0f
+                                                        }
                                                 )
                                             }
-                                        } else {
-                                            Icon(
-                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.label,
-                                                modifier = Modifier.graphicsLayer {
-                                                    alpha = if (selected) shineAlpha else 0.82f
-                                                    shadowElevation = if (selected) 8f else 0f
-                                                }
-                                            )
+                                            if (tab.index == 2 && unreadMessagesCount > 0) {
+                                                BadgedBox(
+                                                    badge = {
+                                                        Badge(containerColor = EmpyrGoldBright, contentColor = cs.background) {
+                                                            Text(if (unreadMessagesCount > 99) "99+" else unreadMessagesCount.toString())
+                                                        }
+                                                    }
+                                                ) { navIcon() }
+                                            } else {
+                                                navIcon()
+                                            }
                                         }
                                     },
                                     label = null,
