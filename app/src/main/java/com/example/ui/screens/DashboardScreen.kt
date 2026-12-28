@@ -301,7 +301,7 @@ fun DashboardScreen(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
-                    // Soft drifting smoke haze moves independently over the still artwork.
+                    // Soft, continuous drifting smoke haze moves independently over the still artwork.
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val smokeRadius = size.width * 0.48f
                         val smokeColors = listOf(
