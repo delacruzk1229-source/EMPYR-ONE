@@ -94,6 +94,7 @@ import com.example.data.UiState
 import com.example.notifications.EmpyrNotificationHelper
 import com.example.ui.components.EmpyrEmptyState
 import com.example.ui.components.EmpyrLoadingBox
+import com.example.ui.components.MetallicShimmerText
 import com.example.ui.components.FlowingGoldLoadingScreen
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.screens.AdminConsoleScreen
@@ -588,10 +589,11 @@ private fun AuthenticatedEmpyrShell(
                                         }
                                     },
                                     label = {
-                                        Text(
+                                        MetallicShimmerText(
                                             text = tab.label,
                                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            durationMillis = 4200
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
@@ -645,7 +647,7 @@ private fun AuthenticatedEmpyrShell(
                                         )
                                     }
                                 },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp)) },
+                                label = { MetallicShimmerText(tab.label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), maxLines = 1, durationMillis = 4200) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = if (dark) EmpyrGoldBright else cs.primary,
                                     selectedTextColor = if (dark) EmpyrGoldBright else cs.primary,
