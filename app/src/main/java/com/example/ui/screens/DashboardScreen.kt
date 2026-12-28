@@ -16,6 +16,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -293,28 +294,45 @@ fun DashboardScreen(
                             ambientColor = EmpyrGold.copy(alpha = 0.25f)
                         )
                         .clip(RoundedCornerShape(20.dp))
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.linearGradient(
-                                listOf(EmpyrGoldBright.copy(alpha = 0.8f), EmpyrSilverDark.copy(alpha = 0.4f), EmpyrGold.copy(alpha = 0.35f))
-                            ),
-                            shape = RoundedCornerShape(20.dp)
-                        )
                 ) {
                     AsyncBannerImage(
                         resId = R.drawable.img_empyr_hero,
                         contentDescription = "EMPYR black and gold flowing welcome card background",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = 1.04f
-                                scaleY = 1.04f
-                                translationX = (welcomeSmoke - 0.5f) * 8.dp.toPx()
-                                translationY = (welcomeSmokeDrift - 0.5f) * 4.dp.toPx()
-                            }
+                        modifier = Modifier.fillMaxSize()
                     )
-                    // The supplied artwork stays clean; only a very light overlay protects text contrast.
+                    // Soft drifting smoke haze moves independently over the still artwork.
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val smokeRadius = size.width * 0.48f
+                        val smokeColors = listOf(
+                            Color(0x26D8D0C0),
+                            Color(0x12C69A2B),
+                            Color.Transparent
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = smokeColors,
+                                center = androidx.compose.ui.geometry.Offset(
+                                    size.width * welcomeSmoke,
+                                    size.height * (0.25f + welcomeSmokeDrift * 0.5f)
+                                ),
+                                radius = smokeRadius
+                            ),
+                            radius = smokeRadius
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0x1CD5D0C7), Color(0x0CC69A2B), Color.Transparent),
+                                center = androidx.compose.ui.geometry.Offset(
+                                    size.width * (1f - welcomeSmokeDrift),
+                                    size.height * (0.75f - welcomeSmoke * 0.35f)
+                                ),
+                                radius = smokeRadius * 0.82f
+                            ),
+                            radius = smokeRadius * 0.82f
+                        )
+                    }
+                    // The artwork remains text-free; this light overlay protects the separate text layer.
                     Box(
                         modifier = Modifier.fillMaxSize().background(Color(0x1A050505))
                     )
