@@ -198,7 +198,7 @@ fun CommunityFeedScreen(
             optimisticLikeStates = optimisticLikeStates - confirmedIds
         }
         val confirmedCommentIds = optimisticCommentCounts.filter { (postId, targetCount) ->
-            (serverPosts.firstOrNull { it.id == postId }?.commentsCount ?: -1L) >= targetCount
+            serverPosts.firstOrNull { it.id == postId }?.commentsCount == targetCount
         }.keys
         if (confirmedCommentIds.isNotEmpty()) {
             optimisticCommentCounts = optimisticCommentCounts - confirmedCommentIds
@@ -209,8 +209,8 @@ fun CommunityFeedScreen(
             serverPosts.map { post ->
                 val likedPost = optimisticLikeStates[post.id] ?: post
                 val commentCount = optimisticCommentCounts[post.id]
-                if (commentCount != null && commentCount > likedPost.commentsCount) {
-                    likedPost.copy(commentsCount = commentCount)
+                if (commentCount != null && commentCount != likedPost.commentsCount) {
+                    likedPost.copy(commentsCount = commentCount.coerceAtLeast(0L))
                 } else likedPost
             }
     }
@@ -789,6 +789,12 @@ fun CommunityFeedScreen(
                                 onSuccess = {
                                     hiddenCommentIds = hiddenCommentIds + target.id
                                     optimisticComments = optimisticComments.filterNot { it.id == target.id }
+                                    val currentCount = maxOf(
+                                        optimisticCommentCounts[post.id] ?: post.commentsCount,
+                                        post.commentsCount
+                                    )
+                                    optimisticCommentCounts = optimisticCommentCounts +
+                                        (post.id to (currentCount - 1L).coerceAtLeast(0L))
                                 },
                                 onFailure = {
                                     optimisticComments = optimisticComments.filterNot { it.id == target.id }
