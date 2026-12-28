@@ -65,7 +65,7 @@ class EmpyrRepository(
 
     // --- SUPABASE DATA STREAMS ---
     // Firebase remains the identity provider. Supabase RLS is the authorization boundary.
-    // Table updates use Supabase Realtime with a bounded polling fallback; admin-record checks remain polling-only.
+    // Table updates use Supabase Realtime with a bounded polling fallback, including admin-record checks.
     private fun rowTimestamp(row: JSONObject, key: String): com.google.firebase.Timestamp? =
         runCatching {
             val raw = row.optString(key).takeIf { it.isNotBlank() } ?: return null
