@@ -354,7 +354,10 @@ class EmpyrSocialRepository(
     fun observeCommunityPosts(uid: String): Flow<List<CommunityPost>> {
         val client = SupabaseRestClient(auth)
         return observeRealtimeCollection(
-            listOf(RealtimeSubscription("community_posts", "status=eq.PUBLISHED"))
+            listOf(
+                RealtimeSubscription("community_posts", "status=eq.PUBLISHED"),
+                RealtimeSubscription("community_post_likes", "user_id=eq.$uid")
+            )
         ) {
             val ownerUid = requireUserId()
             require(ownerUid == uid) { "Please sign in to view the community feed." }
@@ -364,6 +367,18 @@ class EmpyrSocialRepository(
                 order = "created_at.desc",
                 limit = 500
             )
+            val likedRows = client.select(
+                "community_post_likes",
+                filters = mapOf("user_id" to "eq.$uid"),
+                select = "post_id",
+                limit = 1000
+            )
+            val likedPostIds = buildSet {
+                for (likeIndex in 0 until likedRows.length()) {
+                    likedRows.optJSONObject(likeIndex)?.optString("post_id")
+                        ?.takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
             buildList {
                 for (index in 0 until rows.length()) {
                     val row = rows.optJSONObject(index) ?: continue
@@ -385,6 +400,7 @@ class EmpyrSocialRepository(
                             imageIds = imageIds,
                             aspectRatio = payload.optDouble("aspectRatio", 1.0),
                             likesCount = payload.optLong("likesCount", 0L),
+                            isLikedByCurrentUser = row.optString("id") in likedPostIds,
                             commentsCount = payload.optLong("commentsCount", 0L),
                             viewsCount = payload.optLong("viewsCount", 0L),
                             status = row.optString("status", "PUBLISHED"),
