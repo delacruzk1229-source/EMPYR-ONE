@@ -246,15 +246,15 @@ fun MessagingInboxScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(visibleConversations, key = { it.id }) { conv ->
-                                val conversationMessages by observeMessages(conv.id).collectAsStateWithLifecycle(initialValue = emptyList())
-                                val latestMessage = conversationMessages.lastOrNull()
+                                // Use the conversation snapshot for inbox previews. Opening a full
+                                // message stream for every inbox row needlessly downloads message history.
                                 val otherUid = conv.participantUids.firstOrNull { it != currentUserId }.orEmpty()
                                 val isGroupConversation = conv.isGroup || conv.id.startsWith("grp_") || !conv.groupName.isNullOrBlank()
-                                val displayName = if (isGroupConversation) {
-                                    conv.groupName?.takeIf { it.isNotBlank() } ?: "Group Chat"
-                                } else {
-                                    conv.participantNames[otherUid] ?: "Member"
-                                }
+                                val rawDisplayName = if (isGroupConversation) conv.groupName ?: "Group Chat"
+                                    else conv.participantNames[otherUid] ?: "Member"
+                                val displayName = rawDisplayName.takeIf {
+                                    it.isNotBlank() && !it.equals("null", ignoreCase = true)
+                                } ?: if (isGroupConversation) "Group Chat" else "Member"
                                 val initials = if (isGroupConversation) {
                                     displayName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                                         .take(2).joinToString("") { it.first().uppercase() }.ifBlank { "GC" }
@@ -298,20 +298,22 @@ fun MessagingInboxScreen(
                                                     maxLines = 1,
                                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                                 )
+                                                val lastMessage = conv.lastMessage
+                                                    .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                                                    ?: ""
+                                                val isPhotoPreview = lastMessage.equals("Photo", ignoreCase = true)
                                                 val previewText = when {
-                                                    latestMessage == null -> conv.lastMessage.takeIf { it.isNotBlank() } ?: "No messages yet"
-                                                    !latestMessage.imageBase64.isNullOrBlank() || latestMessage.body.equals("Photo", ignoreCase = true) ->
-                                                        if (isGroupConversation) "Photo"
-                                                        else if (latestMessage.senderUid == currentUserId) "You sent a photo" else "You received a photo"
-                                                    latestMessage.body.isNotBlank() -> latestMessage.body
+                                                    isPhotoPreview && !isGroupConversation ->
+                                                        if (conv.lastSenderUid == currentUserId) "You sent a photo" else "You received a photo"
+                                                    isPhotoPreview -> "Photo"
+                                                    lastMessage.isNotBlank() -> lastMessage
                                                     else -> "No messages yet"
                                                 }
-                                                val groupPreview = if (isGroupConversation) {
-                                                    val senderUid = latestMessage?.senderUid?.takeIf { it.isNotBlank() } ?: conv.lastSenderUid
-                                                    val senderName = latestMessage?.senderScreenName
-                                                        ?.takeIf { it.isNotBlank() }
-                                                        ?: conv.participantNames[senderUid]?.takeIf { it.isNotBlank() }
-                                                        ?: "Member"
+                                                val groupPreview = if (isGroupConversation && lastMessage.isNotBlank()) {
+                                                    val rawSenderName = conv.participantNames[conv.lastSenderUid].orEmpty()
+                                                    val senderName = rawSenderName.takeIf {
+                                                        it.isNotBlank() && !it.equals("null", ignoreCase = true)
+                                                    } ?: "Member"
                                                     "$senderName: $previewText"
                                                 } else previewText
                                                 Text(
@@ -325,25 +327,12 @@ fun MessagingInboxScreen(
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             if (selectionMode) Checkbox(checked = selected, onCheckedChange = { checked -> selectedConversationIds = if (checked) selectedConversationIds + conv.id else selectedConversationIds - conv.id })
-                                            if (unread > 0) {
-                                                StatusPill(label = "$unread", tone = StatusTone.GOLD)
-                                            }
-                                            if (!selectionMode) {
-                                                var menuExpanded by remember(conv.id) { mutableStateOf(false) }
-                                                androidx.compose.foundation.layout.Box {
-                                                    IconButton(onClick = { menuExpanded = true }) {
-                                                        Icon(Icons.Default.MoreVert, contentDescription = "Conversation options", tint = cs.onSurfaceVariant)
-                                                    }
-                                                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                                        DropdownMenuItem(text = { Text(if (currentUserId in conv.pinnedFor) "Unpin conversation" else "Pin conversation") }, onClick = { onPin(conv, currentUserId !in conv.pinnedFor); menuExpanded = false })
-                                                        DropdownMenuItem(text = { Text(if (showArchived) "Restore to inbox" else "Archive conversation") }, onClick = { onArchive(conv, !showArchived); menuExpanded = false })
-                                                        DropdownMenuItem(text = { Text("Mark as read") }, onClick = { onMarkRead(conv); menuExpanded = false })
-                                                        if (!isGroupConversation && otherUid.isNotBlank()) {
-                                                            DropdownMenuItem(text = { Text("View member profile") }, onClick = { onOpenMemberProfile(otherUid); menuExpanded = false })
-                                                        }
-                                                        DropdownMenuItem(text = { Text("Delete for me", color = cs.error) }, onClick = { pendingDeleteConversation = conv; menuExpanded = false })
-                                                    }
-                                                }
+                                            val messageTime = (conv.lastMessageAt ?: conv.updatedAt)?.toDate()?.let {
+                                                SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
+                                            }.orEmpty()
+                                            if (messageTime.isNotBlank()) {
+                                                Text(messageTime, style = MaterialTheme.typography.labelSmall,
+                                                    color = cs.onSurfaceVariant, maxLines = 1)
                                             }
                                         }
                                     }
@@ -557,6 +546,7 @@ fun ChatDetailScreen(
         }
     }
     var showEditGroup by remember { mutableStateOf(false) }
+    var conversationMenuExpanded by remember { mutableStateOf(false) }
     var showAddMembers by remember { mutableStateOf(false) }
     var showManageMembers by remember { mutableStateOf(false) }
     var selectedMemberRemovalUids by remember { mutableStateOf(setOf<String>()) }
@@ -577,8 +567,9 @@ fun ChatDetailScreen(
 
     LaunchedEffect(conversation.id, visibleMessages.size) {
         onMarkRead(conversation)
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(visibleMessages.lastIndex)
+        if (visibleMessages.isNotEmpty()) {
+            // Start at the newest message without displaying an animated scroll.
+            listState.scrollToItem(visibleMessages.lastIndex)
         }
     }
 
@@ -613,6 +604,35 @@ fun ChatDetailScreen(
                                 contentDescription = "Edit group name and photo",
                                 tint = if (dark) EmpyrGoldBright else cs.primary
                             )
+                        }
+                    }
+                    Box {
+                        IconButton(
+                            onClick = { conversationMenuExpanded = true },
+                            modifier = Modifier.testTag("chat_conversation_menu_btn")
+                        ) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Conversation options",
+                                tint = if (dark) EmpyrGoldBright else cs.onSurfaceVariant)
+                        }
+                        DropdownMenu(expanded = conversationMenuExpanded,
+                            onDismissRequest = { conversationMenuExpanded = false }) {
+                            if (isGroupConversation) {
+                                DropdownMenuItem(text = { Text("Edit group") }, onClick = {
+                                    conversationMenuExpanded = false; showEditGroup = true
+                                })
+                                if (canManageGroupMembers) {
+                                    DropdownMenuItem(text = { Text("Add members") }, onClick = {
+                                        conversationMenuExpanded = false; showAddMembers = true
+                                    })
+                                    DropdownMenuItem(text = { Text("Manage members") }, onClick = {
+                                        conversationMenuExpanded = false; showManageMembers = true
+                                    })
+                                }
+                            } else if (otherUid.isNotBlank()) {
+                                DropdownMenuItem(text = { Text("View profile") }, onClick = {
+                                    conversationMenuExpanded = false; onOpenMemberProfile(otherUid)
+                                })
+                            }
                         }
                     }
                 }
@@ -776,7 +796,7 @@ fun ChatDetailScreen(
                                                             }
                                                         },
                                                         onDragEnd = {
-                                                            if (conversation.isGroup && !mine && dragDistance > 72f) replyingTo = msg
+                                                            if (!mine && dragDistance > 72f) replyingTo = msg
                                                         },
                                                         onDragCancel = { dragDistance = 0f }
                                                     )
@@ -787,7 +807,7 @@ fun ChatDetailScreen(
                                             shadowElevation = if (mine) 2.dp else 1.dp
                                         ) {
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                if (conversation.isGroup && !msg.replyToMessageId.isNullOrBlank() && !msg.replyToMessageId.equals("null", ignoreCase = true)) {
+                                                if (!msg.replyToMessageId.isNullOrBlank() && !msg.replyToMessageId.equals("null", ignoreCase = true)) {
                                                     val quotedMine = msg.replyToSenderUid == currentUserId
                                                     Surface(
                                                         shape = RoundedCornerShape(8.dp),
@@ -1192,7 +1212,7 @@ fun ChatDetailScreen(
                 Text("Remove ${pendingImagesBase64.size} attached image${if (pendingImagesBase64.size == 1) "" else "s"}")
             }
         }
-        if (!isLeaving && conversation.isGroup && replyingTo != null) {
+        if (!isLeaving && replyingTo != null) {
             val reply = replyingTo!!
             Row(Modifier.fillMaxWidth().background(cs.surfaceVariant).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -1214,7 +1234,7 @@ fun ChatDetailScreen(
             IconButton(onClick = {
                 val text = draft.trim()
                 if (text.isNotEmpty() || pendingImagesBase64.isNotEmpty()) {
-                    onSendContent(conversation, text, pendingImagesBase64, replyingTo?.takeIf { conversation.isGroup && it.senderUid != currentUserId })
+                    onSendContent(conversation, text, pendingImagesBase64, replyingTo?.takeIf { it.senderUid != currentUserId })
                     replyingTo = null
                     draft = ""
                     pendingImagesBase64 = emptyList()
