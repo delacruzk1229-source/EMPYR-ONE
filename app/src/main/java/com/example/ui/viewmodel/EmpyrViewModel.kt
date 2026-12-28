@@ -635,11 +635,11 @@ class EmpyrViewModel(
         }
     }
 
-    fun sendChatContent(conv: Conversation, body: String, imagesBase64: List<String>, replyTo: ChatMessage? = null) {
+    fun sendChatContent(conv: Conversation, body: String, imagesBase64: List<String>, replyTo: ChatMessage? = null, mentionedNames: Map<String, String> = emptyMap()) {
         viewModelScope.launch {
             val cleanBody = body.trim()
             if (cleanBody.isNotEmpty()) {
-                val textResult = socialRepository.sendMessage(conv, currentMemberName(), cleanBody, replyTo)
+                val textResult = socialRepository.sendMessage(conv, currentMemberName(), cleanBody, replyTo, mentionedNames)
                 if (textResult.isFailure) {
                     _statusMessage.tryEmit(friendlyDataSourceMessage(textResult.exceptionOrNull()!!))
                     return@launch
