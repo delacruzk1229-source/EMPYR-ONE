@@ -72,13 +72,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.graphics.asAndroidPath
+import android.graphics.PathMeasure
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -177,6 +181,51 @@ private data class PrimaryTab(
     val unselectedIcon: ImageVector,
     val testTag: String
 )
+
+
+@Composable
+private fun IconOutlineShine(
+    imageVector: ImageVector,
+    progress: Float,
+    modifier: Modifier = Modifier
+) {
+    val paths = remember(imageVector) {
+        imageVector.root.children.filterIsInstance<VectorPath>().mapNotNull { vectorPath ->
+            runCatching {
+                PathParser().addPathNodes(vectorPath.pathData).toPath()
+            }.getOrNull()
+        }
+    }
+    Canvas(modifier = modifier) {
+        val scaleX = size.width / imageVector.viewportWidth
+        val scaleY = size.height / imageVector.viewportHeight
+        val scale = minOf(scaleX, scaleY)
+        if (scale <= 0f) return@Canvas
+
+        val segmentLength = 3.8.dp.toPx() / scale
+        val strokeWidth = 1.25.dp.toPx() / scale
+        drawContext.transform.scale(scaleX, scaleY, pivot = androidx.compose.ui.geometry.Offset.Zero)
+        paths.forEach { path ->
+            val measure = PathMeasure().apply { setPath(path.asAndroidPath(), false) }
+            val pathLength = measure.length
+            if (pathLength > segmentLength) {
+                val phase = -(progress * pathLength)
+                drawPath(
+                    path = path,
+                    color = EmpyrGoldBright,
+                    style = Stroke(
+                        width = strokeWidth,
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(segmentLength, (pathLength - segmentLength).coerceAtLeast(1f)),
+                            phase
+                        )
+                    )
+                )
+            }
+        }
+    }
+}
 
 private val primaryTabs = listOf(
     PrimaryTab(0, "HOME", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
@@ -583,49 +632,34 @@ private fun AuthenticatedEmpyrShell(
                         ) {
                             primaryTabs.forEach { tab ->
                                 val selected = pagerState.currentPage == tab.index
-                                val shineTransition = rememberInfiniteTransition(label = "nav_icon_edge_shine_${tab.index}")
-                                val shineRotation by shineTransition.animateFloat(
+                                val shineTransition = rememberInfiniteTransition(label = "nav_icon_outline_shine_${tab.index}")
+                                val shineProgress by shineTransition.animateFloat(
                                     initialValue = 0f,
-                                    targetValue = 360f,
+                                    targetValue = 1f,
                                     animationSpec = infiniteRepeatable(
-                                        animation = tween(durationMillis = 2400),
+                                        animation = tween(durationMillis = 2200),
                                         repeatMode = RepeatMode.Restart
                                     ),
-                                    label = "nav_icon_edge_shine_rotation_${tab.index}"
+                                    label = "nav_icon_outline_shine_progress_${tab.index}"
                                 )
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { navigateToTab(tab.index) },
                                     icon = {
                                         val navIcon: @Composable () -> Unit = {
-                                            Icon(
-                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = tab.label,
-                                                modifier = Modifier
-                                                    .size(27.dp)
-                                                    .drawWithCache {
-                                                        val goldSweep = Brush.sweepGradient(
-                                                            colors = listOf(
-                                                                Color.Transparent,
-                                                                EmpyrGold.copy(alpha = 0.18f),
-                                                                EmpyrGoldBright.copy(alpha = 0.95f),
-                                                                EmpyrGoldSpecular,
-                                                                Color.Transparent
-                                                            )
-                                                        )
-                                                        onDrawWithContent {
-                                                            drawContent()
-                                                            // SrcAtop confines the moving gold glint to the real icon
-                                                            // pixels: no added circle, ring, or surrounding frame.
-                                                            rotate(shineRotation, pivot = center) {
-                                                                drawRect(
-                                                                    brush = goldSweep,
-                                                                    blendMode = BlendMode.SrcAtop
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                            )
+                                            val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = iconVector,
+                                                    contentDescription = tab.label,
+                                                    modifier = Modifier.size(27.dp)
+                                                )
+                                                IconOutlineShine(
+                                                    imageVector = iconVector,
+                                                    progress = shineProgress,
+                                                    modifier = Modifier.size(27.dp)
+                                                )
+                                            }
                                         }
                                         if (tab.index == 2 && unreadMessagesCount > 0) {
                                             BadgedBox(
