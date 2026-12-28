@@ -8,8 +8,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -670,22 +668,10 @@ private fun AuthenticatedEmpyrShell(
                         navController = navController,
                         startDestination = EmpyrRoutes.MAIN,
                         modifier = Modifier.fillMaxSize().background(cs.background),
-                        enterTransition = {
-                            fadeIn(animationSpec = tween(240)) +
-                                scaleIn(initialScale = 0.985f, animationSpec = tween(260))
-                        },
-                        exitTransition = {
-                            fadeOut(animationSpec = tween(180)) +
-                                scaleOut(targetScale = 1.008f, animationSpec = tween(200))
-                        },
-                        popEnterTransition = {
-                            fadeIn(animationSpec = tween(240)) +
-                                scaleIn(initialScale = 0.985f, animationSpec = tween(260))
-                        },
-                        popExitTransition = {
-                            fadeOut(animationSpec = tween(180)) +
-                                scaleOut(targetScale = 1.008f, animationSpec = tween(200))
-                        }
+                        enterTransition = { fadeIn(animationSpec = tween(190)) },
+                        exitTransition = { fadeOut(animationSpec = tween(140)) },
+                        popEnterTransition = { fadeIn(animationSpec = tween(190)) },
+                        popExitTransition = { fadeOut(animationSpec = tween(140)) }
                     ) {
                         // Main 5-tab swipeable HorizontalPager: Swipe LEFT = Next, Swipe RIGHT = Previous
                         composable(EmpyrRoutes.MAIN) {
@@ -744,7 +730,8 @@ private fun AuthenticatedEmpyrShell(
                                             viewModel.openOrCreateConversation(member) { convId ->
                                                 navController.navigate(EmpyrRoutes.chat(convId))
                                             }
-                                        }
+                                        },
+                                        onPrepareMessageMember = viewModel::prepareMemberConversation
                                     )
                                     2 -> if (isApprovedMember) {
                                         MessagingInboxScreen(
@@ -825,6 +812,11 @@ private fun AuthenticatedEmpyrShell(
                                         onUpdateBirthday = viewModel::updateOwnBirthday,
                                         onOpenVerifyQr = { token -> navController.navigate(EmpyrRoutes.verify(token)) },
                                         onOpenAdmin = { navController.navigate(EmpyrRoutes.admin("MEMBERS")) },
+                                        onOpenSelfConversation = {
+                                            viewModel.openSelfConversation { convId ->
+                                                navController.navigate(EmpyrRoutes.chat(convId))
+                                            }
+                                        },
                                         onMessage = { msg -> shellScope.launch { snackbarHostState.showSnackbar(msg) } },
                                         onSignedOut = onSignedOut
                                     )
