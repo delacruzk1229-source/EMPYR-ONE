@@ -468,7 +468,10 @@ class EmpyrSocialRepository(
                             .put("likesCount", 0)
                             .put("commentsCount", 0)
                             .put("viewsCount", 0)
-                    )
+                    ),
+                onProgress = { percent ->
+                    onProgress(35 + (percent * 65 / 100).coerceIn(1, 65))
+                }
             )
             onProgress(100)
             Result.success(Unit)
