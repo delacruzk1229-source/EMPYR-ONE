@@ -16,7 +16,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
-    const match = (req.headers.get("Authorization") ?? "").match(/^Bearer\\s+(.+)$/i);
+    const match = (req.headers.get("Authorization") ?? "").match(/^Bearer\s+(.+)$/i);
     if (!match) return json({ error: "Firebase sign-in required" }, 401);
     const { payload: jwt } = await jwtVerify(match[1], JWKS, { issuer: ISS, audience: PID });
     const uid = typeof jwt.sub === "string" ? jwt.sub : "";
