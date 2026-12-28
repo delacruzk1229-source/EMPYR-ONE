@@ -354,7 +354,9 @@ data class ChatMessage(
     val replyToBody: String? = null,
     val mentionedNames: Map<String, String> = emptyMap(),
     val createdAt: Timestamp? = null,
-    val editedAt: Timestamp? = null
+    val editedAt: Timestamp? = null,
+    // Local-only UI state; never serialized to Supabase.
+    val isSending: Boolean = false
 )
 
 @Keep
