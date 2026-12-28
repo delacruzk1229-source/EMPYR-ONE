@@ -120,7 +120,7 @@ object EmpyrNotificationHelper {
                         .put("token", token)
                         .put("payload", JSONObject().put("platform", "android"))
                         .put("updated_at", java.time.Instant.now().toString()),
-                    onConflict = "id"
+                    onConflict = "user_id,id"
                 )
             }.onFailure { e ->
                 Log.w(TAG, "Failed to persist FCM token to Supabase: ${e.message}")
