@@ -1121,6 +1121,9 @@ class EmpyrSocialRepository(
                 mapOf("id" to "eq.${message.id}", "conversation_id" to "eq.$convId", "sender_uid" to "eq.$uid"),
                 JSONObject().put("body", clean).put("edited_at", java.time.Instant.now().toString()))
             if (updated.length() == 0) throw IllegalStateException("Message not found or permission denied.")
+            // Rebuild the persisted conversation preview from the newest message.
+            // This updates inbox previews for every participant, not only the editor.
+            refreshConversationPreview(convId)
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
