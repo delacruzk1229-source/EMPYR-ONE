@@ -119,7 +119,6 @@ fun MessagingInboxScreen(
     currentUserId: String,
     conversationsState: UiState<List<Conversation>>,
     directoryMembers: List<DirectoryMember>,
-    observeMessages: (String) -> Flow<List<ChatMessage>>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onStartChatWithMember: (DirectoryMember) -> Unit,
