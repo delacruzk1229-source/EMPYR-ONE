@@ -526,7 +526,9 @@ private fun AuthenticatedEmpyrShell(
                     onUpdateCaption = viewModel::updatePostCaption,
                     onDeletePost = viewModel::deleteCommunityPost,
                     observeComments = viewModel::observeComments,
-                    onAddComment = viewModel::addComment
+                    onAddComment = viewModel::addComment,
+                    onEditComment = viewModel::editOwnComment,
+                    onDeleteComment = viewModel::deleteOwnComment
                 )
             }
             return
@@ -801,7 +803,9 @@ private fun AuthenticatedEmpyrShell(
                                         onUpdateCaption = viewModel::updatePostCaption,
                                         onDeletePost = viewModel::deleteCommunityPost,
                                         observeComments = viewModel::observeComments,
-                                        onAddComment = viewModel::addComment
+                                        onAddComment = viewModel::addComment,
+                                        onEditComment = viewModel::editOwnComment,
+                                        onDeleteComment = viewModel::deleteOwnComment
                                     )
                                     else -> ProfileScreen(
                                         isRefreshing = isRefreshing,
