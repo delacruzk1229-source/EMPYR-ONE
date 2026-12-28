@@ -185,6 +185,8 @@ class EmpyrViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DownloadPortalConfig())
 
     private val optimisticConversationPreviews = MutableStateFlow<Map<String, Conversation>>(emptyMap())
+    private val _isDeletingChatMessage = MutableStateFlow(false)
+    val isDeletingChatMessage: StateFlow<Boolean> = _isDeletingChatMessage.asStateFlow()
     private val optimisticDeletedChatMessages = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 
     // Strictly gated behind isApprovedMember so Pending applicants NEVER query conversations.
@@ -822,7 +824,8 @@ class EmpyrViewModel(
                     replyToSenderScreenName = replyTo?.senderScreenName,
                     replyToBody = replyTo?.body?.take(300),
                     mentionedNames = mentionedNames,
-                    createdAt = Timestamp.now()
+                    createdAt = Timestamp.now(),
+                    isSending = true
                 )
                 pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
                     put(conv.id, get(conv.id).orEmpty() + optimisticMessage)
@@ -854,14 +857,15 @@ class EmpyrViewModel(
     }
 
     fun deleteOwnChatMessage(conv: Conversation, message: ChatMessage) {
+        if (_isDeletingChatMessage.value) return
+        _isDeletingChatMessage.value = true
         val originalMessages = cachedChatMessages.value[conv.id].orEmpty()
         val remainingMessages = originalMessages.filterNot { it.id == message.id }
         val isLatestMessage = originalMessages.lastOrNull()?.id == message.id ||
             (originalMessages.isEmpty() && conv.lastMessage == message.body &&
                 conv.lastSenderUid == message.senderUid)
 
-        // Hide the message immediately in the open conversation and keep a tombstone
-        // until a realtime server snapshot confirms that the row is gone.
+        // Keep the conversation and inbox preview consistent while the server confirms deletion.
         cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
             put(conv.id, remainingMessages)
         }
@@ -885,26 +889,30 @@ class EmpyrViewModel(
         }
 
         viewModelScope.launch {
-            val result = socialRepository.deleteOwnMessage(conv.id, message)
-            if (result.isFailure) {
-                cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
-                    val restored = (get(conv.id).orEmpty() + message)
-                        .distinctBy { it.id }
-                        .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
-                    put(conv.id, restored)
-                }
-                optimisticDeletedChatMessages.value = optimisticDeletedChatMessages.value.toMutableMap().apply {
-                    val remaining = get(conv.id).orEmpty() - message.id
-                    if (remaining.isEmpty()) remove(conv.id) else put(conv.id, remaining)
-                }
-                if (isLatestMessage) {
-                    optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
-                        remove(conv.id)
+            try {
+                val result = socialRepository.deleteOwnMessage(conv.id, message)
+                if (result.isFailure) {
+                    cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
+                        val restored = (get(conv.id).orEmpty() + message)
+                            .distinctBy { it.id }
+                            .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
+                        put(conv.id, restored)
                     }
+                    optimisticDeletedChatMessages.value = optimisticDeletedChatMessages.value.toMutableMap().apply {
+                        val remaining = get(conv.id).orEmpty() - message.id
+                        if (remaining.isEmpty()) remove(conv.id) else put(conv.id, remaining)
+                    }
+                    if (isLatestMessage) {
+                        optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                            remove(conv.id)
+                        }
+                    }
+                    _statusMessage.tryEmit(friendlyDataSourceMessage(result.exceptionOrNull()!!))
+                } else {
+                    _statusMessage.tryEmit("Message deleted.")
                 }
-                _statusMessage.tryEmit(friendlyDataSourceMessage(result.exceptionOrNull()!!))
-            } else {
-                _statusMessage.tryEmit("Message deleted.")
+            } finally {
+                _isDeletingChatMessage.value = false
             }
         }
     }
