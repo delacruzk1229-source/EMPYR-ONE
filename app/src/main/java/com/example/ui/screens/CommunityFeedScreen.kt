@@ -140,6 +140,8 @@ fun CommunityFeedScreen(
     var pendingScrollToPostId by remember { mutableStateOf<String?>(null) }
     var deletePostTarget by remember { mutableStateOf<CommunityPost?>(null) }
     var isDeletingPost by remember { mutableStateOf(false) }
+    var deletingPostId by remember { mutableStateOf<String?>(null) }
+    var hiddenPostIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var deletePostError by remember { mutableStateOf<String?>(null) }
     var optimisticPosts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
     var optimisticLikeStates by remember { mutableStateOf<Map<String, CommunityPost>>(emptyMap()) }
@@ -213,11 +215,12 @@ fun CommunityFeedScreen(
                 } else likedPost
             }
     }
-    val filteredPosts = remember(allPosts, filter, currentUserId) {
+    val filteredPosts = remember(allPosts, filter, currentUserId, hiddenPostIds) {
+        val visiblePosts = allPosts.filterNot { it.id in hiddenPostIds }
         when (filter) {
-            "MOST_LIKED" -> allPosts.sortedByDescending { it.likesCount }
-            "MINE" -> allPosts.filter { it.authorUid == currentUserId }
-            else -> allPosts
+            "MOST_LIKED" -> visiblePosts.sortedByDescending { it.likesCount }
+            "MINE" -> visiblePosts.filter { it.authorUid == currentUserId }
+            else -> visiblePosts
         }
     }
 
@@ -579,7 +582,7 @@ fun CommunityFeedScreen(
                     if (isDeletingPost) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text("Deleting...", color = empyrGoldTextColor())
+                            Text("Deleting, please wait...", color = empyrGoldTextColor())
                         }
                     }
                 }
@@ -587,15 +590,22 @@ fun CommunityFeedScreen(
             confirmButton = {
                 TextButton(enabled = !isDeletingPost, onClick = {
                     isDeletingPost = true
+                    deletingPostId = target.id
                     deletePostError = null
+                    // Hide the post immediately; restore it if the server rejects deletion.
+                    hiddenPostIds = hiddenPostIds + target.id
                     onDeletePost(target.id) { result ->
                         isDeletingPost = false
+                        deletingPostId = null
                         result.fold(
                             onSuccess = {
                                 optimisticPosts = optimisticPosts.filterNot { it.id == target.id }
                                 deletePostTarget = null
                             },
-                            onFailure = { deletePostError = it.message ?: "Could not delete this post." }
+                            onFailure = {
+                                hiddenPostIds = hiddenPostIds - target.id
+                                deletePostError = it.message ?: "Could not delete this post."
+                            }
                         )
                     }
                 }) {
