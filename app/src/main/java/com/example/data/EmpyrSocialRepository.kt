@@ -666,7 +666,7 @@ class EmpyrSocialRepository(
                         participantUids = stringList("participantUids"), participantNames = stringMap("participantNames"),
                         participantInitials = stringMap("participantInitials"), participantPhotos = stringMap("participantPhotos"),
                         lastMessage = p.optString("lastMessage"), lastSenderUid = p.optString("lastSenderUid"),
-                        unreadCounts = unread, deletedFor = deleted.toList(), archivedFor = archived.toList(), pinnedFor = pinned.toList(),
+                        unreadCounts = unread, readAtByUid = stringMap("readAtByUid"), deletedFor = deleted.toList(), archivedFor = archived.toList(), pinnedFor = pinned.toList(),
                         lastMessageAt = row.optString("last_message_at").toTimestampOrNull(),
                         createdAt = row.optString("created_at").toTimestampOrNull(),
                         updatedAt = row.optString("updated_at").toTimestampOrNull()
@@ -1026,7 +1026,6 @@ class EmpyrSocialRepository(
     }
     suspend fun markConversationRead(conv: Conversation): Result<Unit> {
         val uid = requireUserId()
-        if ((conv.unreadCounts[uid] ?: 0L) == 0L) return Result.success(Unit)
         return try {
             val client = SupabaseRestClient(auth)
             val row = client.select("conversations", mapOf("id" to "eq.${conv.id}"), limit = 1).optJSONObject(0)
@@ -1035,6 +1034,9 @@ class EmpyrSocialRepository(
             val unread = p.optJSONObject("unreadCounts") ?: JSONObject()
             unread.put(uid, 0)
             p.put("unreadCounts", unread)
+            val readAt = p.optJSONObject("readAtByUid") ?: JSONObject()
+            readAt.put(uid, java.time.Instant.now().toString())
+            p.put("readAtByUid", readAt)
             client.update("conversations", mapOf("id" to "eq.${conv.id}"),
                 JSONObject().put("payload", p).put("updated_at", java.time.Instant.now().toString()))
             client.update("conversation_participants",
@@ -1131,7 +1133,7 @@ class EmpyrSocialRepository(
                 createdByUid=row.optString("created_by_uid").takeIf{it.isNotBlank()},
                 participantUids=stringList("participantUids"),participantNames=stringMap("participantNames"),
                 participantInitials=stringMap("participantInitials"),participantPhotos=stringMap("participantPhotos"),
-                lastMessage=p.optString("lastMessage"),lastSenderUid=p.optString("lastSenderUid"),unreadCounts=unread,
+                lastMessage=p.optString("lastMessage"),lastSenderUid=p.optString("lastSenderUid"),unreadCounts=unread,readAtByUid=stringMap("readAtByUid"),
                 deletedFor=deleted.toList(),archivedFor=archived.toList(),pinnedFor=pinned.toList(),
                 lastMessageAt=row.optString("last_message_at").toTimestampOrNull(),
                 createdAt=row.optString("created_at").toTimestampOrNull(),updatedAt=row.optString("updated_at").toTimestampOrNull()
