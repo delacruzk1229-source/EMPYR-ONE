@@ -117,7 +117,7 @@ fun CommunityFeedScreen(
     onRefresh: () -> Unit,
     onLoadImage: suspend (String) -> CommunityImage?,
     onCreatePost: (caption: String, images: List<Pair<String, Float>>, onProgress: (Int) -> Unit, onDone: (Result<CommunityPost>) -> Unit) -> Unit,
-    onToggleLike: (CommunityPost) -> Unit,
+    onToggleLike: (CommunityPost, (Result<Boolean>) -> Unit) -> Unit,
     onUpdateCaption: (String, String) -> Unit,
     onDeletePost: (String, (Result<Unit>) -> Unit) -> Unit,
     observeComments: (String) -> Flow<List<CommunityComment>>,
@@ -143,6 +143,8 @@ fun CommunityFeedScreen(
     var isDeletingPost by remember { mutableStateOf(false) }
     var deletePostError by remember { mutableStateOf<String?>(null) }
     var optimisticPosts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
+    var optimisticLikeStates by remember { mutableStateOf<Map<String, CommunityPost>>(emptyMap()) }
+    var pendingLikeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val feedListState = rememberLazyListState()
 
     var editingPost by remember { mutableStateOf<CommunityPost?>(null) }
@@ -184,14 +186,56 @@ fun CommunityFeedScreen(
     // Keep that authoritative order instead of sorting by client-parsed timestamps:
     // rows whose timestamp cannot be parsed would otherwise jump to the bottom
     // when the realtime refresh replaces the optimistic post.
-    val allPosts = remember(serverPosts, optimisticPosts, serverPostIds) {
-        optimisticPosts.filterNot { it.id in serverPostIds } + serverPosts
+    LaunchedEffect(serverPosts) {
+        val confirmedIds = optimisticLikeStates.filter { (postId, optimistic) ->
+            val serverPost = serverPosts.firstOrNull { it.id == postId }
+            serverPost != null &&
+                serverPost.isLikedByCurrentUser == optimistic.isLikedByCurrentUser &&
+                serverPost.likesCount == optimistic.likesCount
+        }.keys
+        if (confirmedIds.isNotEmpty()) {
+            optimisticLikeStates = optimisticLikeStates - confirmedIds
+        }
+    }
+    val allPosts = remember(serverPosts, optimisticPosts, serverPostIds, optimisticLikeStates) {
+        optimisticPosts.filterNot { it.id in serverPostIds } +
+            serverPosts.map { post -> optimisticLikeStates[post.id] ?: post }
     }
     val filteredPosts = remember(allPosts, filter, currentUserId) {
         when (filter) {
             "MOST_LIKED" -> allPosts.sortedByDescending { it.likesCount }
             "MINE" -> allPosts.filter { it.authorUid == currentUserId }
             else -> allPosts
+        }
+    }
+
+    fun togglePostLike(post: CommunityPost) {
+        if (post.id in pendingLikeIds) return
+        val nextLiked = !post.isLikedByCurrentUser
+        val nextCount = (post.likesCount + if (nextLiked) 1L else -1L).coerceAtLeast(0L)
+        val optimistic = post.copy(
+            isLikedByCurrentUser = nextLiked,
+            likesCount = nextCount
+        )
+        optimisticLikeStates = optimisticLikeStates + (post.id to optimistic)
+        pendingLikeIds = pendingLikeIds + post.id
+        onToggleLike(post) { result ->
+            pendingLikeIds = pendingLikeIds - post.id
+            result.fold(
+                onSuccess = { confirmedLiked ->
+                    val confirmedCount = (post.likesCount +
+                        if (confirmedLiked) 1L else -1L).coerceAtLeast(0L)
+                    optimisticLikeStates = optimisticLikeStates + (
+                        post.id to post.copy(
+                            isLikedByCurrentUser = confirmedLiked,
+                            likesCount = confirmedCount
+                        )
+                    )
+                },
+                onFailure = {
+                    optimisticLikeStates = optimisticLikeStates - post.id
+                }
+            )
         }
     }
 
@@ -399,7 +443,8 @@ fun CommunityFeedScreen(
                             onLoadImage = onLoadImage,
                             canManage = post.authorUid == currentUserId,
                             canInteract = isApprovedMember,
-                            onLike = { onToggleLike(post) },
+                            isLikePending = post.id in pendingLikeIds,
+                            onLike = { togglePostLike(post) },
                             onComment = { commentPost = post },
                             onEdit = {
                                 editingPost = post
@@ -817,6 +862,7 @@ private fun CommunityPostCard(
     canManage: Boolean,
     canInteract: Boolean,
     onLike: () -> Unit,
+    isLikePending: Boolean,
     onComment: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -920,13 +966,13 @@ private fun CommunityPostCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = canInteract, onClick = onLike)
+                        .clickable(enabled = canInteract && !isLikePending, onClick = onLike)
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
                     Icon(
-                        imageVector = if (post.likesCount > 0) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Like post",
-                        tint = if (post.likesCount > 0) EmpyrGoldBright else cs.onSurfaceVariant,
+                        imageVector = if (post.isLikedByCurrentUser) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (post.isLikedByCurrentUser) "Unlike post" else "Like post",
+                        tint = if (post.isLikedByCurrentUser) EmpyrGoldBright else cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(6.dp))
