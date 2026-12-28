@@ -10,6 +10,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
+import com.example.notifications.EmpyrNotificationHelper
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -194,9 +195,16 @@ fun signOutUser(
     scope.launch {
         withContext(NonCancellable) {
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
-            } catch (e: Exception) {
-                Log.w(AUTH_TAG, "Failed to clear credential state: ${e.message}")
+                try {
+                    EmpyrNotificationHelper.removeFcmTokenForCurrentUser()
+                } catch (e: Exception) {
+                    Log.w(AUTH_TAG, "Failed to remove this device's FCM token before sign-out: ${e.message}")
+                }
+                try {
+                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                } catch (e: Exception) {
+                    Log.w(AUTH_TAG, "Failed to clear credential state: ${e.message}")
+                }
             } finally {
                 Firebase.auth.signOut()
                 onSignOutComplete()
