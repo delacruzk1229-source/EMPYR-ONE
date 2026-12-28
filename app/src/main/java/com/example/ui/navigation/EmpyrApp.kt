@@ -76,7 +76,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -594,50 +593,28 @@ private fun AuthenticatedEmpyrShell(
                                     selected = selected,
                                     onClick = { navigateToTab(tab.index) },
                                     icon = {
-                                        val borderAlpha = if (selected) shineAlpha else 0.58f
-                                        Box(
-                                            modifier = Modifier
-                                                .border(
-                                                    width = if (selected) 1.8.dp else 1.35.dp,
-                                                    brush = Brush.linearGradient(
-                                                        listOf(
-                                                            EmpyrGoldBright.copy(alpha = borderAlpha),
-                                                            EmpyrGold.copy(alpha = borderAlpha * 0.72f),
-                                                            EmpyrGoldBright.copy(alpha = borderAlpha)
-                                                        )
-                                                    ),
-                                                    shape = CircleShape
-                                                )
-                                                .background(
-                                                    color = if (selected) EmpyrGoldContainer.copy(alpha = 0.58f) else Color.Transparent,
-                                                    shape = CircleShape
-                                                )
-                                                .padding(5.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            val navIcon: @Composable () -> Unit = {
-                                                Icon(
-                                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = tab.label,
-                                                    modifier = Modifier
-                                                        .size(27.dp)
-                                                        .graphicsLayer {
-                                                            alpha = if (selected) shineAlpha else 0.88f
-                                                            shadowElevation = if (selected) 7f else 0f
-                                                        }
-                                                )
-                                            }
-                                            if (tab.index == 2 && unreadMessagesCount > 0) {
-                                                BadgedBox(
-                                                    badge = {
-                                                        Badge(containerColor = EmpyrGoldBright, contentColor = cs.background) {
-                                                            Text(if (unreadMessagesCount > 99) "99+" else unreadMessagesCount.toString())
-                                                        }
+                                        val navIcon: @Composable () -> Unit = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = tab.label,
+                                                modifier = Modifier
+                                                    .size(27.dp)
+                                                    .graphicsLayer {
+                                                        alpha = if (selected) shineAlpha else 0.88f
+                                                        shadowElevation = if (selected) 7f else 0f
                                                     }
-                                                ) { navIcon() }
-                                            } else {
-                                                navIcon()
-                                            }
+                                            )
+                                        }
+                                        if (tab.index == 2 && unreadMessagesCount > 0) {
+                                            BadgedBox(
+                                                badge = {
+                                                    Badge(containerColor = EmpyrGoldBright, contentColor = cs.background) {
+                                                        Text(if (unreadMessagesCount > 99) "99+" else unreadMessagesCount.toString())
+                                                    }
+                                                }
+                                            ) { navIcon() }
+                                        } else {
+                                            navIcon()
                                         }
                                     },
                                     label = null,
