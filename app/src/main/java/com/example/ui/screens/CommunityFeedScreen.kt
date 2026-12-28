@@ -668,7 +668,8 @@ private fun CommunityPostCard(
                     post.imageIds.chunked(2).forEach { imageRow ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.Top
                         ) {
                             imageRow.forEach { imgId ->
                                 LaunchedEffect(imgId) {
@@ -676,19 +677,15 @@ private fun CommunityPostCard(
                                 }
                                 val imgDoc = imageCache[imgId]
                                 val bmp = remember(imgDoc?.imageBase64) { decodeBase64ToBitmap(imgDoc?.imageBase64) }
-                                Box(
-                                    modifier = (if (imageRow.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f))
-                                        .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color.Black),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (bmp != null) {
-                                        Image(
-                                            bitmap = bmp.asImageBitmap(),
-                                            contentDescription = post.caption.ifBlank { "Community photo" },
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.fillMaxSize().clickable {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = post.caption.ifBlank { "Community photo" },
+                                        contentScale = ContentScale.Fit,
+                                        modifier = (if (imageRow.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f))
+                                            .aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
                                                 val loaded = post.imageIds.mapNotNull { id ->
                                                     imageCache[id]?.imageBase64?.let(::decodeBase64ToBitmap)
                                                 }
@@ -696,8 +693,13 @@ private fun CommunityPostCard(
                                                     .count { id -> imageCache[id]?.imageBase64?.let(::decodeBase64ToBitmap) != null }
                                                 onOpenImage(if (loaded.isEmpty()) listOf(bmp) else loaded, tappedIndex.coerceIn(0, (loaded.size - 1).coerceAtLeast(0)))
                                             }
-                                        )
-                                    } else {
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = (if (imageRow.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f))
+                                            .height(180.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         CircularProgressIndicator(modifier = Modifier.size(24.dp), color = empyrGoldTextColor())
                                     }
                                 }
