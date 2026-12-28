@@ -625,6 +625,9 @@ class EmpyrViewModel(
     fun observeMessages(convId: String): Flow<List<ChatMessage>> =
         socialRepository.observeMessages(currentUserId, convId)
 
+    suspend fun loadOlderMessages(conversationId: String, beforeCreatedAt: String): List<ChatMessage> =
+        socialRepository.fetchOlderMessages(currentUserId, conversationId, beforeCreatedAt)
+
     fun markConversationRead(conv: Conversation) {
         viewModelScope.launch { socialRepository.markConversationRead(conv) }
     }
