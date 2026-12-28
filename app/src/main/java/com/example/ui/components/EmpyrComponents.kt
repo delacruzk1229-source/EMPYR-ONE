@@ -1136,9 +1136,9 @@ fun DigitalMembershipCard(
                     val x = w * sheenOffset
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.11f), Color.Transparent),
-                            start = Offset(x - w * 0.24f, 0f),
-                            end = Offset(x + w * 0.14f, h)
+                            colors = listOf(Color.Transparent, EmpyrGoldSpecular.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f), Color.Transparent),
+                            start = Offset(x - w * 0.32f, 0f),
+                            end = Offset(x + w * 0.20f, h)
                         )
                     )
                 }

@@ -218,7 +218,7 @@ fun DashboardScreen(
                                 text = "EMPYR CONNECT",
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontFamily = CinzelFontFamily,
-                                    fontSize = 17.sp,
+                                    fontSize = 19.sp,
                                     letterSpacing = 1.4.sp,
                                     fontWeight = FontWeight.Black
                                 ),

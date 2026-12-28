@@ -14,6 +14,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,6 +73,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -112,14 +116,15 @@ fun ProfileScreen(
     profileState: UiState<UserProfile?>,
     isAdmin: Boolean,
     canApproveNameChanges: Boolean,
+    canEditFullNameWithoutLimit: Boolean = false,
     nameChangeRequestsState: UiState<List<NameChangeRequest>>,
     isDarkTheme: Boolean,
     onToggleTheme: (Boolean) -> Unit,
     registrationsState: UiState<List<EventRegistration>>,
-    onUpdateProfile: (String, String, String, String) -> Unit,
+    onUpdateProfile: (String, String, String, String, String) -> Unit,
     onSubmitNameChange: (String, String) -> Unit,
     onReviewNameChangeRequest: (NameChangeRequest, Boolean) -> Unit,
-    onUpdatePhoto: (String?) -> Unit = {},
+    onUpdatePhoto: (String?, (Int) -> Unit, (Boolean) -> Unit) -> Unit = { _, progress, complete -> progress(100); complete(true) },
     onUpdateBirthday: (Long, Long, Boolean) -> Unit,
     onOpenVerifyQr: (String) -> Unit,
     onOpenAdmin: () -> Unit,
@@ -140,6 +145,8 @@ fun ProfileScreen(
     var showSignOutDialog by remember { mutableStateOf(false) }
     var savingCard by remember { mutableStateOf(false) }
     var uploadingPhoto by remember { mutableStateOf(false) }
+    var photoUploadProgress by remember { mutableStateOf(0) }
+    var showFullNameWarning by remember { mutableStateOf(false) }
     var cropPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var cropZoom by remember { mutableStateOf(1f) }
     var cropOffsetX by remember { mutableStateOf(0f) }
@@ -159,6 +166,11 @@ fun ProfileScreen(
     val profile = (profileState as? UiState.Success)?.data
     val activeRegs = (registrationsState as? UiState.Success)?.data.orEmpty()
         .filter { it.attendanceStatus != "CANCELLED" }
+    val openEditProfile = {
+        if (!canEditFullNameWithoutLimit && profile?.fullNameEditUsed != true) showFullNameWarning = true
+        else showEditDialog = true
+    }
+    val cropPreviewSizePx = with(LocalDensity.current) { 250.dp.toPx() }
 
     Column(
         modifier = Modifier
@@ -188,7 +200,7 @@ fun ProfileScreen(
                     ) {
                         // Profile Photo Upload / Change Card
                         item {
-                            EmpyrSurfaceCard(featured = true) {
+                            EmpyrSurfaceCard(featured = false) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
@@ -216,8 +228,8 @@ fun ProfileScreen(
                                             OutlinedGoldButton(
                                                 text = when {
                                                     uploadingPhoto -> "Uploading..."
-                                                    !profile.photoData.isNullOrBlank() -> "CHANGE PHOTO"
-                                                    else -> "UPLOAD PHOTO"
+                                                    !profile.photoData.isNullOrBlank() -> "Change photo"
+                                                    else -> "Upload photo"
                                                 },
                                                 icon = Icons.Default.AddAPhoto,
                                                 onClick = {
@@ -227,11 +239,11 @@ fun ProfileScreen(
                                                         )
                                                     }
                                                 },
-                                                modifier = Modifier.weight(1f).testTag("profile_upload_photo_btn")
+                                                modifier = Modifier.fillMaxWidth().testTag("profile_upload_photo_btn")
                                             )
                                             if (!profile.photoData.isNullOrBlank()) {
                                                 TextButton(
-                                                    onClick = { onUpdatePhoto(null) },
+                                                    onClick = { onUpdatePhoto(null, {}, {}) },
                                                     modifier = Modifier.testTag("profile_remove_photo_btn")
                                                 ) {
                                                     Icon(
@@ -242,6 +254,16 @@ fun ProfileScreen(
                                                     )
                                                 }
                                             }
+                                        }
+                                    }
+                                    if (uploadingPhoto) {
+                                        Spacer(Modifier.height(7.dp))
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Uploading photo", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                            Text("$photoUploadProgress%", style = MaterialTheme.typography.labelSmall, color = EmpyrGoldBright)
+                                        }
+                                        Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp)).background(cs.surfaceVariant)) {
+                                            Box(modifier = Modifier.fillMaxWidth(photoUploadProgress.coerceIn(0, 100) / 100f).height(4.dp).background(EmpyrGold))
                                         }
                                     }
                                     IconButton(
@@ -370,7 +392,7 @@ fun ProfileScreen(
                                 SectionHeader(
                                     title = "Account Details",
                                     actionLabel = "Edit",
-                                    onAction = { showEditDialog = true }
+                                    onAction = { openEditProfile() }
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 DetailInfoRow("Full Name", (profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName).formalDisplayText())
@@ -444,7 +466,7 @@ fun ProfileScreen(
                             Spacer(Modifier.height(6.dp))
                             OutlinedGoldButton(
                                 text = "Edit Profile",
-                                onClick = { showEditDialog = true },
+                                onClick = { openEditProfile() },
                                 icon = Icons.Default.Edit,
                                 modifier = Modifier.fillMaxWidth().testTag("profile_edit_btn")
                             )
@@ -490,18 +512,42 @@ fun ProfileScreen(
                         )
                     }
 
+                    if (showFullNameWarning) {
+                        AlertDialog(
+                            onDismissRequest = { showFullNameWarning = false },
+                            containerColor = cs.surface,
+                            title = { Text("One-Time Full Name Change", color = cs.onSurface) },
+                            text = {
+                                Text(
+                                    "Please check your Full Name carefully before saving. Standard Members can change their Full Name only once. After a successful change, it cannot be changed again. Your EMPYR Screen Name and Username are separate.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { showFullNameWarning = false; showEditDialog = true }) {
+                                    Text("CONTINUE", color = if (dark) EmpyrGoldBright else cs.primary)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showFullNameWarning = false }) { Text("CANCEL", color = EmpyrUrgent) }
+                            }
+                        )
+                    }
+
                     if (showEditDialog) {
                         EditProfileDialog(
                             profile = profile,
+                            canEditFullNameWithoutLimit = canEditFullNameWithoutLimit,
                             onDismiss = { showEditDialog = false },
-                            onSave = { fullName, screenName, bio, phone ->
+                            onSave = { fullName, screenName, username, bio, phone ->
                                 if (fullName.trim() != (profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName).trim()) {
                                     onSubmitNameChange("FULL_NAME", fullName)
                                 }
                                 if (screenName.trim() != profile.publicScreenName.trim()) {
                                     onSubmitNameChange("EMPYR_SCREEN_NAME", screenName)
                                 }
-                                onUpdateProfile(profile.publicScreenName, bio, phone, profile.position)
+                                onUpdateProfile(profile.publicScreenName, bio, phone, profile.position, username)
                                 showEditDialog = false
                             }
                         )
@@ -542,23 +588,29 @@ fun ProfileScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (previewBitmap != null) {
-                        Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Square profile photo crop preview", modifier = Modifier.fillMaxWidth().height(250.dp), contentScale = ContentScale.Fit)
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(14.dp))
+                                .pointerInput(uri) {
+                                    detectTransformGestures { _, pan, zoomChange, _ ->
+                                        cropZoom = (cropZoom * zoomChange).coerceIn(1f, 3f)
+                                        cropOffsetX = (cropOffsetX - pan.x / cropPreviewSizePx * 2f).coerceIn(-1f, 1f)
+                                        cropOffsetY = (cropOffsetY - pan.y / cropPreviewSizePx * 2f).coerceIn(-1f, 1f)
+                                    }
+                                }
+                        ) {
+                            Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Move and zoom profile photo crop preview", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        }
                     } else {
                         Text("Could not preview this image. Please choose another photo.", color = cs.error)
                     }
-                    Text("Zoom", color = cs.onSurface)
-                    Slider(value = cropZoom, onValueChange = { cropZoom = it }, valueRange = 1f..3f)
-                    Text("Horizontal position", color = cs.onSurface)
-                    Slider(value = cropOffsetX, onValueChange = { cropOffsetX = it }, valueRange = -1f..1f)
-                    Text("Vertical position", color = cs.onSurface)
-                    Slider(value = cropOffsetY, onValueChange = { cropOffsetY = it }, valueRange = -1f..1f)
-                    Text("Adjust the square frame, then save the preview.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    Text("Pinch to zoom in or out. Drag the photo left, right, up, or down to position it.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
             },
             confirmButton = {
                 TextButton(enabled = previewBitmap != null && !uploadingPhoto, onClick = {
                     val finalBitmap = previewBitmap ?: return@TextButton
                     uploadingPhoto = true
+                    photoUploadProgress = 1
                     scope.launch {
                         val encoded = withContext(Dispatchers.IO) {
                             ByteArrayOutputStream().use { output ->
@@ -566,9 +618,15 @@ fun ProfileScreen(
                                 Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
                             }
                         }
-                        uploadingPhoto = false
                         cropPhotoUri = null
-                        onUpdatePhoto(encoded)
+                        onUpdatePhoto(
+                            encoded,
+                            { percent -> photoUploadProgress = percent.coerceIn(1, 100) },
+                            { success ->
+                                uploadingPhoto = false
+                                if (!success) photoUploadProgress = 0
+                            }
+                        )
                     }
                 }) { Text(if (uploadingPhoto) "Saving..." else "Save Photo") }
             },
@@ -595,16 +653,18 @@ private fun cropSquarePhoto(context: android.content.Context, uri: Uri, zoom: Fl
 @Composable
 private fun EditProfileDialog(
     profile: UserProfile,
+    canEditFullNameWithoutLimit: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit
+    onSave: (String, String, String, String, String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
     var fullName by remember { mutableStateOf(profile.fullName?.takeIf { it.isNotBlank() } ?: profile.displayName) }
     var screenName by remember { mutableStateOf(profile.publicScreenName) }
+    var username by remember { mutableStateOf(profile.username.orEmpty()) }
     var phone by remember { mutableStateOf(profile.phone.orEmpty()) }
     var bio by remember { mutableStateOf(profile.bio) }
-    val fullNameLocked = profile.fullNameEditUsed == true
+    val fullNameLocked = profile.fullNameEditUsed == true && !canEditFullNameWithoutLimit
 
     val colors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = EmpyrGold,
@@ -627,8 +687,9 @@ private fun EditProfileDialog(
                     onValueChange = { fullName = it.take(100) },
                     label = { Text("Full Name") },
                     supportingText = {
-                        Text(if (fullNameLocked) "Your one-time Full Name edit has already been used."
-                            else "One-time edit. Changes require leadership approval.")
+                        Text(if (canEditFullNameWithoutLimit) "Your position allows unlimited Full Name updates."
+                            else if (fullNameLocked) "Your one-time Full Name edit has already been used."
+                            else "One-time change for standard Members. Check carefully before saving.")
                     },
                     enabled = !fullNameLocked,
                     singleLine = true,
@@ -641,6 +702,16 @@ private fun EditProfileDialog(
                     onValueChange = { screenName = it.take(100) },
                     label = { Text("EMPYR Screen Name") },
                     supportingText = { Text("Changes require leadership approval unless you hold an authorized leadership role.") },
+                    singleLine = true,
+                    colors = colors,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { value -> username = value.lowercase().filter { it.isLetterOrDigit() || it in "._-" }.take(40) },
+                    label = { Text("Username") },
+                    supportingText = { Text("3–40 characters. Letters, numbers, dots, underscores, and hyphens.") },
                     singleLine = true,
                     colors = colors,
                     shape = RoundedCornerShape(10.dp),
@@ -668,8 +739,8 @@ private fun EditProfileDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(fullName, screenName, bio, phone) },
-                enabled = screenName.isNotBlank() && (fullNameLocked || fullName.isNotBlank())
+                onClick = { onSave(fullName, screenName, username, bio, phone) },
+                enabled = screenName.isNotBlank() && username.length >= 3 && (fullNameLocked || fullName.isNotBlank())
             ) { Text("SAVE", color = if (dark) EmpyrGoldBright else cs.primary) }
         },
         dismissButton = {
