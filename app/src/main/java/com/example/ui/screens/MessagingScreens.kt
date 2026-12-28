@@ -495,11 +495,11 @@ fun ChatDetailScreen(
     val otherUid = conversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
     val isGroupConversation = conversation.isGroup || conversation.id.startsWith("grp_") || !conversation.groupName.isNullOrBlank()
     val otherMemberPhoto = directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData
-    val headerTitle = if (isGroupConversation) {
-        conversation.groupName?.takeIf { it.isNotBlank() } ?: "Group Chat"
-    } else {
-        conversation.participantNames[otherUid] ?: "Member"
-    }
+    val rawHeaderTitle = if (isGroupConversation) conversation.groupName ?: "Group Chat"
+        else conversation.participantNames[otherUid] ?: "Member"
+    val headerTitle = rawHeaderTitle.takeIf {
+        it.isNotBlank() && !it.equals("null", ignoreCase = true)
+    } ?: if (isGroupConversation) "Group Chat" else "Member"
     val headerSubtitle = if (isGroupConversation) {
         "${conversation.participantUids.size} members • Group chat"
     } else {
@@ -552,6 +552,8 @@ fun ChatDetailScreen(
     var selectedMemberRemovalUids by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkMemberRemoval by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    var highlightedMessageId by remember { mutableStateOf<String?>(null) }
+    val messageScope = androidx.compose.runtime.rememberCoroutineScope()
     val visibleMessages = remember(messages) {
         messages.filterIndexed { index, message ->
             message.imageGroupId.isNullOrBlank() || index == 0 || messages[index - 1].imageGroupId != message.imageGroupId
@@ -710,7 +712,13 @@ fun ChatDetailScreen(
                         val showTime = timeStr.isNotBlank() && (nextTimeStr != timeStr || nextDateKey != dateKey)
 
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth()
+                                .background(
+                                    if (highlightedMessageId == msg.id) cs.tertiaryContainer.copy(alpha = 0.35f)
+                                    else Color.Transparent,
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .padding(3.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             if (showDateSeparator) {
@@ -810,6 +818,17 @@ fun ChatDetailScreen(
                                                 if (!msg.replyToMessageId.isNullOrBlank() && !msg.replyToMessageId.equals("null", ignoreCase = true)) {
                                                     val quotedMine = msg.replyToSenderUid == currentUserId
                                                     Surface(
+                                                        modifier = Modifier.clickable {
+                                                            val targetIndex = visibleMessages.indexOfFirst { it.id == msg.replyToMessageId }
+                                                            if (targetIndex >= 0) {
+                                                                messageScope.launch {
+                                                                    listState.animateScrollToItem(targetIndex)
+                                                                    highlightedMessageId = msg.replyToMessageId
+                                                                    kotlinx.coroutines.delay(1200)
+                                                                    highlightedMessageId = null
+                                                                }
+                                                            }
+                                                        },
                                                         shape = RoundedCornerShape(8.dp),
                                                         color = if (quotedMine) EmpyrGold else cs.surfaceVariant
                                                     ) {
