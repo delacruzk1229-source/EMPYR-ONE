@@ -116,7 +116,7 @@ fun CommunityFeedScreen(
     onContinueToDashboard: () -> Unit = {},
     onRefresh: () -> Unit,
     onLoadImage: suspend (String) -> CommunityImage?,
-    onCreatePost: (caption: String, images: List<Pair<String, Float>>, onDone: (Result<Unit>) -> Unit) -> Unit,
+    onCreatePost: (caption: String, images: List<Pair<String, Float>>, onProgress: (Int) -> Unit, onDone: (Result<Unit>) -> Unit) -> Unit,
     onToggleLike: (CommunityPost) -> Unit,
     onUpdateCaption: (String, String) -> Unit,
     onDeletePost: (String) -> Unit,
@@ -187,10 +187,20 @@ fun CommunityFeedScreen(
         awaitingNewPost = true
         filter = "LATEST"
         onCreatePost(caption, images, { percent -> uploadProgress = percent.coerceIn(1, 100) }) { result ->
-            isUploading = false
             result.fold(
-                onSuccess = { uploadProgress = 100; onSuccess() },
-                onFailure = { awaitingNewPost = false; uploadError = it.message ?: "Post failed." }
+                onSuccess = {
+                    uploadProgress = 100
+                    onSuccess()
+                    scope.launch {
+                        kotlinx.coroutines.delay(700)
+                        isUploading = false
+                    }
+                },
+                onFailure = {
+                    isUploading = false
+                    awaitingNewPost = false
+                    uploadError = it.message ?: "Post failed."
+                }
             )
         }
     }
