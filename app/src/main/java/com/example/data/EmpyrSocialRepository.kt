@@ -1143,7 +1143,7 @@ class EmpyrSocialRepository(
         // The full system emoji picker returns multi-code-point sequences too:
         // flags, skin tones, keycaps, family/gender ZWJ sequences, and more.
         // Avoid a brittle hand-maintained allowlist.
-        if (emoji.isBlank() || emoji.length > 32 || emoji.any { it.isWhitespace() }) {
+        if (emoji.isBlank() || emoji.length > 64 || emoji.any { it.isWhitespace() }) {
             return Result.failure(IllegalArgumentException("Please choose a valid emoji reaction."))
         }
         if (message.conversationId != convId || uid !in message.participantUids) {
