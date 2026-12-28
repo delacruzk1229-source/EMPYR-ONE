@@ -48,8 +48,8 @@ internal class SupabaseRestClient(
         },
     ) as? JSONArray ?: throw IOException("Supabase returned an unexpected response type.")
 
-    suspend fun insert(table: String, row: JSONObject): JSONArray =
-        requestJson("POST", table, body = row, prefer = "return=representation") as? JSONArray
+    suspend fun insert(table: String, row: JSONObject, onProgress: ((Int) -> Unit)? = null): JSONArray =
+        requestJson("POST", table, body = row, prefer = "return=representation", onProgress = onProgress) as? JSONArray
             ?: throw IOException("Supabase returned an unexpected response type.")
 
     suspend fun upsert(
@@ -106,6 +106,7 @@ internal class SupabaseRestClient(
         body: JSONObject? = null,
         prefer: String? = null,
         rpc: Boolean = false,
+        onProgress: ((Int) -> Unit)? = null,
     ): Any = withContext(Dispatchers.IO) {
         require(table.matches(Regex("^[a-z][a-z0-9_]{0,62}$"))) {
             if (rpc) "Invalid EMPYR RPC name." else "Invalid EMPYR table name."
@@ -136,9 +137,21 @@ internal class SupabaseRestClient(
         }
         try {
             if (body != null) {
-                connection.outputStream.use {
-                    it.write(body.toString().toByteArray(Charsets.UTF_8))
+                val bytes = body.toString().toByteArray(Charsets.UTF_8)
+                connection.setFixedLengthStreamingMode(bytes.size)
+                connection.outputStream.use { output ->
+                    val chunkSize = 16 * 1024
+                    var offset = 0
+                    onProgress?.invoke(1)
+                    while (offset < bytes.size) {
+                        val count = minOf(chunkSize, bytes.size - offset)
+                        output.write(bytes, offset, count)
+                        offset += count
+                        onProgress?.invoke((offset * 100L / bytes.size.coerceAtLeast(1)).toInt().coerceIn(1, 99))
+                    }
+                    output.flush()
                 }
+                onProgress?.invoke(100)
             }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
