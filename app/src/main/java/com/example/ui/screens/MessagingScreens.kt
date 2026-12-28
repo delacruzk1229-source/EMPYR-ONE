@@ -155,6 +155,7 @@ private fun buildMentionAnnotatedText(body: String, mentionedNames: Map<String, 
 @Composable
 fun MessagingInboxScreen(
     currentUserId: String,
+    currentUserPhotoData: String? = null,
     conversationsState: UiState<List<Conversation>>,
     directoryMembers: List<DirectoryMember>,
     isRefreshing: Boolean,
@@ -318,7 +319,8 @@ fun MessagingInboxScreen(
                                     conv.groupPhotoData?.takeIf { it.isNotBlank() }
                                         ?: conv.createdByUid?.let { conv.participantPhotos[it]?.takeIf { photo -> photo.isNotBlank() } }
                                 } else if (isSelfConversation) {
-                                    conv.participantPhotos[currentUserId]?.takeIf { it.isNotBlank() }
+                                    currentUserPhotoData?.takeIf { it.isNotBlank() }
+                                        ?: conv.participantPhotos[currentUserId]?.takeIf { it.isNotBlank() }
                                 } else {
                                     directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData?.takeIf { it.isNotBlank() }
                                         ?: conv.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
@@ -525,6 +527,7 @@ fun MessagingInboxScreen(
 fun ChatDetailScreen(
     conversation: Conversation,
     currentUserId: String,
+    currentUserPhotoData: String? = null,
     directoryMembers: List<DirectoryMember> = emptyList(),
     observeMessages: (String) -> Flow<List<ChatMessage>>,
     observeMessagesLoaded: (String) -> Flow<Boolean>,
@@ -586,7 +589,8 @@ fun ChatDetailScreen(
         conversation.groupPhotoData?.takeIf { it.isNotBlank() }
             ?: conversation.createdByUid?.let { conversation.participantPhotos[it]?.takeIf { photo -> photo.isNotBlank() } }
     } else if (isSelfConversation) {
-        conversation.participantPhotos[currentUserId]?.takeIf { it.isNotBlank() }
+        currentUserPhotoData?.takeIf { it.isNotBlank() }
+            ?: conversation.participantPhotos[currentUserId]?.takeIf { it.isNotBlank() }
     } else {
         otherMemberPhoto?.takeIf { it.isNotBlank() } ?: conversation.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
     }
