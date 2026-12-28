@@ -49,7 +49,7 @@ jobs:
           # Keep the complete source image inside Android's adaptive-icon safe zone.
           # Android masks the outer canvas, so use generous black padding and the same
           # padded artwork for both adaptive and legacy launcher resources.
-          convert /tmp/empyr-launcher-source -auto-orient -resize 240x240 \
+          convert /tmp/empyr-launcher-source -auto-orient -resize 280x280 \
             -gravity center -background black -extent 432x432 \
             app/src/main/res/drawable/ic_empyr_launcher_fg.png
           convert app/src/main/res/drawable/ic_empyr_launcher_fg.png -quality 95 \
