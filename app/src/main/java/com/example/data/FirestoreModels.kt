@@ -286,6 +286,7 @@ data class CommunityPost(
     val imageIds: List<String> = emptyList(),
     val aspectRatio: Double = 1.0,
     val likesCount: Long = 0L,
+    val isLikedByCurrentUser: Boolean = false,
     val commentsCount: Long = 0L,
     val viewsCount: Long = 0L,
     val status: String = "PUBLISHED",
