@@ -815,7 +815,8 @@ class EmpyrSocialRepository(
                 send(loadMessages())
             }
         }
-        send(loadMessages())
+        // Start the realtime subscription immediately so incoming events are not missed
+        // while the initial history request is still in flight.
         val realtimeJob = launch {
             realtimeClient.observeChanges(
                 listOf(
@@ -833,15 +834,25 @@ class EmpyrSocialRepository(
                 }
             }
         }
+        val initialLoadJob = launch {
+            runCatching { loadMessages() }
+                .onSuccess { send(it) }
+                .onFailure { Log.w("EmpyrMessaging", "Initial message load failed", it) }
+        }
         val fallbackJob = launch {
             while (isActive) {
                 kotlinx.coroutines.delay(15_000L)
-                if (!realtimeConnected.value) send(loadMessages())
+                if (!realtimeConnected.value) {
+                    runCatching { loadMessages() }
+                        .onSuccess { send(it) }
+                        .onFailure { Log.w("EmpyrMessaging", "Message refresh failed", it) }
+                }
             }
         }
         try {
             kotlinx.coroutines.awaitCancellation()
         } finally {
+            initialLoadJob.cancel()
             realtimeJob.cancel()
             fallbackJob.cancel()
             pendingReload?.cancel()
