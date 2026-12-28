@@ -35,20 +35,26 @@ jobs:
         if: github.ref == 'refs/heads/supabase-android-migration'
         run: |
           set -euo pipefail
-          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-nodpi
           curl --fail --silent --show-error --location \
             "https://drive.google.com/uc?export=download&id=1Jt03lkhaFhWF7ilDkAJozPOkLLQRShDY" \
             -o /tmp/empyr-launcher-source
-          if ! file /tmp/empyr-launcher-source | grep -q 'PNG image data'; then
-            echo "::error::Google Drive did not return the expected PNG artwork."
-            file /tmp/empyr-launcher-source
+          file /tmp/empyr-launcher-source
+          if ! file /tmp/empyr-launcher-source | grep -Eq 'JPEG image data|PNG image data'; then
+            echo "::error::Google Drive did not return a supported JPEG or PNG image."
             exit 1
           fi
           identify /tmp/empyr-launcher-source
-          cp /tmp/empyr-launcher-source app/src/main/res/drawable/ic_empyr_launcher_fg.png
-          convert /tmp/empyr-launcher-source -quality 95 app/src/main/res/mipmap-nodpi/ic_launcher.jpg
-          echo "Google Drive launcher artwork restored and validated."
-          echo "- Launcher source: Google Drive image ID 1Jt03lkhaFhWF7ilDkAJozPOkLLQRShDY" >> "$GITHUB_STEP_SUMMARY"
+          # Keep the complete artwork visible: scale-to-fit on a square black canvas, never crop.
+          convert /tmp/empyr-launcher-source -auto-orient -resize 320x320 \
+            -gravity center -background black -extent 432x432 \
+            app/src/main/res/drawable/ic_empyr_launcher_fg.png
+          convert /tmp/empyr-launcher-source -auto-orient -quality 95 \
+            app/src/main/res/mipmap-nodpi/ic_launcher.jpg
+          identify app/src/main/res/drawable/ic_empyr_launcher_fg.png
+          identify app/src/main/res/mipmap-nodpi/ic_launcher.jpg
+          echo "Full-fit EMPYR CONNECT launcher artwork restored and validated."
+          echo "- Source: Google Drive image ID 1Jt03lkhaFhWF7ilDkAJozPOkLLQRShDY" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify migration branch build source
         if: github.ref == 'refs/heads/supabase-android-migration'
