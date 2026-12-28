@@ -264,11 +264,6 @@ fun DashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(190.dp)
-                        .shadow(
-                            elevation = if (dark) 12.dp else 4.dp,
-                            shape = RoundedCornerShape(20.dp),
-                            ambientColor = EmpyrGold.copy(alpha = 0.25f)
-                        )
                         .clip(RoundedCornerShape(20.dp))
                 ) {
                     AsyncBannerImage(
@@ -276,10 +271,6 @@ fun DashboardScreen(
                         contentDescription = "EMPYR black and gold flowing welcome card background",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
-                    )
-                    // The artwork remains text-free; this light overlay protects the separate text layer.
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(Color(0x1A050505))
                     )
                     Box(
                         modifier = Modifier.fillMaxSize().padding(20.dp)
