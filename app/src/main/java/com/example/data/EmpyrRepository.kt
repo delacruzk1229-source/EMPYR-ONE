@@ -27,23 +27,31 @@ class EmpyrRepository(
         load: suspend () -> T
     ): Flow<T> = kotlinx.coroutines.flow.channelFlow {
         val realtimeConnected = kotlinx.coroutines.flow.MutableStateFlow(false)
+        var pendingReload: kotlinx.coroutines.Job? = null
+        fun scheduleReload() {
+            pendingReload?.cancel()
+            pendingReload = launch {
+                kotlinx.coroutines.delay(250L)
+                send(load())
+            }
+        }
         send(load())
         val realtimeJob = launch {
             realtimeClient.observeChanges(subscriptions).collect { signal ->
                 when (signal) {
                     RealtimeSignal.Connected -> {
                         realtimeConnected.value = true
-                        send(load())
+                        scheduleReload()
                     }
-                    RealtimeSignal.Changed -> send(load())
+                    RealtimeSignal.Changed -> scheduleReload()
                     RealtimeSignal.Disconnected -> realtimeConnected.value = false
                 }
             }
         }
         val fallbackJob = launch {
             while (isActive) {
-                kotlinx.coroutines.delay(if (realtimeConnected.value) 60_000L else 15_000L)
-                send(load())
+                kotlinx.coroutines.delay(15_000L)
+                if (!realtimeConnected.value) send(load())
             }
         }
         try {
@@ -51,6 +59,7 @@ class EmpyrRepository(
         } finally {
             realtimeJob.cancel()
             fallbackJob.cancel()
+            pendingReload?.cancel()
         }
     }
 
