@@ -2,6 +2,7 @@ package com.example.data
 
 import android.util.Log
 import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -474,7 +475,19 @@ class EmpyrSocialRepository(
                 }
             )
             onProgress(100)
-            Result.success(Unit)
+            Result.success(
+                CommunityPost(
+                    id = postId,
+                    authorUid = uid,
+                    authorScreenName = authorScreenName.trim().take(100),
+                    authorInitials = authorInitials.trim().take(4).ifBlank { "EM" },
+                    authorPhotoData = authorPhotoData,
+                    caption = caption.trim().take(1500),
+                    imageIds = uploadedImageIds.toList(),
+                    aspectRatio = firstRatio,
+                    createdAt = Timestamp.now()
+                )
+            )
         } catch (e: CancellationException) {
             uploadedImageIds.forEach { imageId ->
                 runCatching { client.delete("community_images", mapOf("id" to "eq.$imageId")) }
