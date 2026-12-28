@@ -53,12 +53,15 @@ class AppUpdateManager(private val context: Context) {
         get() = File(File(context.cacheDir, "updates"), "EMPYR-CONNECT.apk")
 
     suspend fun checkForUpdate(): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        val connection = (URL(MANIFEST_URL).openConnection() as HttpURLConnection).apply {
+        // Stable release asset names can be cached by GitHub/CDN; bypass that cache on every check.
+        val manifestUrl = URL("$MANIFEST_URL?refresh=${System.currentTimeMillis()}")
+        val connection = (manifestUrl.openConnection() as HttpURLConnection).apply {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             instanceFollowRedirects = true
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("Cache-Control", "no-cache")
+            setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+            setRequestProperty("Pragma", "no-cache")
             useCaches = false
         }
         try {
