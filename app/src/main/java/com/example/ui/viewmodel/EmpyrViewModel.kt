@@ -546,12 +546,30 @@ class EmpyrViewModel(
     fun observeComments(postId: String): Flow<List<CommunityComment>> =
         socialRepository.observeComments(currentUserId, postId)
 
-    fun addComment(post: CommunityPost, body: String) {
-        runAction("Comment posted.") {
-            socialRepository.addComment(
+    fun addComment(post: CommunityPost, body: String, onDone: (Result<CommunityComment>) -> Unit) {
+        viewModelScope.launch {
+            val result = socialRepository.addComment(
                 post, currentMemberName(), currentMemberInitials(),
                 (userProfile.value as? UiState.Success)?.data?.photoData, body
             )
+            result.onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+            onDone(result)
+        }
+    }
+
+    fun editOwnComment(comment: CommunityComment, body: String, onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            val result = socialRepository.editOwnComment(comment, body)
+            result.onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+            onDone(result)
+        }
+    }
+
+    fun deleteOwnComment(comment: CommunityComment, onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            val result = socialRepository.deleteOwnComment(comment)
+            result.onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+            onDone(result)
         }
     }
 
