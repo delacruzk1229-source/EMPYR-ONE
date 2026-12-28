@@ -749,6 +749,7 @@ private fun AuthenticatedEmpyrShell(
                                     2 -> if (isApprovedMember) {
                                         MessagingInboxScreen(
                                             currentUserId = currentUserId,
+                                            currentUserPhotoData = (profileState as? UiState.Success)?.data?.photoData,
                                             conversationsState = conversationsState,
                                             directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
                                             isRefreshing = isRefreshing,
@@ -940,6 +941,7 @@ private fun AuthenticatedEmpyrShell(
                             } else {
                                 MessagingInboxScreen(
                                     currentUserId = currentUserId,
+                                            currentUserPhotoData = (profileState as? UiState.Success)?.data?.photoData,
                                     conversationsState = conversationsState,
                                     directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
                                     isRefreshing = isRefreshing,
@@ -995,6 +997,7 @@ private fun AuthenticatedEmpyrShell(
                                     ChatDetailScreen(
                                         conversation = activeConv,
                                         currentUserId = currentUserId,
+                                        currentUserPhotoData = (profileState as? UiState.Success)?.data?.photoData,
                                         directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
                                         observeMessages = viewModel::observeMessages,
                                         observeMessagesLoaded = viewModel::observeMessagesLoaded,
