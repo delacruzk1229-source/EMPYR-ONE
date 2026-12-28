@@ -503,7 +503,7 @@ class EmpyrViewModel(
         caption: String,
         images: List<Pair<String, Float>>,
         onProgress: (Int) -> Unit,
-        onDone: (Result<Unit>) -> Unit
+        onDone: (Result<CommunityPost>) -> Unit
     ) {
         viewModelScope.launch {
             _isBusy.value = true
