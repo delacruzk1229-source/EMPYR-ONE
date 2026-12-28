@@ -27,12 +27,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -45,6 +47,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,11 +77,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.CommunityComment
 import com.example.data.CommunityImage
 import com.example.data.CommunityPost
+import com.example.data.DirectoryMember
 import com.example.data.OFFICIAL_STARSHIP_NAME
 import com.example.data.UiState
 import com.example.ui.components.EmpyrErrorBanner
@@ -102,6 +107,8 @@ import java.util.Locale
 fun CommunityFeedScreen(
     postsState: UiState<List<CommunityPost>>,
     currentUserId: String,
+    currentUserPhotoData: String? = null,
+    directoryMembers: List<DirectoryMember> = emptyList(),
     isApprovedMember: Boolean,
     isAdmin: Boolean,
     isRefreshing: Boolean,
@@ -126,7 +133,12 @@ fun CommunityFeedScreen(
     var uploadCaption by remember { mutableStateOf("") }
     var shareThoughts by remember { mutableStateOf("") }
     var isUploading by remember { mutableStateOf(false) }
+    var uploadProgress by remember { mutableStateOf(0) }
     var uploadError by remember { mutableStateOf<String?>(null) }
+    var awaitingNewPost by remember { mutableStateOf(false) }
+    var previousTopPostId by remember { mutableStateOf<String?>(null) }
+    var deletePostTarget by remember { mutableStateOf<CommunityPost?>(null) }
+    val feedListState = rememberLazyListState()
 
     var editingPost by remember { mutableStateOf<CommunityPost?>(null) }
     var editCaption by remember { mutableStateOf("") }
@@ -151,6 +163,7 @@ fun CommunityFeedScreen(
                 }
                 if (compressed.isNotEmpty()) {
                     draftImages = compressed
+                    uploadCaption = shareThoughts
                     showUploadDialog = true
                 }
             }
@@ -166,24 +179,45 @@ fun CommunityFeedScreen(
         }
     }
 
+    fun publishPost(caption: String, images: List<Pair<String, Float>>, onSuccess: () -> Unit) {
+        isUploading = true
+        uploadProgress = 1
+        uploadError = null
+        previousTopPostId = allPosts.firstOrNull()?.id
+        awaitingNewPost = true
+        filter = "LATEST"
+        onCreatePost(caption, images, { percent -> uploadProgress = percent.coerceIn(1, 100) }) { result ->
+            isUploading = false
+            result.fold(
+                onSuccess = { uploadProgress = 100; onSuccess() },
+                onFailure = { awaitingNewPost = false; uploadError = it.message ?: "Post failed." }
+            )
+        }
+    }
+
+    LaunchedEffect(allPosts.firstOrNull()?.id, awaitingNewPost) {
+        val latestId = allPosts.firstOrNull()?.id
+        if (awaitingNewPost && latestId != null && latestId != previousTopPostId) {
+            feedListState.animateScrollToItem(0)
+            awaitingNewPost = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(cs.background)
     ) {
         EmpyrTopBar(
-            title = "Feed",
-            subtitle = "EMPYR INTERNATIONAL photo feed",
+            title = "Feeds",
+            subtitle = "EMPYR INTERNATIONAL community feed",
             trailing = {
                 if (isApprovedMember) {
                     IconButton(onClick = {
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        uploadCaption = shareThoughts
+                        showUploadDialog = true
                     }) {
-                        Icon(
-                            Icons.Default.AddPhotoAlternate,
-                            contentDescription = "Upload photo",
-                            tint = empyrGoldTextColor()
-                        )
+                        Icon(Icons.Default.Edit, contentDescription = "Create a post", tint = empyrGoldTextColor())
                     }
                 }
             }
@@ -205,7 +239,7 @@ fun CommunityFeedScreen(
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf("LATEST" to "Latest", "MOST_LIKED" to "Most Liked", "MINE" to "My Posts").forEach { (id, label) ->
+            listOf("LATEST" to "LATEST", "MOST_LIKED" to "MOST LIKED", "MINE" to "MY POST").forEach { (id, label) ->
                 FilterChip(
                     modifier = Modifier.weight(1f),
                     selected = filter == id,
@@ -216,7 +250,7 @@ fun CommunityFeedScreen(
                             maxLines = 1,
                             softWrap = false,
                             textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         )
                     }
                 )
@@ -247,17 +281,19 @@ fun CommunityFeedScreen(
                     Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Add photo", tint = empyrGoldTextColor())
                 }
                 TextButton(
-                    enabled = shareThoughts.isNotBlank(),
+                    enabled = shareThoughts.isNotBlank() && !isUploading,
                     onClick = {
                         val caption = shareThoughts.trim()
-                        onCreatePost(caption, emptyList()) { result ->
-                            result.fold(
-                                onSuccess = { shareThoughts = "" },
-                                onFailure = { uploadError = it.message ?: "Post failed." }
-                            )
-                        }
+                        publishPost(caption, emptyList()) { shareThoughts = "" }
                     }
                 ) { Text("Post", color = empyrGoldTextColor()) }
+            }
+        }
+
+        if (isUploading && !showUploadDialog) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LinearProgressIndicator(progress = uploadProgress / 100f, modifier = Modifier.fillMaxWidth(), color = empyrGoldTextColor())
+                Text("$uploadProgress%", color = empyrGoldTextColor(), style = MaterialTheme.typography.labelSmall)
             }
         }
 
@@ -312,6 +348,7 @@ fun CommunityFeedScreen(
                 }
             } else {
                 LazyColumn(
+                    state = feedListState,
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -320,7 +357,7 @@ fun CommunityFeedScreen(
                             post = post,
                             imageCache = imageCache,
                             onLoadImage = onLoadImage,
-                            canManage = post.authorUid == currentUserId || isAdmin,
+                            canManage = post.authorUid == currentUserId,
                             canInteract = isApprovedMember,
                             onLike = { onToggleLike(post) },
                             onComment = { commentPost = post },
@@ -328,7 +365,7 @@ fun CommunityFeedScreen(
                                 editingPost = post
                                 editCaption = post.caption
                             },
-                            onDelete = { onDeletePost(post.id) },
+                            onDelete = { deletePostTarget = post },
                             onOpenImage = { images, index -> fullScreenBitmaps = images; fullScreenImageIndex = index }
                         )
                     }
