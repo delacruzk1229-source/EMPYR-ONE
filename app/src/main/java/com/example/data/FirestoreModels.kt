@@ -302,7 +302,10 @@ data class CommunityComment(
     val authorInitials: String = "EM",
     val authorPhotoData: String? = null,
     val body: String = "",
-    val createdAt: Timestamp? = null
+    val createdAt: Timestamp? = null,
+    val isSending: Boolean = false,
+    val isSaving: Boolean = false,
+    val isDeleting: Boolean = false
 )
 
 @Keep
