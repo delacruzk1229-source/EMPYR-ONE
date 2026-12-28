@@ -414,7 +414,13 @@ fun CommunityFeedScreen(
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "Be the first to share a moment with the EMPYR community!",
+                        text = when {
+                            allPosts.isEmpty() -> "Be the first to share a moment with the EMPYR community!"
+                            allPosts.any { it.imageIds.isNotEmpty() } ->
+                                "Explore the moments shared by our members. Add yours to the feed!"
+                            else ->
+                                "See what’s happening in the EMPYR community. Share your moment, too!"
+                        },
                         style = MaterialTheme.typography.titleMedium.copy(fontFamily = InterFontFamily),
                         color = cs.onSurface,
                         textAlign = TextAlign.Center
