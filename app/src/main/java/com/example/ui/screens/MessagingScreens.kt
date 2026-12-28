@@ -690,15 +690,42 @@ fun ChatDetailScreen(
         }
     }
 
-    LaunchedEffect(pendingReplyScrollTarget, messagesLoaded, visibleMessages.size) {
+    LaunchedEffect(
+        pendingReplyScrollTarget, messagesLoaded, visibleMessages.size,
+        hasMoreOlderMessages, loadingOlderMessages
+    ) {
         val targetId = pendingReplyScrollTarget ?: return@LaunchedEffect
-        if (!messagesLoaded) return@LaunchedEffect
+        if (!messagesLoaded || loadingOlderMessages) return@LaunchedEffect
         val targetIndex = visibleMessages.indexOfFirst { it.id == targetId }
         if (targetIndex >= 0) {
             listState.animateScrollToItem(targetIndex + messageListOffset)
             highlightedMessageId = targetId
             kotlinx.coroutines.delay(1400)
             highlightedMessageId = null
+            pendingReplyScrollTarget = null
+        } else if (hasMoreOlderMessages) {
+            val oldest = allMessages.firstOrNull()?.createdAt?.toDate()?.toInstant()?.toString()
+            if (oldest == null) {
+                hasMoreOlderMessages = false
+            } else {
+                loadingOlderMessages = true
+                try {
+                    val older = onLoadOlderMessages(conversation.id, oldest)
+                    val existingIds = allMessages.mapTo(mutableSetOf()) { it.id }
+                    val newOlder = older.filterNot { it.id in existingIds }
+                    if (newOlder.isNotEmpty()) {
+                        olderMessages = newOlder + olderMessages
+                    } else {
+                        hasMoreOlderMessages = false
+                    }
+                    if (older.size < 100) hasMoreOlderMessages = false
+                } catch (_: Exception) {
+                    hasMoreOlderMessages = false
+                } finally {
+                    loadingOlderMessages = false
+                }
+            }
+        } else {
             pendingReplyScrollTarget = null
         }
     }
