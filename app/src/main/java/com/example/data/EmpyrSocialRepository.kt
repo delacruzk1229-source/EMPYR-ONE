@@ -976,14 +976,14 @@ class EmpyrSocialRepository(
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-    suspend fun sendMessage(conv: Conversation, senderScreenName: String, body: String, replyTo: ChatMessage? = null, mentionedNames: Map<String, String> = emptyMap()): Result<Unit> {
+    suspend fun sendMessage(conv: Conversation, senderScreenName: String, body: String, replyTo: ChatMessage? = null, mentionedNames: Map<String, String> = emptyMap(), messageId: String? = null): Result<Unit> {
         val uid = requireUserId()
         val clean = body.trim().take(2000)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
         if (replyTo != null && replyTo.conversationId != conv.id) {
             return Result.failure(IllegalArgumentException("You can only reply to a message in this conversation."))
         }
-        val msgId = "msg_${shortId()}"
+        val msgId = messageId ?: "msg_${shortId()}"
         return try {
             ensureConversationDocument(conv)
             val messagePayload = JSONObject()
