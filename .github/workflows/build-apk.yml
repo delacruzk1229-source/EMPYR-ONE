@@ -39,25 +39,24 @@ jobs:
           sudo apt-get install -y imagemagick
           mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-nodpi
           curl --fail --silent --show-error --location \
-            "https://drive.google.com/uc?export=download&id=17RFT3CXCwbkJXntYNW2LWKS8_HJE2ZGA" \
+            "https://drive.google.com/uc?export=download&id=1n1LtEh25jf6CiFCAY8NTJuU0xL1tqkmB" \
             -o /tmp/empyr-launcher-source
           file /tmp/empyr-launcher-source
           if ! file /tmp/empyr-launcher-source | grep -Eq 'JPEG image data|PNG image data'; then
             echo "::error::Google Drive did not return a supported JPEG or PNG image."
             exit 1
           fi
-          # Keep the complete source image inside Android's adaptive-icon safe zone.
-          # Android masks the outer canvas, so use generous black padding and the same
-          # padded artwork for both adaptive and legacy launcher resources.
-          convert /tmp/empyr-launcher-source -auto-orient -resize 280x280 \
-            -gravity center -background black -extent 432x432 \
-            app/src/main/res/drawable/ic_empyr_launcher_fg.png
-          convert app/src/main/res/drawable/ic_empyr_launcher_fg.png -quality 95 \
+          # Fill the launcher canvas at the normal app-icon size. Scale proportionally
+          # and center-crop only the excess needed for a square icon; do not add padding.
+          convert /tmp/empyr-launcher-source -auto-orient -resize '432x432^' \
+            -gravity center -extent 432x432 \
+            app/src/main/res/drawable/ic_empyr_connect.png
+          convert app/src/main/res/drawable/ic_empyr_connect.png -quality 95 \
             app/src/main/res/mipmap-nodpi/ic_launcher.jpg
           file app/src/main/res/drawable/ic_empyr_launcher_fg.png
           file app/src/main/res/mipmap-nodpi/ic_launcher.jpg
-          echo "Full artwork padded inside Android launcher safe zone; adaptive and legacy icons match."
-          echo "- Source: Google Drive image ID 17RFT3CXCwbkJXntYNW2LWKS8_HJE2ZGA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Artwork fills the launcher icon canvas; adaptive and legacy icons match."
+          echo "- Source: Google Drive image ID 1n1LtEh25jf6CiFCAY8NTJuU0xL1tqkmB" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore EMPYR Welcome Card background from Google Drive
         if: github.ref == 'refs/heads/supabase-android-migration'
