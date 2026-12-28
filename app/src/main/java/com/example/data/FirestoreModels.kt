@@ -302,6 +302,7 @@ data class CommunityComment(
     val authorUid: String = "",
     val authorScreenName: String = "",
     val authorInitials: String = "EM",
+    val authorPhotoData: String? = null,
     val body: String = "",
     val createdAt: Timestamp? = null
 )
