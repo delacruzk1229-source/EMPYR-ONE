@@ -24,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -98,6 +99,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
@@ -645,9 +647,9 @@ fun ChatDetailScreen(
         }.orEmpty()
     }
     var pendingImagesBase64 by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var reactingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var showAllReactionEmoji by remember { mutableStateOf(false) }
+    var optimisticReactionOverrides by remember(conversation.id) { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
     var viewingImageGroup by remember { mutableStateOf<List<String>>(emptyList()) }
     var viewingImageIndex by remember { mutableStateOf(0) }
@@ -686,6 +688,26 @@ fun ChatDetailScreen(
     var initialScrollDone by remember(conversation.id) { mutableStateOf(false) }
     var pendingReplyScrollTarget by remember(conversation.id) { mutableStateOf<String?>(null) }
     val messageScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun chooseMessageReaction(message: ChatMessage, emoji: String) {
+        val current = optimisticReactionOverrides[message.id] ?: message.reactions
+        val next = current.toMutableMap()
+        if (next[currentUserId] == emoji) next.remove(currentUserId) else next[currentUserId] = emoji
+        optimisticReactionOverrides = optimisticReactionOverrides + (message.id to next)
+        onToggleReaction(conversation, message, emoji)
+        reactingMessage = null
+        messageScope.launch {
+            kotlinx.coroutines.delay(8_000L)
+            if (optimisticReactionOverrides[message.id] == next) {
+                optimisticReactionOverrides = optimisticReactionOverrides - message.id
+            }
+        }
+    }
+    LaunchedEffect(messages) {
+        val syncedIds = optimisticReactionOverrides.keys.filter { messageId ->
+            messages.firstOrNull { it.id == messageId }?.reactions == optimisticReactionOverrides[messageId]
+        }.toSet()
+        if (syncedIds.isNotEmpty()) optimisticReactionOverrides = optimisticReactionOverrides - syncedIds
+    }
     val allMessages = remember(messages, olderMessages) {
         (olderMessages + messages)
             .distinctBy { it.id }
@@ -781,6 +803,11 @@ fun ChatDetailScreen(
             .fillMaxSize()
             .background(cs.background)
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+            .pointerInput(reactingMessage?.id, showAllReactionEmoji) {
+                detectTapGestures {
+                    if (!showAllReactionEmoji && reactingMessage != null) reactingMessage = null
+                }
+            }
     ) {
         EmpyrTopBar(
             title = headerTitle,
@@ -962,6 +989,7 @@ fun ChatDetailScreen(
                             else allMessages.filter { it.imageGroupId == msg.imageGroupId }
                         }
                         val mine = msg.senderUid == currentUserId
+                        val visibleReactions = optimisticReactionOverrides[msg.id] ?: msg.reactions
                         var swipeOffset by remember(msg.id) { mutableStateOf(0f) }
                         val animatedSwipeOffset by animateFloatAsState(targetValue = swipeOffset, label = "reply_swipe_${msg.id}")
                         val sentDate = msg.createdAt?.toDate()
@@ -1069,8 +1097,7 @@ fun ChatDetailScreen(
                                                 listOf("❤️", "😂", "😮", "😢", "👍", "🔥").forEach { emoji ->
                                                     Box(
                                                         modifier = Modifier.size(38.dp).clickable {
-                                                            onToggleReaction(conversation, msg, emoji)
-                                                            reactingMessage = null
+                                                            chooseMessageReaction(msg, emoji)
                                                         },
                                                         contentAlignment = Alignment.Center
                                                     ) {
@@ -1078,20 +1105,9 @@ fun ChatDetailScreen(
                                                     }
                                                 }
                                                 Box(
-                                                    modifier = Modifier.size(36.dp).clickable { showAllReactionEmoji = true },
+                                                    modifier = Modifier.size(42.dp).clickable { showAllReactionEmoji = true },
                                                     contentAlignment = Alignment.Center
-                                                ) { Text("＋", fontSize = 25.sp, color = cs.primary) }
-                                                if (mine) {
-                                                    Box(
-                                                        modifier = Modifier.size(34.dp).clickable {
-                                                            selectedMessage = msg
-                                                            reactingMessage = null
-                                                        },
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = cs.onSurfaceVariant)
-                                                    }
-                                                }
+                                                ) { Text("＋", fontSize = 27.sp, color = cs.primary, maxLines = 1, softWrap = false) }
                                             }
                                         }
                                     }
@@ -1211,18 +1227,18 @@ fun ChatDetailScreen(
                                     }
                                 }
                             }
-                            if (msg.reactions.isNotEmpty()) {
+                            if (visibleReactions.isNotEmpty()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (!mine) Spacer(Modifier.width(37.dp))
-                                    msg.reactions.entries.groupBy({ it.value }, { it.key }).forEach { (emoji, users) ->
+                                    visibleReactions.entries.groupBy({ it.value }, { it.key }).forEach { (emoji, users) ->
                                         val reactedByMe = currentUserId in users
                                         Surface(
                                             modifier = Modifier.padding(end = 4.dp).clickable {
-                                                onToggleReaction(conversation, msg, emoji)
+                                                chooseMessageReaction(msg, emoji)
                                             },
                                             shape = RoundedCornerShape(50),
                                             color = if (reactedByMe) EmpyrGold.copy(alpha = 0.22f) else cs.surfaceVariant,
@@ -1374,17 +1390,15 @@ fun ChatDetailScreen(
                                     EmojiPickerView(context).apply {
                                         emojiGridColumns = 8
                                         setOnEmojiPickedListener { item ->
-                                            onToggleReaction(conversation, message, item.emoji)
+                                            chooseMessageReaction(message, item.emoji)
                                             showAllReactionEmoji = false
-                                            reactingMessage = null
                                         }
                                     }
                                 },
                                 update = { picker ->
                                     picker.setOnEmojiPickedListener { item ->
-                                        onToggleReaction(conversation, message, item.emoji)
+                                        chooseMessageReaction(message, item.emoji)
                                         showAllReactionEmoji = false
-                                        reactingMessage = null
                                     }
                                 }
                             )
@@ -1392,27 +1406,6 @@ fun ChatDetailScreen(
                     }
                 }
             }
-        }
-        selectedMessage?.let { message ->
-            AlertDialog(
-                onDismissRequest = { selectedMessage = null },
-                containerColor = cs.surface,
-                title = { Text("Message options", color = cs.onSurface) },
-                text = { Text("Choose an action for this message.", color = cs.onSurfaceVariant) },
-                confirmButton = {
-                    Row {
-                        if (message.imageBase64.isNullOrBlank()) TextButton(onClick = {
-                            editingMessage = message
-                            editMessageText = message.body
-                            selectedMessage = null
-                        }) { Text("Edit") }
-                        TextButton(onClick = { deletingMessage = message; selectedMessage = null }) {
-                            Text("Delete", color = cs.error)
-                        }
-                    }
-                },
-                dismissButton = { TextButton(onClick = { selectedMessage = null }) { Text("Cancel") } }
-            )
         }
         editingMessage?.let { message ->
             AlertDialog(
