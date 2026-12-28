@@ -295,7 +295,11 @@ fun MessagingInboxScreen(
                                 val rawDisplayName = when {
                                     isGroupConversation -> conv.groupName ?: "Group Chat"
                                     isSelfConversation -> "My Notes"
-                                    else -> conv.participantNames[otherUid] ?: "Member"
+                                    else -> conv.participantNames[otherUid]
+                                        ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                                        ?: directoryMembers.firstOrNull { it.ownerUid == otherUid }
+                                            ?.publicScreenName?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                                        ?: "Member"
                                 }
                                 val displayName = rawDisplayName.takeIf {
                                     it.isNotBlank() && !it.equals("null", ignoreCase = true)
@@ -362,7 +366,9 @@ fun MessagingInboxScreen(
                                                     val rawSenderName = conv.participantNames[conv.lastSenderUid].orEmpty()
                                                     val senderName = rawSenderName.takeIf {
                                                         it.isNotBlank() && !it.equals("null", ignoreCase = true)
-                                                    } ?: "Member"
+                                                    } ?: directoryMembers.firstOrNull { it.ownerUid == conv.lastSenderUid }
+                                                        ?.publicScreenName?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                                                    ?: "Member"
                                                     if (previewText.startsWith("$senderName: ", ignoreCase = true)) previewText
                                                     else "$senderName: $previewText"
                                                 } else previewText
@@ -550,7 +556,11 @@ fun ChatDetailScreen(
     val rawHeaderTitle = when {
         isGroupConversation -> conversation.groupName ?: "Group Chat"
         isSelfConversation -> "My Notes"
-        else -> conversation.participantNames[otherUid] ?: "Member"
+        else -> conversation.participantNames[otherUid]
+            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?: directoryMembers.firstOrNull { it.ownerUid == otherUid }
+                ?.publicScreenName?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?: "Member"
     }
     val headerTitle = rawHeaderTitle.takeIf {
         it.isNotBlank() && !it.equals("null", ignoreCase = true)
