@@ -1128,10 +1128,15 @@ class EmpyrSocialRepository(
         val uid = requireUserId()
         if (message.senderUid != uid) return Result.failure(IllegalArgumentException("You can only delete your own messages."))
         return try {
-            val deleted = SupabaseRestClient(auth).delete("chat_messages",
-                mapOf("id" to "eq.${message.id}", "conversation_id" to "eq.$convId", "sender_uid" to "eq.$uid"))
-            if (deleted.length() == 0) throw IllegalStateException("Message not found or permission denied.")
-            refreshConversationPreview(convId)
+            val response = SupabaseRestClient(auth).rpc(
+                "delete_empyr_message",
+                JSONObject()
+                    .put("p_conversation_id", convId)
+                    .put("p_message_id", message.id)
+            )
+            if (!response.optBoolean("ok", false)) {
+                throw IllegalStateException("Message could not be deleted. Please try again.")
+            }
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }

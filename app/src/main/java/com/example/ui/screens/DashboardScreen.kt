@@ -191,7 +191,7 @@ fun DashboardScreen(
                         MetallicEmblem3D(size = 44.dp, showLightSweep = false, ringWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            Text(
+                            MetallicShimmerText(
                                 text = "EMPYR CONNECT",
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontFamily = CinzelFontFamily,
@@ -199,8 +199,8 @@ fun DashboardScreen(
                                     letterSpacing = 1.2.sp,
                                     fontWeight = FontWeight.Black
                                 ),
-                                color = if (dark) EmpyrGoldBright else cs.primary,
-                                maxLines = 1
+                                maxLines = 1,
+                                durationMillis = 4400
                             )
                             MetallicShimmerText(
                                 text = OFFICIAL_STARSHIP_NAME,

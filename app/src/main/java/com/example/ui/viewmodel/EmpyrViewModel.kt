@@ -1221,19 +1221,28 @@ class EmpyrViewModel(
     }
 
     fun adminCreateRecognition(
-        recipientName: String,
-        recipientMemberId: String,
+        recipients: List<UserProfile>,
         starshipName: String,
         awardTitle: String,
         category: String,
         citation: String,
         seasonLabel: String
     ) {
-        runAction("Honor conferred upon $recipientName.") {
-            repository.createRecognition(
-                recipientName, recipientMemberId, OFFICIAL_STARSHIP_NAME,
-                awardTitle, category, citation, seasonLabel, currentMemberName()
-            )
+        val recipientNames = recipients.joinToString(", ") { it.publicScreenName }
+        runAction("Honor conferred upon $recipientNames.") {
+            if (recipients.isEmpty()) {
+                Result.failure(IllegalArgumentException("Select at least one registered member."))
+            } else {
+                var result: Result<Unit> = Result.success(Unit)
+                for (recipient in recipients) {
+                    result = repository.createRecognition(
+                        recipient.publicScreenName, recipient.memberId, OFFICIAL_STARSHIP_NAME,
+                        awardTitle, category, citation, seasonLabel, currentMemberName()
+                    )
+                    if (result.isFailure) break
+                }
+                result
+            }
         }
     }
 

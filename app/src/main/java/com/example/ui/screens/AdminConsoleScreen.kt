@@ -98,7 +98,7 @@ fun AdminConsoleScreen(
     onUpdateEvent: (EmpyrEvent, String, String, String, String, String, String, Long, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
     onDeleteEvent: (EmpyrEvent) -> Unit = {},
     onCheckInRegistration: (EventRegistration) -> Unit,
-    onCreateRecognition: (String, String, String, String, String, String, String) -> Unit,
+    onCreateRecognition: (List<UserProfile>, String, String, String, String, String) -> Unit,
     onUpdateRecognition: (Recognition, String, String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onDeleteRecognition: (Recognition) -> Unit = {},
     onCreateResource: (String, String, String, String, String, String, String, String) -> Unit,
@@ -125,8 +125,13 @@ fun AdminConsoleScreen(
         return
     }
 
-    val tabs = listOf("MEMBERS", "STARSHIPS", "BROADCASTS", "EVENTS", "PORTAL", "HONORS & DOCS")
-    var selectedTab by remember(initialTab) { mutableStateOf(initialTab.takeIf { it in tabs } ?: "MEMBERS") }
+    val tabs = listOf("MEMBERS", "STARSHIPS", "BROADCASTS", "EVENTS", "PORTAL", "HONORARY")
+    var selectedTab by remember(initialTab) {
+        mutableStateOf(when (initialTab) {
+            "HONORS", "HONORS & DOCS" -> "HONORARY"
+            else -> initialTab.takeIf { it in tabs } ?: "MEMBERS"
+        })
+    }
 
     var editingMember by remember { mutableStateOf<UserProfile?>(null) }
     var editingAnnouncement by remember { mutableStateOf<Announcement?>(null) }
@@ -139,8 +144,10 @@ fun AdminConsoleScreen(
     var showCreateEvent by remember { mutableStateOf(false) }
     var showCreateRecognition by remember { mutableStateOf(false) }
     var showCreateResource by remember { mutableStateOf(false) }
+    var hiddenMemberIds by remember { mutableStateOf(emptySet<String>()) }
 
     val users = (usersState as? UiState.Success)?.data.orEmpty()
+    val visibleUsers = users.filter { it.userId !in hiddenMemberIds && it.id !in hiddenMemberIds }
     val starships = (starshipsState as? UiState.Success)?.data.orEmpty()
     val announcements = (announcementsState as? UiState.Success)?.data.orEmpty()
     val events = (eventsState as? UiState.Success)?.data.orEmpty()
@@ -164,15 +171,12 @@ fun AdminConsoleScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = "Quick Actions")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedGoldButton(text = "Broadcast", icon = Icons.Default.Add, onClick = { showPublishAnnouncement = true }, modifier = Modifier.fillMaxWidth())
+                    OutlinedGoldButton(text = "Broadcast", icon = Icons.Default.Add, onClick = { showPublishAnnouncement = true }, modifier = Modifier.weight(1f).height(56.dp))
+                    OutlinedGoldButton(text = "New Event", icon = Icons.Default.Add, onClick = { showCreateEvent = true }, modifier = Modifier.weight(1f).height(56.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedGoldButton(text = "New Starship", icon = Icons.Default.Add, onClick = { showCreateStarship = true }, modifier = Modifier.weight(1f))
-                    OutlinedGoldButton(text = "New Event", icon = Icons.Default.Add, onClick = { showCreateEvent = true }, modifier = Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedGoldButton(text = "Recognition", icon = Icons.Default.Add, onClick = { showCreateRecognition = true }, modifier = Modifier.weight(1f))
-                    OutlinedGoldButton(text = "Publish Resource", icon = Icons.Default.Add, onClick = { showCreateResource = true }, modifier = Modifier.weight(1f))
+                    OutlinedGoldButton(text = "Recognition", icon = Icons.Default.Add, onClick = { showCreateRecognition = true }, modifier = Modifier.weight(1f).height(56.dp))
+                    OutlinedGoldButton(text = "Publish Resource", icon = Icons.Default.Add, onClick = { showCreateResource = true }, modifier = Modifier.weight(1f).height(56.dp))
                 }
             }
         }
@@ -217,11 +221,11 @@ fun AdminConsoleScreen(
         ) {
             when (selectedTab) {
                 "MEMBERS" -> {
-                    item { SectionHeader(title = "Registered Accounts (${users.size})") }
-                    if (users.isEmpty()) {
+                    item { SectionHeader(title = "Registered Accounts (${visibleUsers.size})") }
+                    if (visibleUsers.isEmpty()) {
                         item { Text("No registered accounts loaded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     } else {
-                        items(users, key = { it.id }) { member ->
+                        items(visibleUsers, key = { it.id }) { member ->
                             EmpyrSurfaceCard(featured = member.membershipStatus == "PENDING") {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -252,6 +256,14 @@ fun AdminConsoleScreen(
                 }
 
                 "STARSHIPS" -> {
+                    item {
+                        MetallicGoldButton(
+                            text = "Create New Starship",
+                            icon = Icons.Default.Add,
+                            onClick = { showCreateStarship = true },
+                            modifier = Modifier.fillMaxWidth().testTag("admin_new_starship_btn")
+                        )
+                    }
                     items(starships, key = { it.id }) { ship ->
                         EmpyrSurfaceCard {
                             Row(
@@ -387,7 +399,7 @@ fun AdminConsoleScreen(
                     }
                 }
 
-                "HONORS & DOCS" -> {
+                "HONORARY" -> {
                     item {
                         EmpyrSurfaceCard(featured = false) {
                             SectionHeader(title = "Recognition & Governance")
@@ -446,7 +458,8 @@ fun AdminConsoleScreen(
                 onUpdateMember(member, status, tier, shipId, shipName, pos, role)
                 editingMember = null
             },
-            onDeleteMember = onDeleteMember
+            onDeleteMember = onDeleteMember,
+            onHideMemberFromList = { member -> hiddenMemberIds = hiddenMemberIds + member.userId.ifBlank { member.id } }
         )
     }
 
@@ -496,13 +509,22 @@ fun AdminConsoleScreen(
 
     if (showCreateRecognition) {
         CreateRecognitionDialog(
+            members = visibleUsers,
             starships = starships,
             initial = editingRecognition,
             onDismiss = { showCreateRecognition = false; editingRecognition = null },
-            onCreate = { recipient, mId, ship, award, cat, cit, season ->
+            onCreate = { recipients, ship, award, cat, cit, season ->
                 val existing = editingRecognition
-                if (existing == null) onCreateRecognition(recipient, mId, ship, award, cat, cit, season)
-                else onUpdateRecognition(existing, recipient, mId, ship, award, cat, cit, season)
+                if (existing == null) {
+                    onCreateRecognition(recipients, ship, award, cat, cit, season)
+                } else {
+                    val firstRecipient = recipients.firstOrNull()
+                    if (firstRecipient != null) {
+                        onUpdateRecognition(existing, firstRecipient.publicScreenName, firstRecipient.memberId, ship, award, cat, cit, season)
+                        val additionalRecipients = recipients.drop(1)
+                        if (additionalRecipients.isNotEmpty()) onCreateRecognition(additionalRecipients, ship, award, cat, cit, season)
+                    }
+                }
                 showCreateRecognition = false
                 editingRecognition = null
             }

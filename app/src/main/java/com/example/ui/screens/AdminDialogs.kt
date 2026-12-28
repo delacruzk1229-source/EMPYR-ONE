@@ -74,7 +74,8 @@ fun ManageMemberDialog(
     starships: List<Starship>,
     onDismiss: () -> Unit,
     onSave: (status: String, tier: String, starshipId: String, starshipName: String, position: String, role: String) -> Unit,
-    onDeleteMember: (UserProfile) -> Unit = {}
+    onDeleteMember: (UserProfile) -> Unit = {},
+    onHideMemberFromList: (UserProfile) -> Unit = {}
 ) {
     val statuses = listOf("PENDING", "ACTIVE", "HONORARY", "SUSPENDED")
     val tiers = listOf("APPLICANT", "MEMBER", "OFFICER", "ADMIN", "COMMANDER", "CO-FOUNDER", "FOUNDER")
@@ -88,6 +89,7 @@ fun ManageMemberDialog(
     var position by remember { mutableStateOf(member.position) }
     var showSuspendConfirmation by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var showHideConfirmation by remember { mutableStateOf(false) }
 
     val selectedShipName = starships.firstOrNull { it.id == selectedShipId }?.name ?: member.starshipName
 
@@ -148,8 +150,17 @@ fun ManageMemberDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (!isFounderAdmin) {
-                    TextButton(onClick = { showDeleteConfirmation = true }) {
-                        Text("REVOKE MEMBER ACCESS", color = MaterialTheme.colorScheme.error)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showHideConfirmation = true }) {
+                            Text("DELETE MEMBER", color = MaterialTheme.colorScheme.error)
+                        }
+                        TextButton(onClick = { showDeleteConfirmation = true }) {
+                            Text("REVOKE MEMBER ACCESS", color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }
@@ -174,6 +185,32 @@ fun ManageMemberDialog(
             TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) }
         }
     )
+
+    if (showHideConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showHideConfirmation = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Remove Member from List?", color = MaterialTheme.colorScheme.onSurface) },
+            text = {
+                Text(
+                    "This only removes ${member.publicScreenName} from the displayed Admin Command member list on this screen. It does not delete or change the account, profile, database records, or login access.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showHideConfirmation = false
+                    onHideMemberFromList(member)
+                    onDismiss()
+                }) { Text("DELETE FROM LIST", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showHideConfirmation = false }) {
+                    Text("CANCEL", color = empyrGoldTextColor())
+                }
+            }
+        )
+    }
 
     if (showDeleteConfirmation) {
         AlertDialog(
@@ -431,13 +468,20 @@ fun CreateEventDialog(
 
 @Composable
 fun CreateRecognitionDialog(
+    members: List<UserProfile>,
     starships: List<Starship>,
     initial: Recognition? = null,
     onDismiss: () -> Unit,
-    onCreate: (recipient: String, memberId: String, shipName: String, awardTitle: String, category: String, citation: String, season: String) -> Unit
+    onCreate: (recipients: List<UserProfile>, shipName: String, awardTitle: String, category: String, citation: String, season: String) -> Unit
 ) {
-    var recipient by remember(initial?.id) { mutableStateOf(initial?.recipientName.orEmpty()) }
-    var memberId by remember(initial?.id) { mutableStateOf(initial?.recipientMemberId ?: "EMP-2026-") }
+    var selectedMemberIds by remember(initial?.id, members) {
+        mutableStateOf(
+            initial?.let { record ->
+                members.filter { it.memberId == record.recipientMemberId || it.publicScreenName.equals(record.recipientName, ignoreCase = true) }
+                    .map { it.userId.ifBlank { it.id } }.toSet()
+            }.orEmpty()
+        )
+    }
     var shipName by remember(initial?.id) { mutableStateOf(initial?.starshipName ?: starships.firstOrNull()?.name ?: "Aurelia Vanguard") }
     var awardTitle by remember(initial?.id) { mutableStateOf(initial?.awardTitle.orEmpty()) }
     var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "EXCELLENCE") }
@@ -454,8 +498,24 @@ fun CreateRecognitionDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(awardTitle, { awardTitle = it }, label = { Text("Award Title") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(recipient, { recipient = it }, label = { Text("Recipient Name") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(memberId, { memberId = it }, label = { Text("Member ID") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
+                Text("MEMBERS — SELECT ONE OR MORE", color = empyrGoldTextColor())
+                Text("Choose registered members as recipients. Tap again to unselect.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (members.isEmpty()) {
+                    Text("No registered members are currently available.", color = MaterialTheme.colorScheme.error)
+                } else {
+                    members.forEach { member ->
+                        val memberKey = member.userId.ifBlank { member.id }
+                        FilterChip(
+                            selected = memberKey in selectedMemberIds,
+                            onClick = {
+                                selectedMemberIds = if (memberKey in selectedMemberIds) selectedMemberIds - memberKey else selectedMemberIds + memberKey
+                            },
+                            label = { Text("${member.publicScreenName} • ${member.memberId}", maxLines = 1) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Text("${selectedMemberIds.size} selected", color = empyrGoldTextColor(), style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(shipName, { shipName = it }, label = { Text("Starship") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(season, { season = it }, label = { Text("Season") }, singleLine = true, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(citation, { citation = it }, label = { Text("Citation") }, maxLines = 3, colors = adminFieldColors(), modifier = Modifier.fillMaxWidth())
@@ -465,8 +525,11 @@ fun CreateRecognitionDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = awardTitle.trim().length >= 2 && recipient.isNotBlank(),
-                onClick = { onCreate(recipient, memberId, shipName, awardTitle, category, citation, season) }
+                enabled = awardTitle.trim().length >= 2 && members.any { (it.userId.ifBlank { it.id }) in selectedMemberIds },
+                onClick = {
+                    val recipients = members.filter { (it.userId.ifBlank { it.id }) in selectedMemberIds }
+                    onCreate(recipients, shipName, awardTitle, category, citation, season)
+                }
             ) { Text(if (initial == null) "CONFER" else "SAVE CHANGES", color = empyrGoldTextColor()) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = EmpyrUrgent) } }
