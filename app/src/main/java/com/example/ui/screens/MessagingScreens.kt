@@ -137,6 +137,22 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 
+@Composable
+private fun ComposerOverlayVisibility(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn() + scaleIn(initialScale = 0.94f),
+        exit = fadeOut() + scaleOut(targetScale = 0.96f)
+    ) {
+        content()
+    }
+}
+
 private fun buildMentionAnnotatedText(body: String, mentionedNames: Map<String, String>): AnnotatedString {
     val ranges = mentionedNames.values.distinct().flatMap { name ->
         if (name.isBlank()) emptyList()
@@ -1736,8 +1752,10 @@ fun ChatDetailScreen(
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message", tint = if (draft.isNotBlank() || pendingImagesBase64.isNotEmpty()) (if (dark) EmpyrGoldBright else cs.primary) else cs.onSurfaceVariant)
             }
             }
-            AnimatedVisibility(
+            ComposerOverlayVisibility(
                 visible = reactingMessage != null && !showAllReactionEmoji,
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 14.dp).zIndex(3f)
+            ) {
                 modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 14.dp).zIndex(3f),
                 enter = fadeIn() + scaleIn(initialScale = 0.94f),
                 exit = fadeOut() + scaleOut(targetScale = 0.96f)
