@@ -39,7 +39,7 @@ jobs:
           sudo apt-get install -y imagemagick
           mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-nodpi
           curl --fail --silent --show-error --location \
-            "https://drive.google.com/uc?export=download&id=1Jt03lkhaFhWF7ilDkAJozPOkLLQRShDY" \
+            "https://drive.google.com/uc?export=download&id=17RFT3CXCwbkJXntYNW2LWKS8_HJE2ZGA" \
             -o /tmp/empyr-launcher-source
           file /tmp/empyr-launcher-source
           if ! file /tmp/empyr-launcher-source | grep -Eq 'JPEG image data|PNG image data'; then
@@ -57,7 +57,7 @@ jobs:
           file app/src/main/res/drawable/ic_empyr_launcher_fg.png
           file app/src/main/res/mipmap-nodpi/ic_launcher.jpg
           echo "Full artwork padded inside Android launcher safe zone; adaptive and legacy icons match."
-          echo "- Source: Google Drive image ID 1Jt03lkhaFhWF7ilDkAJozPOkLLQRShDY" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Source: Google Drive image ID 17RFT3CXCwbkJXntYNW2LWKS8_HJE2ZGA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify migration branch build source
         if: github.ref == 'refs/heads/supabase-android-migration'
