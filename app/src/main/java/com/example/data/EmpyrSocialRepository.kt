@@ -890,6 +890,19 @@ class EmpyrSocialRepository(
             Result.failure(e)
         }
     }
+    suspend fun openOrCreateSelfConversation(): Result<String> {
+        return try {
+            val uid = requireUserId()
+            val conversationId = "self_${uid.take(123)}"
+            SupabaseProfileSync.ensureDirectConversation(auth, conversationId, listOf(uid)).getOrThrow()
+            Result.success(conversationId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun addGroupMembers(convId: String, members: List<DirectoryMember>): Result<Unit> {
         val uid = requireUserId()
         val additions = members.filter { it.ownerUid.isNotBlank() && it.ownerUid != uid }.distinctBy { it.ownerUid }
