@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.graphicsLayer
 import android.graphics.PathMeasure
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -190,11 +191,21 @@ private fun IconOutlineShine(
     modifier: Modifier = Modifier
 ) {
     val paths = remember(imageVector) {
-        imageVector.root.children.filterIsInstance<VectorPath>().mapNotNull { vectorPath ->
-            runCatching {
-                PathParser().addPathNodes(vectorPath.pathData).toPath()
-            }.getOrNull()
+        fun collectPaths(node: Any): List<androidx.compose.ui.graphics.Path> {
+            if (node is VectorPath) {
+                return listOfNotNull(
+                    runCatching { PathParser().addPathNodes(node.pathData).toPath() }.getOrNull()
+                )
+            }
+            val childField = node.javaClass.declaredFields.firstOrNull {
+                java.util.List::class.java.isAssignableFrom(it.type)
+            } ?: return emptyList()
+            return runCatching {
+                childField.isAccessible = true
+                (childField.get(node) as? List<*>)?.filterNotNull()?.flatMap(::collectPaths).orEmpty()
+            }.getOrDefault(emptyList())
         }
+        collectPaths(imageVector.root)
     }
     Canvas(modifier = modifier) {
         val scaleX = size.width / imageVector.viewportWidth
