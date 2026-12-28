@@ -187,7 +187,7 @@ fun CommunityFeedScreen(
     // Keep that authoritative order instead of sorting by client-parsed timestamps:
     // rows whose timestamp cannot be parsed would otherwise jump to the bottom
     // when the realtime refresh replaces the optimistic post.
-    LaunchedEffect(serverPosts) {
+    LaunchedEffect(serverPosts, optimisticCommentCounts) {
         val confirmedIds = optimisticLikeStates.filter { (postId, optimistic) ->
             val serverPost = serverPosts.firstOrNull { it.id == postId }
             serverPost != null &&
@@ -789,12 +789,6 @@ fun CommunityFeedScreen(
                                 onSuccess = {
                                     hiddenCommentIds = hiddenCommentIds + target.id
                                     optimisticComments = optimisticComments.filterNot { it.id == target.id }
-                                    val currentCount = maxOf(
-                                        optimisticCommentCounts[post.id] ?: post.commentsCount,
-                                        post.commentsCount
-                                    )
-                                    optimisticCommentCounts = optimisticCommentCounts +
-                                        (post.id to (currentCount - 1L).coerceAtLeast(0L))
                                 },
                                 onFailure = {
                                     optimisticComments = optimisticComments.filterNot { it.id == target.id }
