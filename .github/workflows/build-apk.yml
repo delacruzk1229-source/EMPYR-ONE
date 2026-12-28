@@ -136,8 +136,11 @@ jobs:
           fi
 
       - name: Rename APK
+        id: apk
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk EMPYR-CONNECT.apk
+          APK_SHA256=$(sha256sum EMPYR-CONNECT.apk | awk '{print $1}')
+          echo "sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           ls -lh EMPYR-CONNECT.apk
 
       - name: Generate in-app update manifest
@@ -182,3 +185,24 @@ jobs:
           fail_on_unmatched_files: true
           prerelease: true
           make_latest: false
+
+      - name: Verify published in-app update manifest
+        if: github.ref == 'refs/heads/supabase-android-migration'
+        env:
+          EXPECTED_VERSION_CODE: ${{ github.run_number }}
+          EXPECTED_SHA256: ${{ steps.apk.outputs.sha256 }}
+        run: |
+          PUBLISHED_MANIFEST=$(curl --fail --silent --show-error --location \
+            "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/migration-test/update.json?verify=$(date +%s%N)")
+          echo "$PUBLISHED_MANIFEST" | jq .
+          ACTUAL_VERSION=$(echo "$PUBLISHED_MANIFEST" | jq -r '.versionCode')
+          ACTUAL_SHA=$(echo "$PUBLISHED_MANIFEST" | jq -r '.sha256')
+          if [ "$ACTUAL_VERSION" != "$EXPECTED_VERSION_CODE" ]; then
+            echo "::error::Published manifest version $ACTUAL_VERSION does not match build $EXPECTED_VERSION_CODE."
+            exit 1
+          fi
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA256" ]; then
+            echo "::error::Published manifest checksum does not match this build's APK."
+            exit 1
+          fi
+          echo "In-app update manifest verified for version $ACTUAL_VERSION."
