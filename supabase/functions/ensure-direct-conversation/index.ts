@@ -27,9 +27,17 @@ Deno.serve(async (req: Request) => {
     const participantUids = Array.isArray(body?.participantUids)
       ? body.participantUids.filter((v: unknown): v is string => typeof v === "string").map((v: string) => v.trim())
       : [];
+    const selfIdDigest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(creatorUid),
+    );
+    const selfIdSuffix = Array.from(new Uint8Array(selfIdDigest))
+      .slice(0, 16)
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
     const isSelfChat = participantUids.length === 1 &&
       participantUids[0] === creatorUid &&
-      conversationId === `self_${creatorUid.slice(0, 123)}`;
+      conversationId === `self_${selfIdSuffix}`;
     const isDirectChat = /^conv_[A-Za-z0-9_-]{1,120}$/.test(conversationId) &&
       participantUids.length === 2 && new Set(participantUids).size === 2 &&
       participantUids.includes(creatorUid);
