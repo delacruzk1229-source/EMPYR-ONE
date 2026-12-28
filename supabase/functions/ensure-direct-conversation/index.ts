@@ -98,6 +98,34 @@ Deno.serve(async (req: Request) => {
             existingUids.length !== 1 || existingUids[0] !== creatorUid) {
           return json({ error: "Personal chat ID is already in use" }, 409);
         }
+        const existingPayload = existing?.payload && typeof existing.payload === "object"
+          ? existing.payload
+          : {};
+        const restoredPayload = {
+          ...existingPayload,
+          deletedFor: Array.isArray(existingPayload.deletedFor)
+            ? existingPayload.deletedFor.filter((uid: unknown) => uid !== creatorUid)
+            : [],
+          archivedFor: Array.isArray(existingPayload.archivedFor)
+            ? existingPayload.archivedFor.filter((uid: unknown) => uid !== creatorUid)
+            : [],
+        };
+        const restoreUrl = new URL(`${url}/rest/v1/conversations`);
+        restoreUrl.searchParams.set("id", `eq.${conversationId}`);
+        const restoreResponse = await fetch(restoreUrl, {
+          method: "PATCH",
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            "Content-Profile": "empyr_app",
+            "Prefer": "return=minimal",
+          },
+          body: JSON.stringify({ payload: restoredPayload, updated_at: new Date().toISOString() }),
+        });
+        if (!restoreResponse.ok) {
+          return json({ error: "Personal chat could not be restored" }, 502);
+        }
       } else {
         const createResponse = await fetch(`${url}/rest/v1/conversations`, {
           method: "POST",
@@ -146,6 +174,23 @@ Deno.serve(async (req: Request) => {
       if (!participantResponse.ok) {
         console.error("Personal chat participant setup failed", participantResponse.status);
         return json({ error: "Personal chat could not be prepared" }, 502);
+      }
+      const restoreParticipantUrl = new URL(`${url}/rest/v1/conversation_participants`);
+      restoreParticipantUrl.searchParams.set("conversation_id", `eq.${conversationId}`);
+      restoreParticipantUrl.searchParams.set("user_id", `eq.${creatorUid}`);
+      const restoreParticipantResponse = await fetch(restoreParticipantUrl, {
+        method: "PATCH",
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+          "Content-Profile": "empyr_app",
+          "Prefer": "return=minimal",
+        },
+        body: JSON.stringify({ deleted_for: false, archived: false }),
+      });
+      if (!restoreParticipantResponse.ok) {
+        return json({ error: "Personal chat could not be restored" }, 502);
       }
       return json({ ok: true, conversationId });
     }
