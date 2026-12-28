@@ -59,6 +59,25 @@ jobs:
           echo "Full artwork padded inside Android launcher safe zone; adaptive and legacy icons match."
           echo "- Source: Google Drive image ID 17RFT3CXCwbkJXntYNW2LWKS8_HJE2ZGA" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Restore EMPYR Welcome Card background from Google Drive
+        if: github.ref == 'refs/heads/supabase-android-migration'
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            "https://drive.google.com/uc?export=download&id=1FxmKBwuhUTWANkaCZuR3ZUPjIMFP19K2" \
+            -o /tmp/empyr-welcome-card-source
+          file /tmp/empyr-welcome-card-source
+          if ! file /tmp/empyr-welcome-card-source | grep -Eq 'JPEG image data|PNG image data|Web/P image'; then
+            echo "::error::Google Drive did not return a supported image."
+            exit 1
+          fi
+          mkdir -p app/src/main/res/drawable
+          # Convert without cropping or stretching so the complete supplied artwork is preserved.
+          convert /tmp/empyr-welcome-card-source -auto-orient -strip -quality 94 \
+            app/src/main/res/drawable/img_empyr_hero.jpg
+          file app/src/main/res/drawable/img_empyr_hero.jpg
+          echo "- Welcome Card background restored from Google Drive file 1FxmKBwuhUTWANkaCZuR3ZUPjIMFP19K2 (full image preserved)." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Verify migration branch build source
         if: github.ref == 'refs/heads/supabase-android-migration'
         run: |
