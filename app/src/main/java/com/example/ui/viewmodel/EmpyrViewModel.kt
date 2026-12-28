@@ -392,23 +392,21 @@ class EmpyrViewModel(
     }
 
     fun setThemeMode(mode: String) {
-        viewModelScope.launch {
-            val current = preferences.value
+        val current = preferences.value
+        runAction("Theme preference saved.") {
             socialRepository.savePreferences(current.copy(themeMode = mode))
         }
     }
 
     fun selectTimeZone(tzId: String) {
-        _timeZoneId.value = tzId
-        viewModelScope.launch {
+        runAction("Time zone updated.", onSuccess = { _timeZoneId.value = tzId }) {
             socialRepository.savePreferences(preferences.value.copy(timeZoneId = tzId))
         }
     }
 
     fun selectReminderMinutes(minutes: Long) {
-        viewModelScope.launch {
+        runAction("Calendar reminder set to $minutes minutes before.") {
             socialRepository.savePreferences(preferences.value.copy(calendarReminderMinutes = minutes))
-            _statusMessage.tryEmit("Calendar reminder set to $minutes minutes before.")
         }
     }
 
@@ -886,13 +884,27 @@ class EmpyrViewModel(
         }
     }
 
-    private fun runAction(successMessage: String, block: suspend () -> Result<*>) {
+    private fun runAction(
+        successMessage: String,
+        onSuccess: () -> Unit = {},
+        block: suspend () -> Result<*>
+    ) {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = block()
-            _isBusy.value = false
+            val result = try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                _isBusy.value = false
+            }
             result.fold(
-                onSuccess = { _statusMessage.tryEmit(successMessage) },
+                onSuccess = {
+                    onSuccess()
+                    _statusMessage.tryEmit(successMessage)
+                },
                 onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
             )
         }
