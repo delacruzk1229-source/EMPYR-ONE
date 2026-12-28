@@ -373,7 +373,7 @@ class EmpyrViewModel(
     }
 
     fun submitOwnNameChange(field: String, requestedValue: String) {
-        val direct = canEditOwnFullNameWithoutLimit.value || canApproveNameChanges.value
+        val direct = canEditOwnFullNameWithoutLimit.value
         runAction(if (direct) "Name updated." else "Name change request sent for leadership approval.") {
             repository.submitOwnNameChange(field, requestedValue, currentMemberName(), direct)
         }
