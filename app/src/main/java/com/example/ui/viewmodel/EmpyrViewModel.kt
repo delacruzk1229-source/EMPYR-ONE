@@ -32,6 +32,7 @@ import com.example.data.friendlyDataSourceMessage
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -98,6 +99,8 @@ class EmpyrViewModel(
     // Local-only DM drafts are never written to Supabase until the first message is sent.
     private val draftConversations = mutableMapOf<String, Conversation>()
     private val pendingChatMessages = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
+    private val selfConversationId = MutableStateFlow<String?>(null)
+    private var selfConversationPreparation: Job? = null
 
     private val isAdminDocState: StateFlow<Boolean> = repository.observeIsAdminDoc(currentUserId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
@@ -222,6 +225,13 @@ class EmpyrViewModel(
                 if (savedPreferences.timeZoneId.isNotBlank()) {
                     _timeZoneId.value = savedPreferences.timeZoneId
                 }
+            }
+        }
+        // Prepare the personal notes conversation in the background as soon as the
+        // account is approved, so tapping My Notes can navigate without a network wait.
+        viewModelScope.launch {
+            isApprovedMember.collect { approved ->
+                if (approved) prepareSelfConversation()
             }
         }
         viewModelScope.launch {
@@ -505,12 +515,39 @@ class EmpyrViewModel(
         }
     }
 
-    fun openSelfConversation(onReady: (String) -> Unit) {
-        viewModelScope.launch {
-            socialRepository.openOrCreateSelfConversation()
-                .onSuccess(onReady)
-                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+    private fun prepareSelfConversation(onReady: ((String) -> Unit)? = null) {
+        selfConversationId.value?.let { readyId ->
+            onReady?.invoke(readyId)
+            return
         }
+
+        val activePreparation = selfConversationPreparation
+        if (activePreparation?.isActive == true) {
+            if (onReady != null) {
+                viewModelScope.launch {
+                    activePreparation.join()
+                    val readyId = selfConversationId.value
+                    if (readyId != null) onReady(readyId) else prepareSelfConversation(onReady)
+                }
+            }
+            return
+        }
+
+        selfConversationPreparation = viewModelScope.launch {
+            socialRepository.openOrCreateSelfConversation()
+                .onSuccess { convId ->
+                    selfConversationId.value = convId
+                    onReady?.invoke(convId)
+                }
+                .onFailure { error ->
+                    if (onReady != null) _statusMessage.tryEmit(friendlyDataSourceMessage(error))
+                }
+        }
+    }
+
+    fun openSelfConversation(onReady: (String) -> Unit) {
+        // Normally this is already prepared in the background; the callback is immediate.
+        prepareSelfConversation(onReady)
     }
 
     fun createGroupConversation(
