@@ -1106,24 +1106,24 @@ fun ChatDetailScreen(
                                             shadowElevation = 8.dp
                                         ) {
                                             Row(
-                                                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 7.dp, vertical = 5.dp),
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                horizontalArrangement = Arrangement.SpaceEvenly
                                             ) {
                                                 listOf("❤️", "😂", "😮", "😢", "👍", "🔥").forEach { emoji ->
                                                     Box(
-                                                        modifier = Modifier.size(38.dp).clickable {
+                                                        modifier = Modifier.size(34.dp).clickable {
                                                             chooseMessageReaction(msg, emoji)
                                                         },
                                                         contentAlignment = Alignment.Center
                                                     ) {
-                                                        Text(emoji, fontSize = 25.sp)
+                                                        Text(emoji, fontSize = 23.sp)
                                                     }
                                                 }
                                                 Box(
-                                                    modifier = Modifier.size(42.dp).clickable { showAllReactionEmoji = true },
+                                                    modifier = Modifier.size(36.dp).clickable { showAllReactionEmoji = true },
                                                     contentAlignment = Alignment.Center
-                                                ) { Text("＋", fontSize = 27.sp, color = cs.primary, maxLines = 1, softWrap = false) }
+                                                ) { Text("＋", fontSize = 25.sp, color = cs.primary, maxLines = 1, softWrap = false) }
                                             }
                                         }
                                     }
@@ -1261,9 +1261,9 @@ fun ChatDetailScreen(
                                             border = BorderStroke(1.dp, if (reactedByMe) EmpyrGoldBright else cs.outlineVariant)
                                         ) {
                                             Text(
-                                                text = "$emoji ${users.size}",
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                                style = MaterialTheme.typography.labelSmall,
+                                                text = "$emoji  ${users.size}",
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
                                                 color = cs.onSurface
                                             )
                                         }
