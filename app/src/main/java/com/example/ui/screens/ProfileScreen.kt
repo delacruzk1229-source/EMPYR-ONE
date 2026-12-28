@@ -145,6 +145,7 @@ fun ProfileScreen(
     var showSignOutDialog by remember { mutableStateOf(false) }
     var savingCard by remember { mutableStateOf(false) }
     var uploadingPhoto by remember { mutableStateOf(false) }
+    var deletingPhoto by remember { mutableStateOf(false) }
     var photoUploadProgress by remember { mutableStateOf(0) }
     var hasPhotoOverride by remember { mutableStateOf(false) }
     var displayedPhotoData by remember { mutableStateOf<String?>(null) }
@@ -241,7 +242,7 @@ fun ProfileScreen(
                                         ) {
                                             OutlinedGoldButton(
                                                 text = when {
-                                                    uploadingPhoto -> "Updating..."
+                                                    uploadingPhoto -> if (deletingPhoto) "Deleting..." else "Uploading..."
                                                     !currentPhotoData.isNullOrBlank() -> "Change photo"
                                                     else -> "Upload photo"
                                                 },
@@ -260,12 +261,14 @@ fun ProfileScreen(
                                                     onClick = {
                                                         if (!uploadingPhoto) {
                                                             uploadingPhoto = true
+                                                            deletingPhoto = true
                                                             photoUploadProgress = 1
                                                             onUpdatePhoto(
                                                                 null,
                                                                 { percent -> scope.launch { photoUploadProgress = percent.coerceIn(1, 100) } },
                                                                 { success ->
                                                                     uploadingPhoto = false
+                                                                    deletingPhoto = false
                                                                     if (success) {
                                                                         hasPhotoOverride = true
                                                                         displayedPhotoData = null
@@ -291,7 +294,7 @@ fun ProfileScreen(
                                         if (uploadingPhoto) {
                                             Spacer(Modifier.height(7.dp))
                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text("Updating photo", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                                Text(if (deletingPhoto) "Deleting photo" else "Uploading photo", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                                                 Text("$photoUploadProgress%", style = MaterialTheme.typography.labelSmall, color = EmpyrGoldBright)
                                             }
                                             Box(modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp)).background(cs.surfaceVariant)) {
@@ -637,6 +640,7 @@ fun ProfileScreen(
                 TextButton(enabled = previewBitmap != null && !uploadingPhoto, onClick = {
                     val finalBitmap = previewBitmap ?: return@TextButton
                     uploadingPhoto = true
+                    deletingPhoto = false
                     photoUploadProgress = 1
                     scope.launch {
                         val encoded = withContext(Dispatchers.IO) {
@@ -651,6 +655,7 @@ fun ProfileScreen(
                             { percent -> scope.launch { photoUploadProgress = percent.coerceIn(1, 100) } },
                             { success ->
                                 uploadingPhoto = false
+                                deletingPhoto = false
                                 if (success) {
                                     hasPhotoOverride = true
                                     displayedPhotoData = encoded
