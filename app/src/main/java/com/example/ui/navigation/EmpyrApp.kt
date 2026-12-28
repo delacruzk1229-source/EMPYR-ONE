@@ -251,6 +251,7 @@ private fun AuthenticatedEmpyrShell(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshTimeZone()
+                EmpyrNotificationHelper.syncFcmToken(context, currentUserId)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
