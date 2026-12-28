@@ -481,8 +481,15 @@ class EmpyrViewModel(
             _isBusy.value = true
             onProgress(1)
             val photoData = (userProfile.value as? UiState.Success)?.data?.photoData
+            var lastReportedProgress = 1
+            val reportProgressOnMain: (Int) -> Unit = { percent ->
+                if (percent > lastReportedProgress) {
+                    lastReportedProgress = percent
+                    viewModelScope.launch { onProgress(percent.coerceIn(1, 100)) }
+                }
+            }
             val res = socialRepository.createCommunityPost(
-                currentMemberName(), currentMemberInitials(), photoData, caption, images, onProgress
+                currentMemberName(), currentMemberInitials(), photoData, caption, images, reportProgressOnMain
             )
             _isBusy.value = false
             res.fold(
