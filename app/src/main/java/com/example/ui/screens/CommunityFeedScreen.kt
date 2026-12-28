@@ -163,7 +163,7 @@ fun CommunityFeedScreen(
                 }
                 if (compressed.isNotEmpty()) {
                     draftImages = compressed
-                    uploadCaption = shareThoughts
+                    if (!showUploadDialog) uploadCaption = shareThoughts
                     showUploadDialog = true
                 }
             }
@@ -526,7 +526,7 @@ fun CommunityFeedScreen(
                         MemberAvatarBadge(initials = c.authorInitials, photoData = commenterPhoto, size = 34.dp)
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(c.authorScreenName, style = MaterialTheme.typography.labelLarge, color = empyrGoldTextColor())
+                                Text(c.authorScreenName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = empyrGoldTextColor(), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 val commentTime = c.createdAt?.toDate()?.let {
                                     SimpleDateFormat("MMM d • h:mm a", Locale.getDefault()).format(it)
                                 }.orEmpty()
