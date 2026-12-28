@@ -101,6 +101,8 @@ class EmpyrViewModel(
     private val pendingChatMessages = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
     private val selfConversationId = MutableStateFlow<String?>(null)
     private var selfConversationPreparation: Job? = null
+    private val preparedMemberConversationIds = mutableMapOf<String, String>()
+    private val memberConversationPreparations = mutableMapOf<String, Job>()
 
     private val isAdminDocState: StateFlow<Boolean> = repository.observeIsAdminDoc(currentUserId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
@@ -477,12 +479,58 @@ class EmpyrViewModel(
     }
 
     // Messaging (approved members only)
+    private fun cacheMemberConversation(member: DirectoryMember, convId: String) {
+        preparedMemberConversationIds[member.ownerUid] = convId
+        draftConversations[convId] = Conversation(
+            id = convId,
+            participantUids = listOf(currentUserId, member.ownerUid).distinct().sorted(),
+            participantNames = mapOf(currentUserId to currentMemberName(), member.ownerUid to member.publicScreenName),
+            participantInitials = mapOf(currentUserId to currentMemberInitials(), member.ownerUid to member.avatarInitials.ifBlank { "EM" }),
+            participantPhotos = mapOf(
+                currentUserId to (userProfile.value as? UiState.Success)?.data?.photoData.orEmpty(),
+                member.ownerUid to member.photoData.orEmpty()
+            ),
+            unreadCounts = mapOf(currentUserId to 0L, member.ownerUid to 0L)
+        )
+    }
+
+    fun prepareMemberConversation(member: DirectoryMember) {
+        if (!isApprovedMember.value || member.ownerUid.isBlank() || member.ownerUid == currentUserId ||
+            preparedMemberConversationIds.containsKey(member.ownerUid) ||
+            memberConversationPreparations[member.ownerUid]?.isActive == true) return
+
+        val job = viewModelScope.launch {
+            socialRepository.openOrCreateConversation(
+                myUid = currentUserId,
+                myScreenName = currentMemberName(),
+                myInitials = currentMemberInitials(),
+                otherUid = member.ownerUid,
+                otherScreenName = member.publicScreenName,
+                otherInitials = member.avatarInitials.ifBlank { "EM" },
+                myPhotoData = (userProfile.value as? UiState.Success)?.data?.photoData,
+                otherPhotoData = member.photoData
+            ).onSuccess { convId -> cacheMemberConversation(member, convId) }
+        }
+        memberConversationPreparations[member.ownerUid] = job
+        job.invokeOnCompletion {
+            if (memberConversationPreparations[member.ownerUid] === job) {
+                memberConversationPreparations.remove(member.ownerUid)
+            }
+        }
+    }
+
     fun openOrCreateConversation(member: DirectoryMember, onOpened: (String) -> Unit) {
         if (!isApprovedMember.value) {
             _statusMessage.tryEmit("Private messaging is available to approved members only.")
             return
         }
         viewModelScope.launch {
+            memberConversationPreparations[member.ownerUid]?.join()
+            val preparedId = preparedMemberConversationIds[member.ownerUid]
+            if (preparedId != null) {
+                onOpened(preparedId)
+                return@launch
+            }
             _isBusy.value = true
             val res = socialRepository.openOrCreateConversation(
                 myUid = currentUserId,
@@ -497,17 +545,7 @@ class EmpyrViewModel(
             _isBusy.value = false
             res.fold(
                 onSuccess = { convId ->
-                    draftConversations[convId] = Conversation(
-                        id = convId,
-                        participantUids = listOf(currentUserId, member.ownerUid).distinct().sorted(),
-                        participantNames = mapOf(currentUserId to currentMemberName(), member.ownerUid to member.publicScreenName),
-                        participantInitials = mapOf(currentUserId to currentMemberInitials(), member.ownerUid to member.avatarInitials.ifBlank { "EM" }),
-                        participantPhotos = mapOf(
-                            currentUserId to (userProfile.value as? UiState.Success)?.data?.photoData.orEmpty(),
-                            member.ownerUid to member.photoData.orEmpty()
-                        ),
-                        unreadCounts = mapOf(currentUserId to 0L, member.ownerUid to 0L)
-                    )
+                    cacheMemberConversation(member, convId)
                     onOpened(convId)
                 },
                 onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
