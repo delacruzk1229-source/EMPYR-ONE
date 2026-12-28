@@ -313,7 +313,8 @@ fun MessagingInboxScreen(
                                                     val senderName = rawSenderName.takeIf {
                                                         it.isNotBlank() && !it.equals("null", ignoreCase = true)
                                                     } ?: "Member"
-                                                    "$senderName: $previewText"
+                                                    if (previewText.startsWith("$senderName: ", ignoreCase = true)) previewText
+                                                    else "$senderName: $previewText"
                                                 } else previewText
                                                 Text(
                                                     text = groupPreview,
