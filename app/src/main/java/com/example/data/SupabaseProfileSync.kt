@@ -487,6 +487,23 @@ internal object SupabaseProfileSync {
         }
     }
 
+    suspend fun markEmpyrConversationRead(
+        auth: FirebaseAuth,
+        conversationId: String
+    ): Result<Unit> = try {
+        require(conversationId.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) { "Invalid conversation ID." }
+        postSupabaseFunction(
+            auth,
+            "mark-empyr-conversation-read",
+            JSONObject().put("conversationId", conversationId)
+        )
+        Result.success(Unit)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     suspend fun sendEmpyrMessage(
         auth: FirebaseAuth,
         messageId: String,
