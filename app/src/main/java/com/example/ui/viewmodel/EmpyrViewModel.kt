@@ -539,8 +539,13 @@ class EmpyrViewModel(
         runAction("Post updated.") { socialRepository.updatePostCaption(postId, caption) }
     }
 
-    fun deleteCommunityPost(postId: String) {
-        runAction("Post deleted.") { socialRepository.deleteCommunityPost(postId) }
+    fun deleteCommunityPost(postId: String, onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            val result = socialRepository.deleteCommunityPost(postId)
+            result.onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+            result.onSuccess { _statusMessage.tryEmit("Post deleted.") }
+            onDone(result)
+        }
     }
 
     fun observeComments(postId: String): Flow<List<CommunityComment>> =
