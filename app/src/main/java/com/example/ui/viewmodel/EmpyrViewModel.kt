@@ -501,6 +501,14 @@ class EmpyrViewModel(
         }
     }
 
+    fun openSelfConversation(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            socialRepository.openOrCreateSelfConversation()
+                .onSuccess(onReady)
+                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+        }
+    }
+
     fun createGroupConversation(
         groupName: String,
         groupPhotoBase64: String?,
