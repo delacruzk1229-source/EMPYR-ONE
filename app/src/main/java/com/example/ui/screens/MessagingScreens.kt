@@ -692,7 +692,7 @@ fun ChatDetailScreen(
 
     LaunchedEffect(
         pendingReplyScrollTarget, messagesLoaded, visibleMessages.size,
-        hasMoreOlderMessages, loadingOlderMessages
+        hasMoreOlderMessages
     ) {
         val targetId = pendingReplyScrollTarget ?: return@LaunchedEffect
         if (!messagesLoaded || loadingOlderMessages) return@LaunchedEffect
