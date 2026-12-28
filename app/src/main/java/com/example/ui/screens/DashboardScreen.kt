@@ -225,11 +225,11 @@ fun DashboardScreen(
                                 color = if (dark) EmpyrGoldBright else cs.primary,
                                 maxLines = 1
                             )
-                            Text(
+                            MetallicShimmerText(
                                 text = OFFICIAL_STARSHIP_NAME,
                                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1
+                                maxLines = 1,
+                                durationMillis = 4400
                             )
                         }
                     }
