@@ -474,11 +474,16 @@ class EmpyrViewModel(
     fun createCommunityPost(
         caption: String,
         images: List<Pair<String, Float>>,
+        onProgress: (Int) -> Unit,
         onDone: (Result<Unit>) -> Unit
     ) {
         viewModelScope.launch {
             _isBusy.value = true
-            val res = socialRepository.createCommunityPost(currentMemberName(), currentMemberInitials(), caption, images)
+            onProgress(1)
+            val photoData = (userProfile.value as? UiState.Success)?.data?.photoData
+            val res = socialRepository.createCommunityPost(
+                currentMemberName(), currentMemberInitials(), photoData, caption, images, onProgress
+            )
             _isBusy.value = false
             res.fold(
                 onSuccess = { _statusMessage.tryEmit("Moment shared with the EMPYR community.") },
@@ -508,7 +513,10 @@ class EmpyrViewModel(
 
     fun addComment(post: CommunityPost, body: String) {
         runAction("Comment posted.") {
-            socialRepository.addComment(post, currentMemberName(), currentMemberInitials(), body)
+            socialRepository.addComment(
+                post, currentMemberName(), currentMemberInitials(),
+                (userProfile.value as? UiState.Success)?.data?.photoData, body
+            )
         }
     }
 
