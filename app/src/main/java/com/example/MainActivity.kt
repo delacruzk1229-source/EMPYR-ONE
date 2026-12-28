@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
             }
 
             EmpyrOneTheme(darkTheme = isDarkTheme) {
-                var showStartupLoading by remember { mutableStateOf(true) }
+                var showStartupLoading by remember { mutableStateOf(savedInstanceState == null) }
                 var loadingCycle by remember { mutableIntStateOf(0) }
                 androidx.compose.runtime.LaunchedEffect(loadingCycle) {
                     showStartupLoading = true
