@@ -302,6 +302,13 @@ class EmpyrViewModel(
                             if (isDailyCheckInDue()) PostLoginStep.MOOD_CHECK else PostLoginStep.READY
                         }
                     }
+                } else if (state is UiState.Error && !postLoginInitialized) {
+                    // A temporary profile read failure must not trap the signed-in user
+                    // on an endless splash screen. The app shell may open, while all
+                    // admin/member permissions remain fail-closed until profile data loads.
+                    postLoginInitialized = true
+                    _statusMessage.tryEmit("Your profile couldn't be loaded. Some features may be unavailable until you reconnect.")
+                    _postLoginStep.value = PostLoginStep.READY
                 }
             }
         }
@@ -437,17 +444,22 @@ class EmpyrViewModel(
             val cleanMood = mood.take(40)
             val moodResult = socialRepository.saveMood(cleanMood)
             if (moodResult.isFailure) {
-                _statusMessage.tryEmit(friendlyDataSourceMessage(moodResult.exceptionOrNull()!!))
+                _statusMessage.tryEmit(
+                    friendlyDataSourceMessage(moodResult.exceptionOrNull() ?: IllegalStateException("Mood check-in could not be saved."))
+                )
+                // Mood check-in is optional and must never block access to the app.
+                _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
                 return@launch
             }
             val prefResult = socialRepository.savePreferences(
                 preferences.value.copy(lastDailyCheckInDate = currentLocalDate(), lastDailyMood = cleanMood)
             )
-            if (prefResult.isSuccess) {
-                _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
-            } else {
-                _statusMessage.tryEmit(friendlyDataSourceMessage(prefResult.exceptionOrNull()!!))
+            if (prefResult.isFailure) {
+                _statusMessage.tryEmit(
+                    friendlyDataSourceMessage(prefResult.exceptionOrNull() ?: IllegalStateException("Check-in preference could not be saved."))
+                )
             }
+            _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
         }
     }
 
@@ -456,11 +468,13 @@ class EmpyrViewModel(
             val result = socialRepository.savePreferences(
                 preferences.value.copy(lastDailyCheckInDate = currentLocalDate())
             )
-            if (result.isSuccess) {
-                _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
-            } else {
-                _statusMessage.tryEmit(friendlyDataSourceMessage(result.exceptionOrNull()!!))
+            if (result.isFailure) {
+                _statusMessage.tryEmit(
+                    friendlyDataSourceMessage(result.exceptionOrNull() ?: IllegalStateException("Check-in preference could not be saved."))
+                )
             }
+            // Skipping is always allowed, even when the preference write fails.
+            _postLoginStep.value = PostLoginStep.ANNOUNCEMENT_POPUP
         }
     }
 
