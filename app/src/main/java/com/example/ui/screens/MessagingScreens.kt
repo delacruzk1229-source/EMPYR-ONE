@@ -520,6 +520,7 @@ fun ChatDetailScreen(
     observeMessages: (String) -> Flow<List<ChatMessage>>,
     onMarkRead: (Conversation) -> Unit,
     onSendContent: (Conversation, String, List<String>, ChatMessage?, Map<String, String>) -> Unit,
+    onLoadOlderMessages: suspend (String, String) -> List<ChatMessage> = { _, _ -> emptyList() },
     onEditMessage: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
     onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
@@ -627,25 +628,48 @@ fun ChatDetailScreen(
     var confirmBulkMemberRemoval by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     var highlightedMessageId by remember { mutableStateOf<String?>(null) }
+    var olderMessages by remember(conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var hasMoreOlderMessages by remember(conversation.id) { mutableStateOf(true) }
+    var loadingOlderMessages by remember(conversation.id) { mutableStateOf(false) }
+    var initialScrollDone by remember(conversation.id) { mutableStateOf(false) }
     val messageScope = androidx.compose.runtime.rememberCoroutineScope()
-    val visibleMessages = remember(messages) {
-        messages.filterIndexed { index, message ->
-            message.imageGroupId.isNullOrBlank() || index == 0 || messages[index - 1].imageGroupId != message.imageGroupId
+    val allMessages = remember(messages, olderMessages) {
+        (olderMessages + messages)
+            .distinctBy { it.id }
+            .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
+    }
+    val visibleMessages = remember(allMessages) {
+        allMessages.filterIndexed { index, message ->
+            message.imageGroupId.isNullOrBlank() || index == 0 || allMessages[index - 1].imageGroupId != message.imageGroupId
         }
     }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
 
-    LaunchedEffect(imeBottom, visibleMessages.size) {
+    LaunchedEffect(imeBottom, messages.lastOrNull()?.id) {
         if (imeBottom > 0 && visibleMessages.isNotEmpty()) {
-            listState.animateScrollToItem(visibleMessages.lastIndex)
+            listState.animateScrollToItem(visibleMessages.lastIndex + 1)
+        }
+    }
+
+    LaunchedEffect(conversation.id, messages.lastOrNull()?.id) {
+        if (visibleMessages.isNotEmpty()) {
+            val lastItemIndex = visibleMessages.lastIndex + 1
+            val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val shouldFollowLatest = !initialScrollDone || lastVisibleIndex >= lastItemIndex - 1
+            if (shouldFollowLatest) {
+                listState.scrollToItem(lastItemIndex)
+                initialScrollDone = true
+            }
         }
     }
 
     LaunchedEffect(conversation.id, visibleMessages.size) {
-        onMarkRead(conversation)
-        if (visibleMessages.isNotEmpty()) {
-            // Start at the newest message without displaying an animated scroll.
-            listState.scrollToItem(visibleMessages.lastIndex)
+        androidx.compose.runtime.snapshotFlow {
+            val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val lastItemIndex = visibleMessages.lastIndex + 1
+            visibleMessages.isNotEmpty() && lastVisibleIndex >= lastItemIndex
+        }.distinctUntilChanged().collect { atBottom ->
+            if (atBottom) onMarkRead(conversation)
         }
     }
 
@@ -748,7 +772,7 @@ fun ChatDetailScreen(
             onRefresh = onRefresh,
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
-            if (messages.isEmpty()) {
+            if (visibleMessages.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     EmpyrEmptyState(
                         icon = Icons.Default.Chat,
@@ -767,6 +791,47 @@ fun ChatDetailScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    item(key = "load-older-messages") {
+                        if (hasMoreOlderMessages) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                TextButton(
+                                    enabled = !loadingOlderMessages,
+                                    onClick = {
+                                        val oldest = allMessages.firstOrNull()?.createdAt?.toDate()?.toInstant()?.toString()
+                                        if (oldest == null) {
+                                            hasMoreOlderMessages = false
+                                        } else {
+                                            messageScope.launch {
+                                                loadingOlderMessages = true
+                                                try {
+                                                    val older = onLoadOlderMessages(conversation.id, oldest)
+                                                    val existingIds = allMessages.mapTo(mutableSetOf()) { it.id }
+                                                    val newOlder = older.filterNot { it.id in existingIds }
+                                                    if (newOlder.isNotEmpty()) {
+                                                        olderMessages = newOlder + olderMessages
+                                                        androidx.compose.runtime.withFrameNanos { }
+                                                        listState.scrollToItem(newOlder.size + 1)
+                                                    }
+                                                    if (older.size < 100) hasMoreOlderMessages = false
+                                                } catch (_: Exception) {
+                                                    // Keep the control available so the user can retry.
+                                                } finally {
+                                                    loadingOlderMessages = false
+                                                }
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text(if (loadingOlderMessages) "Loading earlier messages..." else "Load earlier messages")
+                                }
+                            }
+                        } else {
+                            Spacer(Modifier.height(1.dp))
+                        }
+                    }
                     if (isSelfConversation) {
                         item(key = "self-space-welcome") {
                             Surface(
@@ -785,9 +850,9 @@ fun ChatDetailScreen(
                     }
                     items(visibleMessages.size, key = { index -> visibleMessages[index].id }) { index ->
                         val msg = visibleMessages[index]
-                        val imageGroup = remember(messages, msg.id) {
+                        val imageGroup = remember(allMessages, msg.id) {
                             if (msg.imageGroupId.isNullOrBlank()) listOf(msg)
-                            else messages.filter { it.imageGroupId == msg.imageGroupId }
+                            else allMessages.filter { it.imageGroupId == msg.imageGroupId }
                         }
                         val mine = msg.senderUid == currentUserId
                         val sentDate = msg.createdAt?.toDate()
@@ -922,7 +987,7 @@ fun ChatDetailScreen(
                                                             val targetIndex = visibleMessages.indexOfFirst { it.id == msg.replyToMessageId }
                                                             if (targetIndex >= 0) {
                                                                 messageScope.launch {
-                                                                    listState.animateScrollToItem(targetIndex)
+                                                                    listState.animateScrollToItem(targetIndex + 1)
                                                                     highlightedMessageId = msg.replyToMessageId
                                                                     kotlinx.coroutines.delay(1200)
                                                                     highlightedMessageId = null
