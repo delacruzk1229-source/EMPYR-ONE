@@ -152,7 +152,7 @@ jobs:
             "versionName": "${APP_VERSION_NAME}",
             "apkUrl": "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/migration-test/EMPYR-CONNECT.apk",
             "sha256": "${APK_SHA256}",
-            "releaseNotes": "The latest EMPYR CONNECT improvements and fixes.",
+            "releaseNotes": "In-app updater verification build with the latest EMPYR CONNECT improvements and fixes.",
             "mandatory": false
           }
           EOF
