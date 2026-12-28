@@ -398,7 +398,7 @@ fun EmpyrTopBar(
                 Spacer(Modifier.width(12.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                MetallicShimmerText(
                     text = title.uppercase(),
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = CinzelFontFamily,
@@ -406,9 +406,7 @@ fun EmpyrTopBar(
                         letterSpacing = 1.5.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = empyrGoldTextColor(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Spacer(Modifier.height(3.dp))
