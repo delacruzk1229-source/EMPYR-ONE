@@ -29,6 +29,7 @@ import com.example.data.UserPreferences
 import com.example.data.UserProfile
 import com.example.data.VerificationTokenRecord
 import com.example.data.friendlyDataSourceMessage
+import com.google.firebase.Timestamp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -94,6 +96,7 @@ class EmpyrViewModel(
 
     // Local-only DM drafts are never written to Supabase until the first message is sent.
     private val draftConversations = mutableMapOf<String, Conversation>()
+    private val pendingChatMessages = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
 
     private val isAdminDocState: StateFlow<Boolean> = repository.observeIsAdminDoc(currentUserId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
@@ -624,6 +627,20 @@ class EmpyrViewModel(
 
     fun observeMessages(convId: String): Flow<List<ChatMessage>> =
         socialRepository.observeMessages(currentUserId, convId)
+            .onEach { serverMessages ->
+                val confirmedIds = serverMessages.mapTo(mutableSetOf()) { it.id }
+                if (confirmedIds.isNotEmpty()) {
+                    pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
+                        val remaining = (get(convId).orEmpty()).filterNot { it.id in confirmedIds }
+                        if (remaining.isEmpty()) remove(convId) else put(convId, remaining)
+                    }
+                }
+            }
+            .combine(pendingChatMessages) { serverMessages, pending ->
+                (serverMessages + pending[convId].orEmpty())
+                    .distinctBy { it.id }
+                    .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
+            }
 
     suspend fun loadOlderMessages(conversationId: String, beforeCreatedAt: String): List<ChatMessage> =
         socialRepository.fetchOlderMessages(currentUserId, conversationId, beforeCreatedAt)
@@ -650,8 +667,32 @@ class EmpyrViewModel(
         viewModelScope.launch {
             val cleanBody = body.trim()
             if (cleanBody.isNotEmpty()) {
-                val textResult = socialRepository.sendMessage(conv, currentMemberName(), cleanBody, replyTo, mentionedNames)
+                val messageId = "msg_${java.util.UUID.randomUUID()}"
+                val optimisticMessage = ChatMessage(
+                    id = messageId,
+                    conversationId = conv.id,
+                    participantUids = conv.participantUids,
+                    senderUid = currentUserId,
+                    senderScreenName = currentMemberName(),
+                    body = cleanBody,
+                    replyToMessageId = replyTo?.id,
+                    replyToSenderUid = replyTo?.senderUid,
+                    replyToSenderScreenName = replyTo?.senderScreenName,
+                    replyToBody = replyTo?.body?.take(300),
+                    mentionedNames = mentionedNames,
+                    createdAt = Timestamp.now()
+                )
+                pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
+                    put(conv.id, get(conv.id).orEmpty() + optimisticMessage)
+                }
+                val textResult = socialRepository.sendMessage(
+                    conv, currentMemberName(), cleanBody, replyTo, mentionedNames, messageId
+                )
                 if (textResult.isFailure) {
+                    pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
+                        val remaining = get(conv.id).orEmpty().filterNot { it.id == messageId }
+                        if (remaining.isEmpty()) remove(conv.id) else put(conv.id, remaining)
+                    }
                     _statusMessage.tryEmit(friendlyDataSourceMessage(textResult.exceptionOrNull()!!))
                     return@launch
                 }
