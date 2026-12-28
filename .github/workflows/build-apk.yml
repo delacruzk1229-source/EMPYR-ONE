@@ -46,15 +46,17 @@ jobs:
             echo "::error::Google Drive did not return a supported JPEG or PNG image."
             exit 1
           fi
-          # Scale the whole image to fit; pad to a square canvas instead of cropping.
-          convert /tmp/empyr-launcher-source -auto-orient -resize 320x320 \
+          # Keep the complete source image inside Android's adaptive-icon safe zone.
+          # Android masks the outer canvas, so use generous black padding and the same
+          # padded artwork for both adaptive and legacy launcher resources.
+          convert /tmp/empyr-launcher-source -auto-orient -resize 240x240 \
             -gravity center -background black -extent 432x432 \
             app/src/main/res/drawable/ic_empyr_launcher_fg.png
-          convert /tmp/empyr-launcher-source -auto-orient -quality 95 \
+          convert app/src/main/res/drawable/ic_empyr_launcher_fg.png -quality 95 \
             app/src/main/res/mipmap-nodpi/ic_launcher.jpg
           file app/src/main/res/drawable/ic_empyr_launcher_fg.png
           file app/src/main/res/mipmap-nodpi/ic_launcher.jpg
-          echo "Full-fit EMPYR CONNECT launcher artwork restored and validated."
+          echo "Full artwork padded inside Android launcher safe zone; adaptive and legacy icons match."
           echo "- Source: Google Drive image ID 1Jt03lkhaFhWF7ilDkAJozPOkLLQRShDY" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify migration branch build source
