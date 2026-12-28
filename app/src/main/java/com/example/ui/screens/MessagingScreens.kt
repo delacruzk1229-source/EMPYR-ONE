@@ -1367,7 +1367,7 @@ fun ChatDetailScreen(
         if (showAllReactionEmoji) {
             val message = reactingMessage
             if (message != null) {
-                Dialog(onDismissRequest = { showAllReactionEmoji = false }) {
+                Dialog(onDismissRequest = { showAllReactionEmoji = false; reactingMessage = null }) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(24.dp),
