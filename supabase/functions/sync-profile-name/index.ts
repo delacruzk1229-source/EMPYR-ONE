@@ -59,7 +59,6 @@ Deno.serve(async (req: Request) => {
     const username = cleanString(body.username, 40, "Username", 3);
     const bio = cleanString(body.bio, 500, "Bio", 0);
     const phone = cleanString(body.phone, 40, "Phone", 0);
-    const position = cleanString(body.position, 100, "Position", 0);
     const photoData = body.photoData;
     const country = cleanString(body.country, 80, "Country", 0);
     const timeZoneId = cleanString(body.timeZoneId, 64, "Time zone", 1);
@@ -70,7 +69,6 @@ Deno.serve(async (req: Request) => {
     if (username !== undefined) profile.username = username;
     if (bio !== undefined) profile.bio = bio;
     if (phone !== undefined) profile.phone = phone;
-    if (position !== undefined) profile.position = position;
     if (country !== undefined) profile.country = country;
     if (timeZoneId !== undefined) profile.timeZoneId = timeZoneId;
     if (themeMode !== undefined) {
