@@ -416,7 +416,7 @@ class EmpyrSocialRepository(
         caption: String,
         images: List<Pair<String, Float>>,
         onProgress: (Int) -> Unit = {}
-    ): Result<Unit> {
+    ): Result<CommunityPost> {
         val uid = requireUserId()
         val postId = "post_${shortId()}"
         val client = SupabaseRestClient(auth)
