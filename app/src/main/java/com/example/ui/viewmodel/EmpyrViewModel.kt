@@ -1231,7 +1231,7 @@ class EmpyrViewModel(
         val recipientNames = recipients.joinToString(", ") { it.publicScreenName }
         runAction("Honor conferred upon $recipientNames.") {
             if (recipients.isEmpty()) {
-                Result.failure(IllegalArgumentException("Select at least one registered member."))
+                Result.failure<Unit>(IllegalArgumentException("Select at least one registered member."))
             } else {
                 var result: Result<Unit> = Result.success(Unit)
                 for (recipient in recipients) {
