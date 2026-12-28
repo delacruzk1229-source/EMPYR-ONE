@@ -668,6 +668,10 @@ fun ChatDetailScreen(
         }
     }
 
+    LaunchedEffect(conversation.id, messagesLoaded, messages.lastOrNull()?.id) {
+        if (messagesLoaded) onMarkRead(conversation)
+    }
+
     LaunchedEffect(conversation.id, messages.lastOrNull()?.id) {
         if (visibleMessages.isNotEmpty()) {
             val lastItemIndex = visibleMessages.lastIndex + messageListOffset
