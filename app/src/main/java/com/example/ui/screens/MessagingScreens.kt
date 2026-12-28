@@ -14,7 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -84,10 +84,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -916,36 +915,34 @@ fun ChatDetailScreen(
                 }.getOrNull()
             }
             Dialog(onDismissRequest = { viewingImageGroup = emptyList() }) {
-                var horizontalDrag by remember { mutableStateOf(0f) }
                 var zoomScale by remember(encodedImage) { mutableStateOf(1f) }
                 var panX by remember(encodedImage) { mutableStateOf(0f) }
                 var panY by remember(encodedImage) { mutableStateOf(0f) }
-                val zoomState = rememberTransformableState { zoomChange, panChange, _ ->
-                    zoomScale = (zoomScale * zoomChange).coerceIn(1f, 5f)
-                    panX += panChange.x
-                    panY += panChange.y
-                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 760.dp)
                         .background(Color.Transparent)
-                        .pointerInput(viewingImageIndex, viewingImageGroup, zoomScale) {
-                            detectHorizontalDragGestures(
-                                onDragStart = { horizontalDrag = 0f },
-                                onHorizontalDrag = { change, amount ->
-                                    if (zoomScale <= 1f) {
-                                        horizontalDrag += amount
-                                        change.consume()
-                                    }
-                                },
-                                onDragEnd = {
-                                    if (zoomScale <= 1f) {
-                                        if (horizontalDrag < -45f && viewingImageIndex < viewingImageGroup.lastIndex) viewingImageIndex += 1
-                                        else if (horizontalDrag > 45f && viewingImageIndex > 0) viewingImageIndex -= 1
-                                    }
+                        .pointerInput(viewingImageIndex, viewingImageGroup) {
+                            var swipeDistanceX = 0f
+                            detectTransformGestures { _, panChange, zoomChange, _ ->
+                                val nextScale = (zoomScale * zoomChange).coerceIn(1f, 5f)
+                                zoomScale = nextScale
+                                if (nextScale > 1f) {
+                                    val maxPanX = size.width * (nextScale - 1f) / 2f
+                                    val maxPanY = size.height * (nextScale - 1f) / 2f
+                                    panX = (panX + panChange.x).coerceIn(-maxPanX, maxPanX)
+                                    panY = (panY + panChange.y).coerceIn(-maxPanY, maxPanY)
+                                } else {
+                                    panX = 0f
+                                    panY = 0f
+                                    swipeDistanceX += panChange.x
                                 }
-                            )
+                            }
+                            if (zoomScale <= 1f) {
+                                if (swipeDistanceX < -45f && viewingImageIndex < viewingImageGroup.lastIndex) viewingImageIndex += 1
+                                else if (swipeDistanceX > 45f && viewingImageIndex > 0) viewingImageIndex -= 1
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -961,7 +958,7 @@ fun ChatDetailScreen(
                                     translationX = panX
                                     translationY = panY
                                 }
-                                .transformable(zoomState),
+                                .clipToBounds(),
                             contentScale = ContentScale.Fit
                         )
                     }
