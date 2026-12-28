@@ -43,7 +43,7 @@ data class AppUpdateUiState(
 class AppUpdateManager(private val context: Context) {
     companion object {
         private const val MANIFEST_URL =
-            "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/migration-test/update.json"
+            "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/latest/update.json"
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 30_000
         private const val MAX_APK_BYTES = 150L * 1024L * 1024L
