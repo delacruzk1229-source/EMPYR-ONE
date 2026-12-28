@@ -18,6 +18,7 @@ on:
       - fix/profile-name-sync-everywhere
       - empyr-ui-polish-20261227
       - supabase-android-migration
+      - release-candidate
   workflow_dispatch:
 
 permissions:
@@ -33,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Restore exact EMPYR CONNECT launcher artwork from Google Drive
-        if: github.ref == 'refs/heads/supabase-android-migration'
+        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
         run: |
           set -euo pipefail
           if ! command -v convert >/dev/null 2>&1 || ! command -v identify >/dev/null 2>&1; then
@@ -65,7 +66,7 @@ jobs:
           echo "- Source: Google Drive image ID 1n1LtEh25jf6CiFCAY8NTJuU0xL1tqkmB" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore EMPYR Welcome Card background from Google Drive
-        if: github.ref == 'refs/heads/supabase-android-migration'
+        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location \
@@ -94,9 +95,9 @@ jobs:
           echo "- Exact Welcome Card image copied from Google Drive without image processing." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify migration branch build source
-        if: github.ref == 'refs/heads/supabase-android-migration'
+        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
         run: |
-          test "$GITHUB_REF" = "refs/heads/supabase-android-migration"
+          test "$GITHUB_REF" = "refs/heads/supabase-android-migration" -o "$GITHUB_REF" = "refs/heads/release-candidate"
           echo "Building Supabase migration branch at $GITHUB_SHA"
           echo "### Build source" >> "$GITHUB_STEP_SUMMARY"
           echo "- **Branch:** $GITHUB_REF" >> "$GITHUB_STEP_SUMMARY"
@@ -224,7 +225,7 @@ jobs:
           {
             "versionCode": ${APP_VERSION_CODE},
             "versionName": "${APP_VERSION_NAME}",
-            "apkUrl": "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/migration-test/EMPYR-CONNECT.apk",
+            "apkUrl": "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/latest/EMPYR-CONNECT.apk",
             "sha256": "${APK_SHA256}",
             "releaseNotes": "In-app updater verification build with the latest EMPYR CONNECT improvements and fixes.",
             "mandatory": false
@@ -242,29 +243,30 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: github.ref == 'refs/heads/supabase-android-migration'
+        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: migration-test
-          name: "EMPYR CONNECT (Migration Test APK)"
+          tag_name: latest
+          name: "EMPYR CONNECT (Latest Android APK)"
           body: |
-            Test build for the Supabase migration branch. Not the production release.
+            Official EMPYR CONNECT Android release.
+            Built from the validated Supabase migration candidate.
           files: |
             EMPYR-CONNECT.apk
             update.json
           overwrite_files: true
           fail_on_unmatched_files: true
-          prerelease: true
-          make_latest: false
+          prerelease: false
+          make_latest: true
 
       - name: Verify published in-app update manifest
-        if: github.ref == 'refs/heads/supabase-android-migration'
+        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
         env:
           EXPECTED_VERSION_CODE: ${{ github.run_number }}
           EXPECTED_SHA256: ${{ steps.apk.outputs.sha256 }}
         run: |
           PUBLISHED_MANIFEST=$(curl --fail --silent --show-error --location \
-            "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/migration-test/update.json?verify=$(date +%s%N)")
+            "https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/latest/update.json?verify=$(date +%s%N)")
           echo "$PUBLISHED_MANIFEST" | jq .
           ACTUAL_VERSION=$(echo "$PUBLISHED_MANIFEST" | jq -r '.versionCode')
           ACTUAL_SHA=$(echo "$PUBLISHED_MANIFEST" | jq -r '.sha256')
@@ -276,4 +278,4 @@ jobs:
             echo "::error::Published manifest checksum does not match this build's APK."
             exit 1
           fi
-          echo "In-app update manifest verified for version $ACTUAL_VERSION."
+          echo "Official latest in-app update manifest verified for version $ACTUAL_VERSION."
