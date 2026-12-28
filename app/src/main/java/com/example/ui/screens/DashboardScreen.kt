@@ -64,11 +64,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -157,6 +159,15 @@ fun DashboardScreen(
             repeatMode = RepeatMode.Reverse
         ),
         label = "home_welcome_smoke_drift_offset"
+    )
+    val welcomeShine by rememberInfiniteTransition(label = "home_welcome_shine").animateFloat(
+        initialValue = -0.2f,
+        targetValue = 1.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "home_welcome_shine_offset"
     )
 
     val profile = (profileState as? UiState.Success)?.data
@@ -304,6 +315,7 @@ fun DashboardScreen(
                     AsyncBannerImage(
                         resId = R.drawable.img_empyr_hero,
                         contentDescription = "EMPYR black and gold flowing welcome card background",
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
@@ -316,6 +328,30 @@ fun DashboardScreen(
                     // The supplied artwork stays clean; only a very light overlay protects text contrast.
                     Box(
                         modifier = Modifier.fillMaxSize().background(Color(0x1A050505))
+                    )
+                    // Bright gold-white sweep with blurred, feathered horizontal edges.
+                    // The full-card gradient avoids a hard-edged vertical shine strip.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = (welcomeShine - 0.5f) * size.width * 1.7f
+                            }
+                            .background(
+                                Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.Transparent,
+                                        0.34f to Color.Transparent,
+                                        0.44f to Color(0x18FFE6A0),
+                                        0.49f to Color(0x55FFF8E8),
+                                        0.52f to Color(0x44FFE3A0),
+                                        0.58f to Color(0x18FFD36A),
+                                        0.68f to Color.Transparent,
+                                        1.00f to Color.Transparent
+                                    )
+                                )
+                            )
+                            .blur(24.dp)
                     )
                     Box(
                         modifier = Modifier.fillMaxSize().padding(20.dp)
