@@ -123,7 +123,7 @@ Deno.serve(async (req: Request) => {
 
     let previousUsername = "";
     let newlyReservedUsername = "";
-    if (fullName !== undefined || username !== undefined) {
+    if (fullName !== undefined || username !== undefined || displayName !== undefined || screenName !== undefined) {
       const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Accept-Profile": "empyr_app", "Content-Profile": "empyr_app" };
       const memberResponse = await fetch(`${supabaseUrl}/rest/v1/member_profiles?user_id=eq.${uid}&select=role,membership_status,payload&limit=1`, { headers });
       if (!memberResponse.ok) return json({ error: "Member profile authorization could not be verified" }, 502);
@@ -131,6 +131,12 @@ Deno.serve(async (req: Request) => {
       const memberRow = Array.isArray(memberRows) ? memberRows[0] : null;
       const memberPayload = memberRow?.payload ?? {};
       if (!memberRow) return json({ error: "Member profile has not been migrated to Supabase" }, 409);
+
+      const currentScreenName = String(memberPayload.empyrScreenName ?? memberPayload.displayName ?? "");
+      const requestedScreenName = screenName ?? displayName;
+      if (requestedScreenName !== undefined && requestedScreenName !== currentScreenName && currentScreenName.length > 0) {
+        return json({ error: "Please submit an EMPYR Screen Name change request" }, 403);
+      }
 
       if (fullName !== undefined) {
         const currentFullName = String(memberPayload.fullName ?? "");
