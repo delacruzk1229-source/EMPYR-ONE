@@ -56,38 +56,44 @@ class MainActivity : ComponentActivity() {
 
             // Start a check explicitly after composition: ON_RESUME may have fired
             // before this observer is registered on the first launch.
-            fun startUpdateCheck() {
+            fun startUpdateCheck(force: Boolean = false) {
                 val now = SystemClock.elapsedRealtime()
                 val cooldownElapsed = lastUpdateCheckAt == 0L ||
                     now - lastUpdateCheckAt >= UPDATE_CHECK_COOLDOWN_MS
-                if (updateState != null || isCheckingForUpdate || !cooldownElapsed) return
+                val currentStage = updateState?.stage
+                val updateActionInProgress = currentStage == AppUpdateStage.DOWNLOADING ||
+                    currentStage == AppUpdateStage.READY_TO_INSTALL ||
+                    currentStage == AppUpdateStage.PERMISSION_REQUIRED
+
+                if (isCheckingForUpdate || updateActionInProgress || (!force && !cooldownElapsed)) return
 
                 isCheckingForUpdate = true
                 lastUpdateCheckAt = now
                 updateScope.launch {
                     try {
-                        // Let the existing startup screen finish before showing a prompt.
-                        delay(5_000L)
+                        // Check immediately; never require the user to close the app.
                         awaitResumed()
-                        lastUpdateCheckAt = SystemClock.elapsedRealtime()
-
-                        if (updateState == null) {
-                            val result = runCatching { updateManager.checkForUpdate() }
-                            result.onSuccess { info ->
-                                if (info != null) {
-                                    // Do not display the prompt while the app is backgrounded.
-                                    awaitResumed()
-                                    if (updateState == null) {
-                                        updateState = AppUpdateUiState(
-                                            info,
-                                            AppUpdateStage.AVAILABLE
-                                        )
-                                    }
+                        val result = runCatching { updateManager.checkForUpdate() }
+                        result.onSuccess { info ->
+                            // The manifest can change while the app is open. Replace an older
+                            // available/failed prompt when a newer version is published.
+                            val current = updateState
+                            if (info != null) {
+                                if (current == null || info.versionCode > current.info.versionCode) {
+                                    updateState = AppUpdateUiState(
+                                        info,
+                                        AppUpdateStage.AVAILABLE
+                                    )
                                 }
-                            }.onFailure {
-                                // Retry on a later foreground transition after a temporary error.
-                                lastUpdateCheckAt = 0L
+                            } else if (
+                                current?.stage == AppUpdateStage.AVAILABLE ||
+                                current?.stage == AppUpdateStage.FAILED
+                            ) {
+                                updateState = null
                             }
+                        }.onFailure {
+                            // Keep the current prompt intact and retry on the next poll/resume.
+                            lastUpdateCheckAt = 0L
                         }
                     } finally {
                         isCheckingForUpdate = false
@@ -95,20 +101,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Check on launch, then periodically while the app remains open.
-            // The cooldown prevents duplicate checks when the lifecycle also resumes.
+            // Check immediately on launch and poll only while the app is foregrounded.
             androidx.compose.runtime.LaunchedEffect(Unit) {
-                startUpdateCheck()
+                startUpdateCheck(force = true)
                 while (true) {
                     delay(UPDATE_CHECK_INTERVAL_MS)
-                    startUpdateCheck()
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        startUpdateCheck()
+                    }
                 }
             }
 
-            // Also check again when the user returns to the foreground, respecting the cooldown.
+            // A foreground return triggers an immediate refresh, even before the next poll.
             DisposableEffect(this@MainActivity) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) startUpdateCheck()
+                    if (event == Lifecycle.Event.ON_RESUME) startUpdateCheck(force = true)
                 }
                 lifecycle.addObserver(observer)
                 onDispose { lifecycle.removeObserver(observer) }
@@ -280,7 +287,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val PREFS_NAME = "empyr_prefs"
         const val KEY_THEME_MODE = "theme_mode"
-        private const val UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1_000L
-        private const val UPDATE_CHECK_COOLDOWN_MS = UPDATE_CHECK_INTERVAL_MS
+        private const val UPDATE_CHECK_INTERVAL_MS = 30 * 1_000L
+        private const val UPDATE_CHECK_COOLDOWN_MS = 15 * 1_000L
     }
 }
