@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
 import com.google.firebase.messaging.FirebaseMessaging
 import java.security.MessageDigest
@@ -126,6 +127,20 @@ object EmpyrNotificationHelper {
                 Log.w(TAG, "Failed to persist FCM token to Supabase: ${e.message}")
             }
         }
+    }
+
+    suspend fun removeFcmTokenForCurrentUser() {
+        val auth = FirebaseAuth.getInstance()
+        val uid = auth.currentUser?.uid ?: return
+        val token = FirebaseMessaging.getInstance().token.await()
+        if (token.isBlank()) return
+        SupabaseRestClient(auth).delete(
+            "user_fcm_tokens",
+            mapOf(
+                "user_id" to "eq.$uid",
+                "id" to "eq.${hashTokenId(token)}"
+            )
+        )
     }
 
     fun persistTokenForCurrentUser(context: Context, token: String) {
