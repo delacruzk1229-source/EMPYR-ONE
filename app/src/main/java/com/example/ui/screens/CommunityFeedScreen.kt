@@ -116,10 +116,10 @@ fun CommunityFeedScreen(
     onContinueToDashboard: () -> Unit = {},
     onRefresh: () -> Unit,
     onLoadImage: suspend (String) -> CommunityImage?,
-    onCreatePost: (caption: String, images: List<Pair<String, Float>>, onProgress: (Int) -> Unit, onDone: (Result<Unit>) -> Unit) -> Unit,
+    onCreatePost: (caption: String, images: List<Pair<String, Float>>, onProgress: (Int) -> Unit, onDone: (Result<CommunityPost>) -> Unit) -> Unit,
     onToggleLike: (CommunityPost) -> Unit,
     onUpdateCaption: (String, String) -> Unit,
-    onDeletePost: (String) -> Unit,
+    onDeletePost: (String, (Result<Unit>) -> Unit) -> Unit,
     observeComments: (String) -> Flow<List<CommunityComment>>,
     onAddComment: (CommunityPost, String, (Result<CommunityComment>) -> Unit) -> Unit,
     onEditComment: (CommunityComment, String, (Result<Unit>) -> Unit) -> Unit,
@@ -140,6 +140,9 @@ fun CommunityFeedScreen(
     var awaitingNewPost by remember { mutableStateOf(false) }
     var previousTopPostId by remember { mutableStateOf<String?>(null) }
     var deletePostTarget by remember { mutableStateOf<CommunityPost?>(null) }
+    var isDeletingPost by remember { mutableStateOf(false) }
+    var deletePostError by remember { mutableStateOf<String?>(null) }
+    var optimisticPosts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
     val feedListState = rememberLazyListState()
 
     var editingPost by remember { mutableStateOf<CommunityPost?>(null) }
@@ -172,7 +175,15 @@ fun CommunityFeedScreen(
         }
     }
 
-    val allPosts = (postsState as? UiState.Success)?.data.orEmpty()
+    val serverPosts = (postsState as? UiState.Success)?.data.orEmpty()
+    val serverPostIds = remember(serverPosts) { serverPosts.mapTo(mutableSetOf()) { it.id } }
+    LaunchedEffect(serverPostIds) {
+        optimisticPosts = optimisticPosts.filterNot { it.id in serverPostIds }
+    }
+    val allPosts = remember(serverPosts, optimisticPosts) {
+        (serverPosts + optimisticPosts.filterNot { it.id in serverPostIds })
+            .sortedByDescending { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
+    }
     val filteredPosts = remember(allPosts, filter, currentUserId) {
         when (filter) {
             "MOST_LIKED" -> allPosts.sortedByDescending { it.likesCount }
@@ -181,7 +192,7 @@ fun CommunityFeedScreen(
         }
     }
 
-    fun publishPost(caption: String, images: List<Pair<String, Float>>, onSuccess: () -> Unit) {
+    fun publishPost(caption: String, images: List<Pair<String, Float>>, onSuccess: (CommunityPost) -> Unit) {
         isUploading = true
         uploadProgress = 1
         uploadError = null
@@ -190,11 +201,23 @@ fun CommunityFeedScreen(
         filter = "LATEST"
         onCreatePost(caption, images, { percent -> uploadProgress = percent.coerceIn(1, 100) }) { result ->
             result.fold(
-                onSuccess = {
+                onSuccess = { post ->
                     uploadProgress = 100
-                    onSuccess()
+                    images.forEachIndexed { index, (encoded, ratio) ->
+                        post.imageIds.getOrNull(index)?.let { imageId ->
+                            imageCache[imageId] = CommunityImage(
+                                id = imageId,
+                                ownerUid = post.authorUid,
+                                imageBase64 = encoded,
+                                aspectRatio = ratio.toDouble()
+                            )
+                        }
+                    }
+                    optimisticPosts = listOf(post) + optimisticPosts.filterNot { it.id == post.id }
+                    awaitingNewPost = false
+                    onSuccess(post)
                     scope.launch {
-                        kotlinx.coroutines.delay(700)
+                        feedListState.scrollToItem(0)
                         isUploading = false
                     }
                 },
@@ -494,15 +517,38 @@ fun CommunityFeedScreen(
 
     deletePostTarget?.let { target ->
         AlertDialog(
-            onDismissRequest = { deletePostTarget = null },
+            onDismissRequest = { if (!isDeletingPost) deletePostTarget = null },
             title = { Text("Delete this post?") },
-            text = { Text("This will permanently remove your post and its attached images.") },
-            confirmButton = {
-                TextButton(onClick = { onDeletePost(target.id); deletePostTarget = null }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(deletePostError ?: "This will permanently remove your post and its attached images.")
+                    if (isDeletingPost) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("Deleting...", color = empyrGoldTextColor())
+                        }
+                    }
                 }
             },
-            dismissButton = { TextButton(onClick = { deletePostTarget = null }) { Text("Cancel") } }
+            confirmButton = {
+                TextButton(enabled = !isDeletingPost, onClick = {
+                    isDeletingPost = true
+                    deletePostError = null
+                    onDeletePost(target.id) { result ->
+                        isDeletingPost = false
+                        result.fold(
+                            onSuccess = {
+                                optimisticPosts = optimisticPosts.filterNot { it.id == target.id }
+                                deletePostTarget = null
+                            },
+                            onFailure = { deletePostError = it.message ?: "Could not delete this post." }
+                        )
+                    }
+                }) {
+                    Text(if (isDeletingPost) "Deleting..." else "Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(enabled = !isDeletingPost, onClick = { deletePostTarget = null }) { Text("Cancel") } }
         )
     }
 
