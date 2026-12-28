@@ -137,8 +137,7 @@ fun CommunityFeedScreen(
     var isUploading by remember { mutableStateOf(false) }
     var uploadProgress by remember { mutableStateOf(0) }
     var uploadError by remember { mutableStateOf<String?>(null) }
-    var awaitingNewPost by remember { mutableStateOf(false) }
-    var previousTopPostId by remember { mutableStateOf<String?>(null) }
+    var pendingScrollToPostId by remember { mutableStateOf<String?>(null) }
     var deletePostTarget by remember { mutableStateOf<CommunityPost?>(null) }
     var isDeletingPost by remember { mutableStateOf(false) }
     var deletePostError by remember { mutableStateOf<String?>(null) }
@@ -256,8 +255,6 @@ fun CommunityFeedScreen(
         isUploading = true
         uploadProgress = 1
         uploadError = null
-        previousTopPostId = allPosts.firstOrNull()?.id
-        awaitingNewPost = true
         filter = "LATEST"
         onCreatePost(caption, images, { percent -> uploadProgress = percent.coerceIn(1, 100) }) { result ->
             result.fold(
@@ -274,27 +271,23 @@ fun CommunityFeedScreen(
                         }
                     }
                     optimisticPosts = listOf(post) + optimisticPosts.filterNot { it.id == post.id }
-                    awaitingNewPost = false
+                    pendingScrollToPostId = post.id
                     onSuccess(post)
-                    scope.launch {
-                        feedListState.scrollToItem(0)
-                        isUploading = false
-                    }
                 },
                 onFailure = {
                     isUploading = false
-                    awaitingNewPost = false
                     uploadError = it.message ?: "Post failed."
                 }
             )
         }
     }
 
-    LaunchedEffect(allPosts.firstOrNull()?.id, awaitingNewPost) {
-        val latestId = allPosts.firstOrNull()?.id
-        if (awaitingNewPost && latestId != null && latestId != previousTopPostId) {
+    LaunchedEffect(filteredPosts.firstOrNull()?.id, pendingScrollToPostId) {
+        val newPostId = pendingScrollToPostId
+        if (newPostId != null && filteredPosts.firstOrNull()?.id == newPostId) {
             feedListState.animateScrollToItem(0)
-            awaitingNewPost = false
+            pendingScrollToPostId = null
+            isUploading = false
         }
     }
 
