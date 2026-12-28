@@ -72,11 +72,21 @@ jobs:
             exit 1
           fi
           mkdir -p app/src/main/res/drawable
-          # Convert without cropping or stretching so the complete supplied artwork is preserved.
-          convert /tmp/empyr-welcome-card-source -auto-orient -strip -quality 94 \
-            app/src/main/res/drawable/img_empyr_hero.jpg
-          file app/src/main/res/drawable/img_empyr_hero.jpg
-          echo "- Welcome Card background restored from Google Drive file 1-uGwLRn4hXj1zDuvB0nvEoVISc23qJ_B (full image preserved)." >> "$GITHUB_STEP_SUMMARY"
+          # Keep the exact Drive image bytes and original image format; do not crop, resize, recolor, or recompress.
+          image_format="$(identify -format '%m' /tmp/empyr-welcome-card-source)"
+          case "$image_format" in
+            JPEG) image_extension="jpg" ;;
+            PNG) image_extension="png" ;;
+            WEBP) image_extension="webp" ;;
+            *)
+              echo "::error::Unsupported Welcome Card image format: $image_format"
+              exit 1
+              ;;
+          esac
+          rm -f app/src/main/res/drawable/img_empyr_hero.jpg app/src/main/res/drawable/img_empyr_hero.png app/src/main/res/drawable/img_empyr_hero.webp
+          cp /tmp/empyr-welcome-card-source "app/src/main/res/drawable/img_empyr_hero.$image_extension"
+          file "app/src/main/res/drawable/img_empyr_hero.$image_extension"
+          echo "- Exact Welcome Card image copied from Google Drive without image processing." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify migration branch build source
         if: github.ref == 'refs/heads/supabase-android-migration'
