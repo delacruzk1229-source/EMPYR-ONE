@@ -168,7 +168,7 @@ private val primaryTabs = listOf(
     PrimaryTab(0, "HOME", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
     PrimaryTab(1, "MEMBERS", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_directory"),
     PrimaryTab(2, "MESSAGES", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_messages"),
-    PrimaryTab(3, "FEED", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary, "nav_community"),
+    PrimaryTab(3, "FEEDS", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary, "nav_community"),
     PrimaryTab(4, "PROFILE", Icons.Filled.Badge, Icons.Outlined.Badge, "nav_profile")
 )
 
