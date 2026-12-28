@@ -1140,8 +1140,12 @@ class EmpyrSocialRepository(
     }
     suspend fun toggleMessageReaction(convId: String, message: ChatMessage, emoji: String): Result<Unit> {
         val uid = requireUserId()
-        val allowed = setOf("❤️", "😂", "😮", "😢", "👍", "🔥", "👎", "🎉", "🙏", "😍", "👏", "💯", "🥰", "🤔", "😭", "✨")
-        if (emoji !in allowed) return Result.failure(IllegalArgumentException("That reaction is not supported."))
+        // The full system emoji picker returns multi-code-point sequences too:
+        // flags, skin tones, keycaps, family/gender ZWJ sequences, and more.
+        // Avoid a brittle hand-maintained allowlist.
+        if (emoji.isBlank() || emoji.length > 32 || emoji.any { it.isWhitespace() }) {
+            return Result.failure(IllegalArgumentException("Please choose a valid emoji reaction."))
+        }
         if (message.conversationId != convId || uid !in message.participantUids) {
             return Result.failure(IllegalArgumentException("Message not found in this conversation."))
         }
