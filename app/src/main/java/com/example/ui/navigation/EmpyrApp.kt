@@ -305,7 +305,6 @@ private fun AuthenticatedEmpyrShell(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val shellScope = rememberCoroutineScope()
-    val context = LocalContext.current
     val currentRouteRef by rememberUpdatedState(currentRoute)
     val activeChatConvIdRef by rememberUpdatedState(navBackStackEntry?.arguments?.getString("convId"))
     val preferencesRef by rememberUpdatedState(preferences)
