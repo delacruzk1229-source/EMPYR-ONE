@@ -21,14 +21,16 @@ Deno.serve(async(req:Request)=>{
   if(!url||!key)return json({error:"Server credentials are not configured"},500);
   const conversationUrl=new URL(`${url}/rest/v1/conversations`);
   conversationUrl.searchParams.set("id",`eq.${conversationId}`);
-  conversationUrl.searchParams.set("select","id,is_group");
+  conversationUrl.searchParams.set("select","id,is_group,payload");
   const conversationResponse=await fetch(conversationUrl,{
    headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}
   });
   const conversations=conversationResponse.ok?await conversationResponse.json().catch(()=>[]):[];
   const conversation=Array.isArray(conversations)?conversations[0]:null;
   if(!conversation)return json({error:"Conversation not found"},404);
-  if(conversation.is_group!==true&&!conversationId.startsWith("grp_"))
+  const conversationPayload=conversation.payload&&typeof conversation.payload==="object"?conversation.payload:{};
+  const hasGroupName=typeof conversationPayload.groupName==="string"&&conversationPayload.groupName.trim().length>0;
+  if(conversation.is_group!==true&&!conversationId.startsWith("grp_")&&!hasGroupName)
    return json({error:"Members can only be changed in group conversations"},400);
   const rpc=await fetch(`${url}/rest/v1/rpc/manage_empyr_group_members`,{
    method:"POST",headers:{apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json","Content-Profile":"public","Accept-Profile":"public"},
