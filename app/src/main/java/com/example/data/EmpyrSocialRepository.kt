@@ -923,8 +923,8 @@ class EmpyrSocialRepository(
         val uid = requireUserId()
         val clean = body.trim().take(2000)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
-        if (replyTo != null && (replyTo.senderUid == uid || replyTo.conversationId != conv.id)) {
-            return Result.failure(IllegalArgumentException("You can only reply to another member's message in this conversation."))
+        if (replyTo != null && replyTo.conversationId != conv.id) {
+            return Result.failure(IllegalArgumentException("You can only reply to a message in this conversation."))
         }
         val msgId = "msg_${shortId()}"
         return try {
