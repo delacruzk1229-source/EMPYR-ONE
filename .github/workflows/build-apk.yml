@@ -64,7 +64,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location \
-            "https://drive.google.com/uc?export=download&id=1FxmKBwuhUTWANkaCZuR3ZUPjIMFP19K2" \
+            "https://drive.google.com/uc?export=download&id=1-uGwLRn4hXj1zDuvB0nvEoVISc23qJ_B" \
             -o /tmp/empyr-welcome-card-source
           file /tmp/empyr-welcome-card-source
           if ! file /tmp/empyr-welcome-card-source | grep -Eq 'JPEG image data|PNG image data|Web/P image'; then
@@ -76,7 +76,7 @@ jobs:
           convert /tmp/empyr-welcome-card-source -auto-orient -strip -quality 94 \
             app/src/main/res/drawable/img_empyr_hero.jpg
           file app/src/main/res/drawable/img_empyr_hero.jpg
-          echo "- Welcome Card background restored from Google Drive file 1FxmKBwuhUTWANkaCZuR3ZUPjIMFP19K2 (full image preserved)." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Welcome Card background restored from Google Drive file 1-uGwLRn4hXj1zDuvB0nvEoVISc23qJ_B (full image preserved)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify migration branch build source
         if: github.ref == 'refs/heads/supabase-android-migration'
