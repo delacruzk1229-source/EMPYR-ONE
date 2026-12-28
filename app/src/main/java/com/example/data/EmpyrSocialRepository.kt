@@ -1061,7 +1061,9 @@ class EmpyrSocialRepository(
             SupabaseProfileSync.sendEmpyrMessage(
                 auth, msgId, conv.id, senderScreenName, clean, messagePayload
             ).getOrThrow()
-            refreshConversationPreview(conv.id)
+            // send_empyr_message atomically updates the conversation preview,
+            // unread counts, and last_message_at in the same database transaction.
+            // Avoid a second REST round-trip on the send path.
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
