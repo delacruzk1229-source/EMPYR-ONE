@@ -109,8 +109,6 @@ import com.example.ui.components.EmpyrEmptyState
 import com.example.ui.components.EmpyrLoadingBox
 import com.example.ui.components.MetallicShimmerText
 import com.example.ui.components.FlowingGoldLoadingScreen
-import com.example.ui.theme.EmpyrGold
-import com.example.ui.theme.EmpyrGoldBright
 import com.example.ui.theme.EmpyrGoldSpecular
 import com.example.ui.components.GoldHairlineDivider
 import com.example.ui.screens.AdminConsoleScreen
