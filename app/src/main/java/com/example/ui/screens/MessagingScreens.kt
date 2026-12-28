@@ -549,6 +549,7 @@ fun ChatDetailScreen(
     onLoadOlderMessages: suspend (String, String) -> List<ChatMessage> = { _, _ -> emptyList() },
     onEditMessage: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
     onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
+    onToggleReaction: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
     isDeletingMessage: Flow<Boolean> = flowOf(false),
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
@@ -635,6 +636,8 @@ fun ChatDetailScreen(
     }
     var pendingImagesBase64 by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var reactingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var showAllReactionEmoji by remember { mutableStateOf(false) }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
     var viewingImageGroup by remember { mutableStateOf<List<String>>(emptyList()) }
     var viewingImageIndex by remember { mutableStateOf(0) }
@@ -1059,7 +1062,7 @@ fun ChatDetailScreen(
                                                                         viewingImageGroup = imageGroup.mapNotNull { it.imageBase64 }
                                                                         viewingImageIndex = imageGroup.indexOfFirst { it.id == imageMessage.id }.coerceAtLeast(0)
                                                                     },
-                                                                    onLongClick = { if (mine) selectedMessage = imageMessage }
+                                                                    onLongClick = { reactingMessage = imageMessage; showAllReactionEmoji = false }
                                                                 ),
                                                             contentScale = ContentScale.Crop
                                                         )
@@ -1074,7 +1077,7 @@ fun ChatDetailScreen(
                                             modifier = Modifier
                                                 .combinedClickable(
                                                     onClick = { },
-                                                    onLongClick = { if (mine) selectedMessage = msg }
+                                                    onLongClick = { reactingMessage = msg; showAllReactionEmoji = false }
                                                 )
                                                 ,
                                             shape = RoundedCornerShape(14.dp),
@@ -1135,7 +1138,7 @@ fun ChatDetailScreen(
                                         Surface(
                                             modifier = Modifier.combinedClickable(
                                                 onClick = { if (mine) selectedMessage = msg },
-                                                onLongClick = { if (mine) selectedMessage = msg }
+                                                onLongClick = { reactingMessage = msg; showAllReactionEmoji = false }
                                             ),
                                             shape = RoundedCornerShape(14.dp),
                                             color = if (mine) EmpyrGold else cs.surface,
@@ -1147,6 +1150,33 @@ fun ChatDetailScreen(
                                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                                 color = if (mine) EmpyrObsidian else cs.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (msg.reactions.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (!mine) Spacer(Modifier.width(37.dp))
+                                    msg.reactions.entries.groupBy({ it.value }, { it.key }).forEach { (emoji, users) ->
+                                        val reactedByMe = currentUserId in users
+                                        Surface(
+                                            modifier = Modifier.padding(end = 4.dp).clickable {
+                                                onToggleReaction(conversation, msg, emoji)
+                                            },
+                                            shape = RoundedCornerShape(50),
+                                            color = if (reactedByMe) EmpyrGold.copy(alpha = 0.22f) else cs.surfaceVariant,
+                                            border = BorderStroke(1.dp, if (reactedByMe) EmpyrGoldBright else cs.outlineVariant)
+                                        ) {
+                                            Text(
+                                                text = "$emoji ${users.size}",
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurface
                                             )
                                         }
                                     }
@@ -1262,6 +1292,50 @@ fun ChatDetailScreen(
             }
         }
 
+        reactingMessage?.let { message ->
+            val quickReactions = listOf("❤️", "😂", "😮", "😢", "👍", "🔥")
+            val allReactions = listOf("❤️", "😂", "😮", "😢", "👍", "🔥", "👎", "🎉", "🙏", "😍", "👏", "💯", "🥰", "🤔", "😭", "✨")
+            AlertDialog(
+                onDismissRequest = { reactingMessage = null; showAllReactionEmoji = false },
+                containerColor = cs.surface,
+                title = { Text("React to message", color = cs.onSurface) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        (if (showAllReactionEmoji) allReactions else quickReactions).chunked(3).forEach { emojiRow ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                emojiRow.forEach { emoji ->
+                                    TextButton(onClick = {
+                                        onToggleReaction(conversation, message, emoji)
+                                        reactingMessage = null
+                                        showAllReactionEmoji = false
+                                    }) {
+                                        Text(emoji, fontSize = 26.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Row {
+                        if (message.senderUid == currentUserId) {
+                            TextButton(onClick = {
+                                selectedMessage = message
+                                reactingMessage = null
+                                showAllReactionEmoji = false
+                            }) { Text("More options") }
+                        }
+                        if (!showAllReactionEmoji) {
+                            TextButton(onClick = { showAllReactionEmoji = true }) { Text("➕ More") }
+                        }
+                        TextButton(onClick = { reactingMessage = null; showAllReactionEmoji = false }) { Text("Close") }
+                    }
+                }
+            )
+        }
         selectedMessage?.let { message ->
             AlertDialog(
                 onDismissRequest = { selectedMessage = null },
