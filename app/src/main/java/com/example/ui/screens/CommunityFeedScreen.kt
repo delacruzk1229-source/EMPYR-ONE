@@ -513,6 +513,8 @@ fun CommunityFeedScreen(
         var hiddenCommentIds by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
         var editingComment by remember { mutableStateOf<CommunityComment?>(null) }
         var editCommentBody by remember { mutableStateOf("") }
+        var isSavingComment by remember { mutableStateOf(false) }
+        var editCommentError by remember { mutableStateOf<String?>(null) }
         var deletingComment by remember { mutableStateOf<CommunityComment?>(null) }
         val visibleComments = (comments.associateBy { it.id } + optimisticComments.associateBy { it.id })
             .values.filterNot { it.id in hiddenCommentIds }
@@ -606,40 +608,56 @@ fun CommunityFeedScreen(
 
         editingComment?.let { target ->
             AlertDialog(
-                onDismissRequest = { editingComment = null },
+                onDismissRequest = { if (!isSavingComment) editingComment = null },
                 title = { Text("Edit Comment") },
                 text = {
-                    OutlinedTextField(
-                        value = editCommentBody,
-                        onValueChange = { editCommentBody = it.take(600) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Comment") }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editCommentBody,
+                            onValueChange = { editCommentBody = it.take(600); editCommentError = null },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Comment") },
+                            enabled = !isSavingComment
+                        )
+                        if (isSavingComment) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = empyrGoldTextColor())
+                                Text("Saving...", style = MaterialTheme.typography.labelMedium, color = empyrGoldTextColor())
+                            }
+                        }
+                        editCommentError?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
+                    }
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = editCommentBody.isNotBlank() && !target.isSaving,
+                        enabled = editCommentBody.isNotBlank() && !isSavingComment,
                         onClick = {
                             val updatedBody = editCommentBody.trim()
+                            isSavingComment = true
+                            editCommentError = null
                             optimisticComments = optimisticComments.filterNot { it.id == target.id } +
                                 target.copy(body = updatedBody, isSaving = true)
-                            editingComment = null
                             onEditComment(target, updatedBody) { result ->
+                                isSavingComment = false
                                 result.fold(
                                     onSuccess = {
                                         optimisticComments = optimisticComments.map {
                                             if (it.id == target.id) it.copy(body = updatedBody, isSaving = false) else it
                                         }
+                                        editingComment = null
                                     },
-                                    onFailure = {
+                                    onFailure = { error ->
                                         optimisticComments = optimisticComments.filterNot { it.id == target.id }
+                                        editCommentError = error.message ?: "Comment could not be saved. Please try again."
                                     }
                                 )
                             }
                         }
-                    ) { Text(if (target.isSaving) "Saving..." else "Save", color = empyrGoldTextColor()) }
+                    ) { Text(if (isSavingComment) "Saving..." else "Save", color = empyrGoldTextColor()) }
                 },
-                dismissButton = { TextButton(onClick = { editingComment = null }) { Text("Cancel") } }
+                dismissButton = {
+                    TextButton(enabled = !isSavingComment, onClick = { editingComment = null }) { Text("Cancel") }
+                }
             )
         }
 
