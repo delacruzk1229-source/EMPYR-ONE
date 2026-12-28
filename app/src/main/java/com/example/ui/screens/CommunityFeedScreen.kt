@@ -401,9 +401,8 @@ fun CommunityFeedScreen(
                                                 contentDescription = "Selected community photo preview",
                                                 contentScale = ContentScale.Fit,
                                                 modifier = (if (imageRow.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f))
-                                                    .aspectRatio(1f)
+                                                    .aspectRatio(preview.width.toFloat() / preview.height.coerceAtLeast(1))
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color.Black)
                                             )
                                         }
                                     }
@@ -427,10 +426,11 @@ fun CommunityFeedScreen(
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    TextButton(enabled = !isUploading, onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Add photos", color = empyrGoldTextColor()) }
                     if (isUploading) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = empyrGoldTextColor())
-                            Text("Uploading ${draftImages.size} photo(s)...", style = MaterialTheme.typography.bodySmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LinearProgressIndicator(progress = uploadProgress / 100f, modifier = Modifier.fillMaxWidth(), color = empyrGoldTextColor())
+                            Text("$uploadProgress% complete", style = MaterialTheme.typography.bodySmall, color = empyrGoldTextColor())
                         }
                     }
                 }
@@ -439,18 +439,11 @@ fun CommunityFeedScreen(
                 TextButton(
                     enabled = !isUploading,
                     onClick = {
-                        isUploading = true
-                        uploadError = null
-                        onCreatePost(uploadCaption, draftImages) { res ->
-                            isUploading = false
-                            res.fold(
-                                onSuccess = {
-                                    uploadCaption = ""
-                                    draftImages = emptyList()
-                                    showUploadDialog = false
-                                },
-                                onFailure = { uploadError = it.message ?: "Upload failed." }
-                            )
+                        publishPost(uploadCaption, draftImages) {
+                            uploadCaption = ""
+                            shareThoughts = ""
+                            draftImages = emptyList()
+                            showUploadDialog = false
                         }
                     }
                 ) { Text("Post", color = empyrGoldTextColor()) }
@@ -485,6 +478,20 @@ fun CommunityFeedScreen(
         )
     }
 
+    deletePostTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletePostTarget = null },
+            title = { Text("Delete this post?") },
+            text = { Text("This will permanently remove your post and its attached images.") },
+            confirmButton = {
+                TextButton(onClick = { onDeletePost(target.id); deletePostTarget = null }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deletePostTarget = null }) { Text("Cancel") } }
+        )
+    }
+
     commentPost?.let { post ->
         val comments by observeComments(post.id).collectAsStateWithLifecycle(initialValue = emptyList())
         var newComment by remember { mutableStateOf("") }
@@ -497,9 +504,25 @@ fun CommunityFeedScreen(
             ) {
                 Text("Comments (${comments.size})", style = MaterialTheme.typography.titleMedium)
                 comments.forEach { c ->
-                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        Text(c.authorScreenName, style = MaterialTheme.typography.labelLarge, color = empyrGoldTextColor())
-                        Text(c.body, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        val commenterPhoto = c.authorPhotoData
+                            ?: if (c.authorUid == currentUserId) currentUserPhotoData
+                            else directoryMembers.firstOrNull { it.ownerUid == c.authorUid }?.photoData
+                        MemberAvatarBadge(initials = c.authorInitials, photoData = commenterPhoto, size = 34.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(c.authorScreenName, style = MaterialTheme.typography.labelLarge, color = empyrGoldTextColor())
+                                val commentTime = c.createdAt?.toDate()?.let {
+                                    SimpleDateFormat("MMM d • h:mm a", Locale.getDefault()).format(it)
+                                }.orEmpty()
+                                if (commentTime.isNotBlank()) Text(commentTime, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                            }
+                            Text(c.body, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                        }
                     }
                 }
                 if (isApprovedMember) {
@@ -621,7 +644,7 @@ private fun CommunityPostCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    MemberAvatarBadge(initials = post.authorInitials, size = 40.dp)
+                    MemberAvatarBadge(initials = post.authorInitials, photoData = post.authorPhotoData, size = 40.dp)
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(post.authorScreenName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = cs.onSurface)
