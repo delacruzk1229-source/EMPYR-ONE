@@ -411,8 +411,10 @@ class EmpyrSocialRepository(
     suspend fun createCommunityPost(
         authorScreenName: String,
         authorInitials: String,
+        authorPhotoData: String?,
         caption: String,
-        images: List<Pair<String, Float>>
+        images: List<Pair<String, Float>>,
+        onProgress: (Int) -> Unit = {}
     ): Result<Unit> {
         val uid = requireUserId()
         val postId = "post_${shortId()}"
@@ -420,7 +422,8 @@ class EmpyrSocialRepository(
         val uploadedImageIds = mutableListOf<String>()
         return try {
             require(caption.isNotBlank() || images.isNotEmpty()) { "Write a message or select at least one photo." }
-            images.take(5).forEach { (base64, ratio) ->
+            onProgress(1)
+            images.take(5).forEachIndexed { index, (base64, ratio) ->
                 require(base64.isNotBlank()) { "One of the selected photos is empty." }
                 val imageId = "img_${shortId()}"
                 val safeRatio = ratio.toDouble().coerceIn(0.4, 3.0)
@@ -435,10 +438,16 @@ class EmpyrSocialRepository(
                                 .put("ownerUid", uid)
                                 .put("imageBase64", base64)
                                 .put("aspectRatio", safeRatio)
-                        )
+                        ),
+                    onProgress = { itemProgress ->
+                        val overall = (((index + itemProgress / 100.0) / images.take(5).size) * 95.0)
+                            .toInt().coerceIn(1, 95)
+                        onProgress(overall)
+                    }
                 )
                 uploadedImageIds.add(imageId)
             }
+            if (images.isEmpty()) onProgress(35)
             val firstRatio = images.firstOrNull()?.second?.toDouble()?.coerceIn(0.4, 3.0) ?: 1.0
             client.insert(
                 "community_posts",
@@ -452,6 +461,7 @@ class EmpyrSocialRepository(
                             .put("authorUid", uid)
                             .put("authorScreenName", authorScreenName.trim().take(100))
                             .put("authorInitials", authorInitials.trim().take(4).ifBlank { "EM" })
+                            .put("authorPhotoData", authorPhotoData ?: JSONObject.NULL)
                             .put("caption", caption.trim().take(1500))
                             .put("imageIds", org.json.JSONArray(uploadedImageIds))
                             .put("aspectRatio", firstRatio)
@@ -460,6 +470,7 @@ class EmpyrSocialRepository(
                             .put("viewsCount", 0)
                     )
             )
+            onProgress(100)
             Result.success(Unit)
         } catch (e: CancellationException) {
             uploadedImageIds.forEach { imageId ->
@@ -553,6 +564,7 @@ class EmpyrSocialRepository(
                             authorUid = row.optString("author_uid"),
                             authorScreenName = payload.optString("authorScreenName"),
                             authorInitials = payload.optString("authorInitials", "EM"),
+                            authorPhotoData = payload.optString("authorPhotoData").takeIf { it.isNotBlank() },
                             body = payload.optString("body"),
                             createdAt = row.optString("created_at").toTimestampOrNull()
                         )
@@ -562,7 +574,7 @@ class EmpyrSocialRepository(
         }
     }
 
-    suspend fun addComment(post: CommunityPost, authorScreenName: String, authorInitials: String, body: String): Result<Unit> {
+    suspend fun addComment(post: CommunityPost, authorScreenName: String, authorInitials: String, authorPhotoData: String?, body: String): Result<Unit> {
         val uid = requireUserId()
         val clean = body.trim().take(600)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Comment cannot be empty."))
@@ -579,6 +591,7 @@ class EmpyrSocialRepository(
                         JSONObject()
                             .put("authorScreenName", authorScreenName.trim().take(100))
                             .put("authorInitials", authorInitials.trim().take(4).ifBlank { "EM" })
+                            .put("authorPhotoData", authorPhotoData ?: JSONObject.NULL)
                             .put("body", clean)
                     )
             )
