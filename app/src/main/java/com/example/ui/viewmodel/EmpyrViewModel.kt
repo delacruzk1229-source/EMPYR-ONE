@@ -891,22 +891,21 @@ class EmpyrViewModel(
     ) {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = try {
-                block()
+            try {
+                block().fold(
+                    onSuccess = {
+                        onSuccess()
+                        _statusMessage.tryEmit(successMessage)
+                    },
+                    onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Result.failure(e)
+                _statusMessage.tryEmit(friendlyDataSourceMessage(e))
             } finally {
                 _isBusy.value = false
             }
-            result.fold(
-                onSuccess = {
-                    onSuccess()
-                    _statusMessage.tryEmit(successMessage)
-                },
-                onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
-            )
         }
     }
 
