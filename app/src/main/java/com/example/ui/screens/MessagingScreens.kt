@@ -87,6 +87,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,6 +116,36 @@ import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlinx.coroutines.launch
+
+
+private fun buildMentionAnnotatedText(body: String, mentionedNames: Map<String, String>): AnnotatedString {
+    val ranges = mentionedNames.values.distinct().flatMap { name ->
+        if (name.isBlank()) emptyList()
+        else {
+            val found = mutableListOf<IntRange>()
+            var from = 0
+            while (from < body.length) {
+                val start = body.indexOf(name, from, ignoreCase = true)
+                if (start < 0) break
+                found += start until (start + name.length)
+                from = start + name.length
+            }
+            found
+        }
+    }.sortedBy { it.first }
+    return buildAnnotatedString {
+        var cursor = 0
+        for (range in ranges) {
+            if (range.first < cursor || range.last >= body.length) continue
+            append(body.substring(cursor, range.first))
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                append(body.substring(range.first, range.last + 1))
+            }
+            cursor = range.last + 1
+        }
+        append(body.substring(cursor))
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -469,7 +503,7 @@ fun ChatDetailScreen(
     directoryMembers: List<DirectoryMember> = emptyList(),
     observeMessages: (String) -> Flow<List<ChatMessage>>,
     onMarkRead: (Conversation) -> Unit,
-    onSendContent: (Conversation, String, List<String>, ChatMessage?) -> Unit,
+    onSendContent: (Conversation, String, List<String>, ChatMessage?, Map<String, String>) -> Unit,
     onEditMessage: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
     onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
@@ -518,6 +552,23 @@ fun ChatDetailScreen(
     }
     val messages by observeMessages(conversation.id).collectAsStateWithLifecycle(initialValue = emptyList())
     var draft by remember { mutableStateOf("") }
+    var selectedMentions by remember(conversation.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val activeMentionQuery = remember(draft) {
+        val at = draft.lastIndexOf('@')
+        if (at >= 0 && (at == 0 || draft[at - 1].isWhitespace())) {
+            draft.substring(at + 1).takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) }
+        } else null
+    }
+    val mentionSuggestions = remember(activeMentionQuery, directoryMembers, currentUserId) {
+        activeMentionQuery?.let { query ->
+            directoryMembers.asSequence()
+                .filter { it.ownerUid.isNotBlank() && it.ownerUid != currentUserId }
+                .filter { it.publicScreenName.startsWith(query, ignoreCase = true) }
+                .sortedBy { it.publicScreenName.lowercase(Locale.getDefault()) }
+                .take(6)
+                .toList()
+        }.orEmpty()
+    }
     var pendingImagesBase64 by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
@@ -857,7 +908,7 @@ fun ChatDetailScreen(
                                                     }
                                                 }
                                                 Text(
-                                                    text = msg.body,
+                                                    text = remember(msg.id, msg.body, msg.mentionedNames) { buildMentionAnnotatedText(msg.body, msg.mentionedNames) },
                                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                                     color = if (mine) EmpyrObsidian else cs.onSurface
@@ -876,7 +927,7 @@ fun ChatDetailScreen(
                                             shadowElevation = if (mine) 2.dp else 1.dp
                                         ) {
                                             Text(
-                                                text = msg.body,
+                                                text = remember(msg.id, msg.body, msg.mentionedNames) { buildMentionAnnotatedText(msg.body, msg.mentionedNames) },
                                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                                                 color = if (mine) EmpyrObsidian else cs.onSurface
@@ -1261,6 +1312,35 @@ fun ChatDetailScreen(
                 TextButton(onClick = { replyingTo = null }) { Text("Cancel") }
             }
         }
+        if (!isLeaving && mentionSuggestions.isNotEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().background(cs.surfaceVariant).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                mentionSuggestions.forEach { member ->
+                    TextButton(
+                        onClick = {
+                            val at = draft.lastIndexOf('@')
+                            if (at >= 0) {
+                                draft = draft.substring(0, at) + member.publicScreenName + " "
+                                selectedMentions = selectedMentions + (member.ownerUid to member.publicScreenName)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            MemberAvatarBadge(
+                                initials = member.avatarInitials,
+                                size = 30.dp,
+                                photoData = member.photoData
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(member.publicScreenName, color = cs.onSurface)
+                        }
+                    }
+                }
+            }
+        }
         if (!isLeaving) Row(
             modifier = Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1269,13 +1349,25 @@ fun ChatDetailScreen(
             IconButton(onClick = { if (!loadingImage) imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !loadingImage) {
                 Icon(Icons.Default.AddAPhoto, contentDescription = "Attach image", tint = if (dark) EmpyrGoldBright else cs.primary)
             }
-            OutlinedTextField(value = draft, onValueChange = { draft = it }, placeholder = { Text(if (loadingImage) "Preparing image..." else "Type a message...") }, modifier = Modifier.weight(1f).testTag("chat_message_input"), shape = RoundedCornerShape(12.dp), maxLines = 4)
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { next ->
+                    draft = next
+                    selectedMentions = selectedMentions.filterValues { name -> next.contains(name, ignoreCase = true) }
+                },
+                placeholder = { Text(if (loadingImage) "Preparing image..." else "Type a message...") },
+                modifier = Modifier.weight(1f).testTag("chat_message_input"),
+                shape = RoundedCornerShape(12.dp),
+                maxLines = 4
+            )
             IconButton(onClick = {
                 val text = draft.trim()
                 if (text.isNotEmpty() || pendingImagesBase64.isNotEmpty()) {
-                    onSendContent(conversation, text, pendingImagesBase64, replyingTo?.takeIf { it.senderUid != currentUserId })
+                    val mentions = selectedMentions.filterValues { name -> text.contains(name, ignoreCase = true) }
+                    onSendContent(conversation, text, pendingImagesBase64, replyingTo, mentions)
                     replyingTo = null
                     draft = ""
+                    selectedMentions = emptyMap()
                     pendingImagesBase64 = emptyList()
                 }
             }, enabled = draft.isNotBlank() || pendingImagesBase64.isNotEmpty(), modifier = Modifier.testTag("chat_send_btn")) {
