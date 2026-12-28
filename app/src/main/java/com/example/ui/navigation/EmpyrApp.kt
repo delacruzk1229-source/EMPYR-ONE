@@ -6,10 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
@@ -74,16 +70,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.graphics.vector.VectorPath
-import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.graphicsLayer
-import android.graphics.PathMeasure
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -184,59 +172,6 @@ private data class PrimaryTab(
 )
 
 
-@Composable
-private fun IconOutlineShine(
-    imageVector: ImageVector,
-    progress: Float,
-    modifier: Modifier = Modifier
-) {
-    val paths = remember(imageVector) {
-        fun collectPaths(node: Any): List<androidx.compose.ui.graphics.Path> {
-            if (node is VectorPath) {
-                return listOfNotNull(
-                    runCatching { PathParser().addPathNodes(node.pathData).toPath() }.getOrNull()
-                )
-            }
-            val childField = node.javaClass.declaredFields.firstOrNull {
-                java.util.List::class.java.isAssignableFrom(it.type)
-            } ?: return emptyList()
-            return runCatching {
-                childField.isAccessible = true
-                (childField.get(node) as? List<*>)?.filterNotNull()?.flatMap(::collectPaths).orEmpty()
-            }.getOrDefault(emptyList())
-        }
-        collectPaths(imageVector.root)
-    }
-    Canvas(modifier = modifier) {
-        val scaleX = size.width / imageVector.viewportWidth
-        val scaleY = size.height / imageVector.viewportHeight
-        val scale = minOf(scaleX, scaleY)
-        if (scale <= 0f) return@Canvas
-
-        val segmentLength = 3.8.dp.toPx() / scale
-        val strokeWidth = 1.25.dp.toPx() / scale
-        drawContext.transform.scale(scaleX, scaleY, pivot = androidx.compose.ui.geometry.Offset.Zero)
-        paths.forEach { path ->
-            val measure = PathMeasure().apply { setPath(path.asAndroidPath(), false) }
-            val pathLength = measure.length
-            if (pathLength > segmentLength) {
-                val phase = -(progress * pathLength)
-                drawPath(
-                    path = path,
-                    color = EmpyrGoldBright,
-                    style = Stroke(
-                        width = strokeWidth,
-                        cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(
-                            floatArrayOf(segmentLength, (pathLength - segmentLength).coerceAtLeast(1f)),
-                            phase
-                        )
-                    )
-                )
-            }
-        }
-    }
-}
 
 private val primaryTabs = listOf(
     PrimaryTab(0, "HOME", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
@@ -643,34 +578,16 @@ private fun AuthenticatedEmpyrShell(
                         ) {
                             primaryTabs.forEach { tab ->
                                 val selected = pagerState.currentPage == tab.index
-                                val shineTransition = rememberInfiniteTransition(label = "nav_icon_outline_shine_${tab.index}")
-                                val shineProgress by shineTransition.animateFloat(
-                                    initialValue = 0f,
-                                    targetValue = 1f,
-                                    animationSpec = infiniteRepeatable(
-                                        animation = tween(durationMillis = 2200),
-                                        repeatMode = RepeatMode.Restart
-                                    ),
-                                    label = "nav_icon_outline_shine_progress_${tab.index}"
-                                )
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { navigateToTab(tab.index) },
                                     icon = {
                                         val navIcon: @Composable () -> Unit = {
-                                            val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = iconVector,
-                                                    contentDescription = tab.label,
-                                                    modifier = Modifier.size(27.dp)
-                                                )
-                                                IconOutlineShine(
-                                                    imageVector = iconVector,
-                                                    progress = shineProgress,
-                                                    modifier = Modifier.size(27.dp)
-                                                )
-                                            }
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = tab.label,
+                                                modifier = Modifier.size(27.dp)
+                                            )
                                         }
                                         if (tab.index == 2 && unreadMessagesCount > 0) {
                                             BadgedBox(
