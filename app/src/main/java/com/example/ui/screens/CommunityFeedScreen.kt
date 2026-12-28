@@ -365,6 +365,7 @@ fun CommunityFeedScreen(
                     items(filteredPosts, key = { it.id }) { post ->
                         CommunityPostCard(
                             post = post,
+                            authorPhotoData = post.authorPhotoData ?: directoryMembers.firstOrNull { it.ownerUid == post.authorUid }?.photoData,
                             imageCache = imageCache,
                             onLoadImage = onLoadImage,
                             canManage = post.authorUid == currentUserId,
@@ -629,6 +630,7 @@ fun CommunityFeedScreen(
 @Composable
 private fun CommunityPostCard(
     post: CommunityPost,
+    authorPhotoData: String?,
     imageCache: MutableMap<String, CommunityImage?>,
     onLoadImage: suspend (String) -> CommunityImage?,
     canManage: Boolean,
@@ -654,7 +656,7 @@ private fun CommunityPostCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    MemberAvatarBadge(initials = post.authorInitials, photoData = post.authorPhotoData, size = 40.dp)
+                    MemberAvatarBadge(initials = post.authorInitials, photoData = authorPhotoData, size = 40.dp)
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(post.authorScreenName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = cs.onSurface)
