@@ -225,35 +225,35 @@ fun ProfileScreen(
                                             color = cs.onSurfaceVariant
                                         )
                                         Spacer(Modifier.height(8.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedGoldButton(
-                                                text = when {
-                                                    uploadingPhoto -> "Uploading..."
-                                                    !profile.photoData.isNullOrBlank() -> "Change photo"
-                                                    else -> "Upload photo"
-                                                },
-                                                icon = Icons.Default.AddAPhoto,
-                                                onClick = {
-                                                    if (!uploadingPhoto) {
-                                                        photoPicker.launch(
-                                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                                        )
-                                                    }
-                                                },
-                                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("profile_upload_photo_btn")
-                                            )
-                                            if (!profile.photoData.isNullOrBlank()) {
-                                                TextButton(
-                                                    onClick = { onUpdatePhoto(null, {}, {}) },
-                                                    modifier = Modifier.testTag("profile_remove_photo_btn")
-                                                ) {
-                                                    Icon(
-                                                        Icons.Default.DeleteOutline,
-                                                        contentDescription = "Remove profile photo",
-                                                        tint = EmpyrUrgent,
-                                                        modifier = Modifier.size(18.dp)
+                                        OutlinedGoldButton(
+                                            text = when {
+                                                uploadingPhoto -> "Uploading..."
+                                                !profile.photoData.isNullOrBlank() -> "Change photo"
+                                                else -> "Upload photo"
+                                            },
+                                            icon = Icons.Default.AddAPhoto,
+                                            onClick = {
+                                                if (!uploadingPhoto) {
+                                                    photoPicker.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                                     )
                                                 }
+                                            },
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("profile_upload_photo_btn")
+                                        )
+                                        if (!profile.photoData.isNullOrBlank()) {
+                                            TextButton(
+                                                onClick = { onUpdatePhoto(null, {}, {}) },
+                                                modifier = Modifier.align(Alignment.End).testTag("profile_remove_photo_btn")
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.DeleteOutline,
+                                                    contentDescription = "Remove profile photo",
+                                                    tint = EmpyrUrgent,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(Modifier.width(5.dp))
+                                                Text("Remove photo", color = EmpyrUrgent)
                                             }
                                         }
                                     if (uploadingPhoto) {
