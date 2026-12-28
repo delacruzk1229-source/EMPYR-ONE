@@ -26,6 +26,7 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -35,8 +36,10 @@ jobs:
         if: github.ref == 'refs/heads/supabase-android-migration'
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y imagemagick
+          if ! command -v convert >/dev/null 2>&1 || ! command -v identify >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y imagemagick
+          fi
           mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-nodpi
           curl --fail --silent --show-error --location \
             "https://drive.google.com/uc?export=download&id=1n1LtEh25jf6CiFCAY8NTJuU0xL1tqkmB" \
