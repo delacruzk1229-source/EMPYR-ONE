@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Cake
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
@@ -121,6 +122,7 @@ fun ProfileScreen(
     onUpdateBirthday: (Long, Long, Boolean) -> Unit,
     onOpenVerifyQr: (String) -> Unit,
     onOpenAdmin: () -> Unit,
+    onOpenSelfConversation: () -> Unit = {},
     onMessage: (String) -> Unit,
     onSignedOut: () -> Unit
 ) {
@@ -240,6 +242,12 @@ fun ProfileScreen(
                                                 }
                                             }
                                         }
+                                    }
+                                    IconButton(
+                                        onClick = onOpenSelfConversation,
+                                        modifier = Modifier.testTag("profile_my_notes_btn")
+                                    ) {
+                                        Icon(Icons.Default.Chat, contentDescription = "Open My Notes", tint = if (dark) EmpyrGoldBright else cs.primary)
                                     }
                                 }
                             }
