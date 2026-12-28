@@ -715,8 +715,12 @@ class EmpyrSocialRepository(
         val realtimeConnected = kotlinx.coroutines.flow.MutableStateFlow(false)
 
         suspend fun loadMessages(): List<ChatMessage> {
-            val conversation = client.select("conversations", mapOf("id" to "eq.$convId"), select = "id", limit = 1)
+            val conversation = client.select("conversations", mapOf("id" to "eq.$convId"), select = "id,payload", limit = 1)
             if (conversation.length() == 0) return emptyList()
+            val conversationPayload = conversation.optJSONObject(0)?.optJSONObject("payload") ?: JSONObject()
+            val participantNames = conversationPayload.optJSONObject("participantNames") ?: JSONObject()
+            fun cleanOptional(value: String): String? =
+                value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
             val rows = client.select(
                 "chat_messages",
                 mapOf("conversation_id" to "eq.$convId"),
@@ -733,16 +737,20 @@ class EmpyrSocialRepository(
                             participantArray.optString(j).takeIf { it.isNotBlank() }?.let(::add)
                         }
                     }
+                    val senderUid = row.optString("sender_uid")
+                    val senderName = cleanOptional(p.optString("senderScreenName"))
+                        ?: cleanOptional(participantNames.optString(senderUid))
+                        ?: "Member"
                     add(ChatMessage(
                         id = row.optString("id"), conversationId = row.optString("conversation_id"),
-                        participantUids = participants, senderUid = row.optString("sender_uid"),
-                        senderScreenName = p.optString("senderScreenName"), body = row.optString("body"),
-                        imageBase64 = p.optString("imageBase64").takeIf { it.isNotBlank() },
-                        imageGroupId = p.optString("imageGroupId").takeIf { it.isNotBlank() },
-                        replyToMessageId = p.optString("replyToMessageId").takeIf { it.isNotBlank() },
-                        replyToSenderUid = p.optString("replyToSenderUid").takeIf { it.isNotBlank() },
-                        replyToSenderScreenName = p.optString("replyToSenderScreenName").takeIf { it.isNotBlank() },
-                        replyToBody = p.optString("replyToBody").takeIf { it.isNotBlank() },
+                        participantUids = participants, senderUid = senderUid,
+                        senderScreenName = senderName, body = row.optString("body"),
+                        imageBase64 = cleanOptional(p.optString("imageBase64")),
+                        imageGroupId = cleanOptional(p.optString("imageGroupId")),
+                        replyToMessageId = cleanOptional(p.optString("replyToMessageId")),
+                        replyToSenderUid = cleanOptional(p.optString("replyToSenderUid")),
+                        replyToSenderScreenName = cleanOptional(p.optString("replyToSenderScreenName")),
+                        replyToBody = cleanOptional(p.optString("replyToBody")),
                         createdAt = row.optString("created_at").toTimestampOrNull(),
                         editedAt = row.optString("edited_at").toTimestampOrNull()
                     ))
@@ -750,6 +758,14 @@ class EmpyrSocialRepository(
             }
         }
 
+        var pendingReload: kotlinx.coroutines.Job? = null
+        fun scheduleMessageReload() {
+            pendingReload?.cancel()
+            pendingReload = launch {
+                kotlinx.coroutines.delay(200L)
+                send(loadMessages())
+            }
+        }
         send(loadMessages())
         val realtimeJob = launch {
             realtimeClient.observeChanges(
@@ -761,17 +777,17 @@ class EmpyrSocialRepository(
                 when (signal) {
                     RealtimeSignal.Connected -> {
                         realtimeConnected.value = true
-                        send(loadMessages())
+                        scheduleMessageReload()
                     }
-                    RealtimeSignal.Changed -> send(loadMessages())
+                    RealtimeSignal.Changed -> scheduleMessageReload()
                     RealtimeSignal.Disconnected -> realtimeConnected.value = false
                 }
             }
         }
         val fallbackJob = launch {
             while (isActive) {
-                kotlinx.coroutines.delay(if (realtimeConnected.value) 60_000L else 15_000L)
-                send(loadMessages())
+                kotlinx.coroutines.delay(15_000L)
+                if (!realtimeConnected.value) send(loadMessages())
             }
         }
         try {
@@ -779,6 +795,7 @@ class EmpyrSocialRepository(
         } finally {
             realtimeJob.cancel()
             fallbackJob.cancel()
+            pendingReload?.cancel()
         }
     }
     suspend fun openOrCreateConversation(
