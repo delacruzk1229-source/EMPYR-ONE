@@ -246,6 +246,7 @@ private fun AuthenticatedEmpyrShell(
     )
 
     // Auto-detect device IANA time zone on ON_RESUME
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
