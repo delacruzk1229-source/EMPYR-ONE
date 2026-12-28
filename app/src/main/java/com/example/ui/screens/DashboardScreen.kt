@@ -684,7 +684,7 @@ private fun MetricTile(
         color = if (dark) Color(0xFF100D08) else cs.surface,
         border = BorderStroke(
             1.dp,
-            if (dark) Brush.linearGradient(listOf(EmpyrGoldBright.copy(alpha = 0.88f), EmpyrGoldDeep.copy(alpha = 0.72f), EmpyrSilverDark.copy(alpha = 0.42f)))
+            if (dark) Brush.linearGradient(listOf(EmpyrGoldBright.copy(alpha = 0.88f), EmpyrGold.copy(alpha = 0.72f), EmpyrSilverDark.copy(alpha = 0.42f)))
             else Brush.linearGradient(listOf(EmpyrGold.copy(alpha = 0.62f), EmpyrGoldBright.copy(alpha = 0.32f), cs.outlineVariant))
         )
     ) {

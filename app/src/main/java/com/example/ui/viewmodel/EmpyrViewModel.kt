@@ -184,12 +184,44 @@ class EmpyrViewModel(
     val downloadPortalConfig: StateFlow<DownloadPortalConfig> = socialRepository.observeDownloadPortalConfig()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DownloadPortalConfig())
 
-    // Strictly gated behind isApprovedMember so Pending applicants NEVER query conversations
-    val conversations: StateFlow<UiState<List<Conversation>>> = isApprovedMember
+    private val optimisticConversationPreviews = MutableStateFlow<Map<String, Conversation>>(emptyMap())
+    private val optimisticDeletedChatMessages = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+
+    // Strictly gated behind isApprovedMember so Pending applicants NEVER query conversations.
+    // A locally deleted latest message updates its inbox preview immediately; the override is
+    // cleared when the server's realtime snapshot catches up with the optimistic preview.
+    private val baseConversations: StateFlow<UiState<List<Conversation>>> = isApprovedMember
         .flatMapLatest { approved ->
             if (approved) socialRepository.observeConversations(currentUserId) else flowOf(emptyList())
         }
+        .onEach { serverConversations ->
+            val overrides = optimisticConversationPreviews.value
+            if (overrides.isNotEmpty()) {
+                val remaining = overrides.filter { (conversationId, preview) ->
+                    val server = serverConversations.firstOrNull { it.id == conversationId }
+                        ?: return@filter true
+                    val matchesPreview = server.lastMessage == preview.lastMessage &&
+                        server.lastSenderUid == preview.lastSenderUid &&
+                        server.lastMessageAt == preview.lastMessageAt
+                    val previewUpdatedAt = preview.updatedAt?.toDate()
+                    val serverHasNewerUpdate = previewUpdatedAt != null &&
+                        server.updatedAt?.toDate()?.after(previewUpdatedAt) == true
+                    !matchesPreview && !serverHasNewerUpdate
+                }
+                if (remaining != overrides) optimisticConversationPreviews.value = remaining
+            }
+        }
         .asUiState("Failed to load messages")
+
+    val conversations: StateFlow<UiState<List<Conversation>>> =
+        combine(baseConversations, optimisticConversationPreviews) { state, previews ->
+            when (state) {
+                is UiState.Success -> UiState.Success(
+                    state.data.map { conversation -> previews[conversation.id] ?: conversation }
+                )
+                else -> state
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
 
     // Admin-only streams gated behind isAdmin so non-admin users never trigger PERMISSION_DENIED
     val allUsersForAdmin: StateFlow<UiState<List<UserProfile>>> = isAdmin
@@ -714,14 +746,23 @@ class EmpyrViewModel(
     fun observeMessages(convId: String): Flow<List<ChatMessage>> =
         socialRepository.observeMessages(currentUserId, convId)
             .onEach { serverMessages ->
+                val deletedIds = optimisticDeletedChatMessages.value[convId].orEmpty()
+                val serverIds = serverMessages.mapTo(mutableSetOf()) { it.id }
+                val confirmedDeletedIds = deletedIds - serverIds
+                if (confirmedDeletedIds.isNotEmpty()) {
+                    optimisticDeletedChatMessages.value = optimisticDeletedChatMessages.value.toMutableMap().apply {
+                        val remaining = get(convId).orEmpty() - confirmedDeletedIds
+                        if (remaining.isEmpty()) remove(convId) else put(convId, remaining)
+                    }
+                }
+                val visibleServerMessages = serverMessages.filterNot { it.id in deletedIds }
                 cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
-                    put(convId, serverMessages)
+                    put(convId, visibleServerMessages)
                 }
                 loadedChatConversations.value = loadedChatConversations.value + convId
-                val confirmedIds = serverMessages.mapTo(mutableSetOf()) { it.id }
-                if (confirmedIds.isNotEmpty()) {
+                if (serverIds.isNotEmpty()) {
                     pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
-                        val remaining = (get(convId).orEmpty()).filterNot { it.id in confirmedIds }
+                        val remaining = (get(convId).orEmpty()).filterNot { it.id in serverIds }
                         if (remaining.isEmpty()) remove(convId) else put(convId, remaining)
                     }
                 }
@@ -732,7 +773,10 @@ class EmpyrViewModel(
             // the repository delivers the initial history response.
             .onStart { emit(cachedChatMessages.value[convId].orEmpty()) }
             .combine(pendingChatMessages) { serverMessages, pending ->
-                (serverMessages + pending[convId].orEmpty())
+                serverMessages + pending[convId].orEmpty()
+            }
+            .combine(optimisticDeletedChatMessages) { messages, deleted ->
+                messages.filterNot { it.id in deleted[convId].orEmpty() }
                     .distinctBy { it.id }
                     .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
             }
@@ -810,7 +854,59 @@ class EmpyrViewModel(
     }
 
     fun deleteOwnChatMessage(conv: Conversation, message: ChatMessage) {
-        runAction("Message deleted.") { socialRepository.deleteOwnMessage(conv.id, message) }
+        val originalMessages = cachedChatMessages.value[conv.id].orEmpty()
+        val remainingMessages = originalMessages.filterNot { it.id == message.id }
+        val isLatestMessage = originalMessages.lastOrNull()?.id == message.id ||
+            (originalMessages.isEmpty() && conv.lastMessage == message.body &&
+                conv.lastSenderUid == message.senderUid)
+
+        // Hide the message immediately in the open conversation and keep a tombstone
+        // until a realtime server snapshot confirms that the row is gone.
+        cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
+            put(conv.id, remainingMessages)
+        }
+        optimisticDeletedChatMessages.value = optimisticDeletedChatMessages.value.toMutableMap().apply {
+            put(conv.id, get(conv.id).orEmpty() + message.id)
+        }
+
+        if (isLatestMessage) {
+            val latest = remainingMessages.lastOrNull()
+            optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                put(
+                    conv.id,
+                    conv.copy(
+                        lastMessage = latest?.body.orEmpty(),
+                        lastSenderUid = latest?.senderUid.orEmpty(),
+                        lastMessageAt = latest?.createdAt,
+                        updatedAt = Timestamp.now()
+                    )
+                )
+            }
+        }
+
+        viewModelScope.launch {
+            val result = socialRepository.deleteOwnMessage(conv.id, message)
+            if (result.isFailure) {
+                cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
+                    val restored = (get(conv.id).orEmpty() + message)
+                        .distinctBy { it.id }
+                        .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
+                    put(conv.id, restored)
+                }
+                optimisticDeletedChatMessages.value = optimisticDeletedChatMessages.value.toMutableMap().apply {
+                    val remaining = get(conv.id).orEmpty() - message.id
+                    if (remaining.isEmpty()) remove(conv.id) else put(conv.id, remaining)
+                }
+                if (isLatestMessage) {
+                    optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                        remove(conv.id)
+                    }
+                }
+                _statusMessage.tryEmit(friendlyDataSourceMessage(result.exceptionOrNull()!!))
+            } else {
+                _statusMessage.tryEmit("Message deleted.")
+            }
+        }
     }
 
     fun hideConversationForSelf(conv: Conversation) {

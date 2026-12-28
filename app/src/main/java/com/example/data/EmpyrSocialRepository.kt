@@ -682,7 +682,7 @@ class EmpyrSocialRepository(
         fun scheduleConversationReload() {
             pendingReload?.cancel()
             pendingReload = launch {
-                kotlinx.coroutines.delay(250L)
+                kotlinx.coroutines.delay(50L)
                 send(loadConversations())
             }
         }
@@ -812,7 +812,7 @@ class EmpyrSocialRepository(
         fun scheduleMessageReload() {
             pendingReload?.cancel()
             pendingReload = launch {
-                kotlinx.coroutines.delay(200L)
+                kotlinx.coroutines.delay(50L)
                 send(loadMessages())
             }
         }
