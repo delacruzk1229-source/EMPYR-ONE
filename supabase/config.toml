@@ -42,3 +42,6 @@ verify_jwt = false
 
 [functions.create-group-conversation]
 verify_jwt = false
+
+[functions.mark-empyr-conversation-read]
+verify_jwt = false
