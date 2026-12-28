@@ -180,9 +180,12 @@ fun CommunityFeedScreen(
     LaunchedEffect(serverPostIds) {
         optimisticPosts = optimisticPosts.filterNot { it.id in serverPostIds }
     }
-    val allPosts = remember(serverPosts, optimisticPosts) {
-        (serverPosts + optimisticPosts.filterNot { it.id in serverPostIds })
-            .sortedByDescending { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
+    // The repository already requests server posts in created_at.desc order.
+    // Keep that authoritative order instead of sorting by client-parsed timestamps:
+    // rows whose timestamp cannot be parsed would otherwise jump to the bottom
+    // when the realtime refresh replaces the optimistic post.
+    val allPosts = remember(serverPosts, optimisticPosts, serverPostIds) {
+        optimisticPosts.filterNot { it.id in serverPostIds } + serverPosts
     }
     val filteredPosts = remember(allPosts, filter, currentUserId) {
         when (filter) {
