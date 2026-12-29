@@ -1453,15 +1453,27 @@ class EmpyrSocialRepository(
         // parseChatMessageRows restores the DESC query into chronological ASC order.
         // The newest message is therefore the last item, not the first.
         val latest = latestMessages.lastOrNull()
+        val latestRow = latestRows.optJSONObject(0)
+        val latestPayload = latestRow?.optJSONObject("payload") ?: JSONObject()
         val latestAt = latest?.createdAt?.toDate()?.toInstant()?.toString()
         val latestImageGroupId = latest?.imageGroupId
         val latestImageCount = if (!latestImageGroupId.isNullOrBlank()) {
             latestMessages.count { it.imageGroupId == latestImageGroupId }
         } else 0
         val previewBody = if (latest?.imageBase64 != null && latestImageCount > 1) "Photos" else latest?.body ?: ""
-        payload.remove("lastMessageByUid")
-        payload.put("lastMessage", previewBody)
-            .put("lastSenderUid", latest?.senderUid ?: "")
+        if (latestPayload.optString("messageType").equals("SYSTEM", ignoreCase = true)) {
+            val displayTextByUid = latestPayload.optJSONObject("displayTextByUid")
+            if (displayTextByUid != null) {
+                payload.put("lastMessageByUid", displayTextByUid)
+            } else {
+                payload.remove("lastMessageByUid")
+            }
+            payload.put("lastMessage", latestRow?.optString("body").orEmpty())
+        } else {
+            payload.remove("lastMessageByUid")
+            payload.put("lastMessage", previewBody)
+        }
+        payload.put("lastSenderUid", latest?.senderUid ?: "")
         val update = JSONObject()
             .put("payload", payload)
             .put("last_message_at", latestAt ?: JSONObject.NULL)
