@@ -1276,6 +1276,7 @@ class EmpyrSocialRepository(
             if (!response.optBoolean("ok", false)) {
                 throw IllegalStateException("Message could not be deleted. Please try again.")
             }
+            refreshConversationPreview(convId)
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
@@ -1290,11 +1291,17 @@ class EmpyrSocialRepository(
             "chat_messages",
             mapOf("conversation_id" to "eq.$convId"),
             order = "created_at.desc",
-            limit = 1
+            limit = 30
         )
-        val latest = parseChatMessageRows(latestRows, participantNames).firstOrNull()
+        val latestMessages = parseChatMessageRows(latestRows, participantNames)
+        val latest = latestMessages.firstOrNull()
         val latestAt = latest?.createdAt?.toDate()?.toInstant()?.toString()
-        payload.put("lastMessage", latest?.body ?: "")
+        val latestImageGroupId = latest?.imageGroupId
+        val latestImageCount = if (!latestImageGroupId.isNullOrBlank()) {
+            latestMessages.count { it.imageGroupId == latestImageGroupId }
+        } else 0
+        val previewBody = if (latest?.imageBase64 != null && latestImageCount > 1) "Photos" else latest?.body ?: ""
+        payload.put("lastMessage", previewBody)
             .put("lastSenderUid", latest?.senderUid ?: "")
         val update = JSONObject()
             .put("payload", payload)
@@ -1305,19 +1312,24 @@ class EmpyrSocialRepository(
     suspend fun sendImageMessages(
         conv: Conversation,
         senderScreenName: String,
-        imagesBase64: List<String>
+        imagesBase64: List<String>,
+        imageGroupId: String = "imggrp_${shortId()}",
+        messageIds: List<String> = imagesBase64.map { "msg_${shortId()}" }
     ): Result<Unit> {
         if (imagesBase64.isEmpty()) return Result.success(Unit)
-        val imageGroupId = "imggrp_${shortId()}"
-        for (image in imagesBase64) {
-            val result = sendImageMessage(conv, senderScreenName, image, imageGroupId)
+        if (messageIds.size != imagesBase64.size) {
+            return Result.failure(IllegalArgumentException("Image message IDs do not match the selected photos."))
+        }
+        for ((index, image) in imagesBase64.withIndex()) {
+            val result = sendImageMessage(conv, senderScreenName, image, imageGroupId, messageIds[index])
             if (result.isFailure) return result
         }
         return Result.success(Unit)
     }
 
     suspend fun sendImageMessage(
-        conv: Conversation, senderScreenName: String, imageBase64: String, imageGroupId: String? = null
+        conv: Conversation, senderScreenName: String, imageBase64: String,
+        imageGroupId: String? = null, messageId: String? = null
     ): Result<Unit> {
         requireUserId()
         val cleanImage = imageBase64.trim()
@@ -1326,7 +1338,7 @@ class EmpyrSocialRepository(
         }
         return try {
             ensureConversationDocument(conv)
-            val msgId = "msg_${shortId()}"
+            val msgId = messageId ?: "msg_${shortId()}"
             val messagePayload = JSONObject()
                 .put("imageBase64", cleanImage)
                 .put("imageGroupId", imageGroupId ?: JSONObject.NULL)

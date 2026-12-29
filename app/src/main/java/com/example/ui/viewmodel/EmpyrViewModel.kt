@@ -1040,14 +1040,46 @@ class EmpyrViewModel(
                 }
             }
             if (imagesBase64.isNotEmpty()) {
-                // Match the persisted "Photo" preview value so private chats render
-                // "You sent a photo" and group chats render "Sender: Photo".
+                val imageGroupId = "imggrp_${java.util.UUID.randomUUID()}"
+                val imageMessageIds = imagesBase64.map { "msg_${java.util.UUID.randomUUID()}" }
+                val createdAt = Timestamp.now()
+                val senderName = currentMemberName()
+                val optimisticImages = imagesBase64.mapIndexed { index, image ->
+                    ChatMessage(
+                        id = imageMessageIds[index],
+                        conversationId = conv.id,
+                        participantUids = conv.participantUids,
+                        senderUid = currentUserId,
+                        senderScreenName = senderName,
+                        body = "Photo",
+                        imageBase64 = image,
+                        imageGroupId = imageGroupId,
+                        createdAt = createdAt,
+                        isSending = true
+                    )
+                }
+                pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
+                    put(conv.id, get(conv.id).orEmpty() + optimisticImages)
+                }
                 val previousPhotoPreview = optimisticConversationPreviews.value[conv.id]
-                updateOptimisticConversationPreview(conv, "Photo")
-                val imageResult = socialRepository.sendImageMessages(conv, currentMemberName(), imagesBase64)
+                updateOptimisticConversationPreview(conv, if (imagesBase64.size > 1) "Photos" else "Photo")
+                val imageResult = socialRepository.sendImageMessages(
+                    conv, senderName, imagesBase64, imageGroupId, imageMessageIds
+                )
                 if (imageResult.isFailure) {
+                    pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
+                        val remaining = get(conv.id).orEmpty().filterNot { it.id in imageMessageIds }
+                        if (remaining.isEmpty()) remove(conv.id) else put(conv.id, remaining)
+                    }
                     restoreOptimisticConversationPreview(conv.id, previousPhotoPreview)
                     _statusMessage.tryEmit(friendlyDataSourceMessage(imageResult.exceptionOrNull()!!))
+                } else {
+                    pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
+                        val updated = get(conv.id).orEmpty().map { message ->
+                            if (message.id in imageMessageIds) message.copy(isSending = false) else message
+                        }
+                        if (updated.isEmpty()) remove(conv.id) else put(conv.id, updated)
+                    }
                 }
             }
             if (cleanBody.isNotEmpty() || imagesBase64.isNotEmpty()) {

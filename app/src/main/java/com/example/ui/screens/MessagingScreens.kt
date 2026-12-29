@@ -420,7 +420,9 @@ fun MessagingInboxScreen(
                                                 val lastMessage = conv.lastMessage
                                                     .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
                                                     ?: ""
-                                                val isPhotoPreview = lastMessage.equals("Photo", ignoreCase = true)
+                                                val isPhotoPreview = lastMessage.equals("Photo", ignoreCase = true) ||
+                                                    lastMessage.equals("Photos", ignoreCase = true)
+                                                val isMultiplePhotoPreview = lastMessage.equals("Photos", ignoreCase = true)
                                                 val previewText = when {
                                                     isPhotoPreview && !isGroupConversation ->
                                                         if (conv.lastSenderUid == currentUserId) "You sent a photo" else "You received a photo"
@@ -435,7 +437,9 @@ fun MessagingInboxScreen(
                                                     } ?: directoryMembers.firstOrNull { it.ownerUid == conv.lastSenderUid }
                                                         ?.publicScreenName?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
                                                     ?: "Member"
-                                                    if (previewText.startsWith("$senderName: ", ignoreCase = true)) previewText
+                                                    if (isPhotoPreview) {
+                                                        "$senderName sent ${if (isMultiplePhotoPreview) "photos" else "a photo"}"
+                                                    } else if (previewText.startsWith("$senderName: ", ignoreCase = true)) previewText
                                                     else "$senderName: $previewText"
                                                 } else previewText
                                                 Text(
