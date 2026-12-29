@@ -698,6 +698,7 @@ fun ChatDetailScreen(
     var confirmBulkMemberRemoval by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     var highlightedMessageId by remember { mutableStateOf<String?>(null) }
+    var revealedSeenMessageId by remember(conversation.id) { mutableStateOf<String?>(null) }
     var olderMessages by remember(conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var hasMoreOlderMessages by remember(conversation.id) { mutableStateOf(true) }
     var loadingOlderMessages by remember(conversation.id) { mutableStateOf(false) }
@@ -733,6 +734,20 @@ fun ChatDetailScreen(
         allMessages.filterIndexed { index, message ->
             message.imageGroupId.isNullOrBlank() || index == 0 || allMessages[index - 1].imageGroupId != message.imageGroupId
         }
+    }
+    val readerReadAtMillis = remember(receiptConversation.readAtByUid) {
+        receiptConversation.readAtByUid.mapNotNull { (readerUid, rawTime) ->
+            runCatching { readerUid to java.time.Instant.parse(rawTime).toEpochMilli() }.getOrNull()
+        }.toMap()
+    }
+    val latestSeenOutgoingMessageId = remember(allMessages, readerReadAtMillis, currentUserId, receiptConversation.participantUids) {
+        allMessages.lastOrNull { candidate ->
+            val sentAt = candidate.createdAt?.toDate()?.time
+            candidate.senderUid == currentUserId && sentAt != null &&
+                receiptConversation.participantUids.any { readerUid ->
+                    readerUid != currentUserId && (readerReadAtMillis[readerUid] ?: Long.MIN_VALUE) >= sentAt
+                }
+        }?.id
     }
     val messageListOffset = 1 + if (isSelfConversation) 1 else 0
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
@@ -1018,16 +1033,19 @@ fun ChatDetailScreen(
                         val nextTimeStr = nextDate?.let { timeFormat.format(it) }.orEmpty()
                         // Show one timestamp at the end of each consecutive same-minute message group.
                         val showTime = timeStr.isNotBlank() && (nextTimeStr != timeStr || nextDateKey != dateKey)
-                        val seenAtMillis = if (mine && sentDate != null) {
-                            receiptConversation.readAtByUid.asSequence()
-                                .filter { (readerUid, _) -> readerUid != currentUserId && readerUid in conversation.participantUids }
-                                .mapNotNull { (_, rawTime) ->
-                                    runCatching { java.time.Instant.parse(rawTime).toEpochMilli() }.getOrNull()
-                                }
-                                .filter { it >= sentDate.time }
-                                .minOrNull()
-                        } else null
-                        val wasSeen = seenAtMillis != null
+                        val seenReaderUids = if (mine && sentDate != null && !msg.isSending) {
+                            receiptConversation.participantUids.filter { readerUid ->
+                                readerUid != currentUserId &&
+                                    (readerReadAtMillis[readerUid] ?: Long.MIN_VALUE) >= sentDate.time
+                            }
+                        } else emptyList()
+                        val showSeenReceipt = seenReaderUids.isNotEmpty() &&
+                            (msg.id == latestSeenOutgoingMessageId || revealedSeenMessageId == msg.id)
+                        val revealSeenOnTap = {
+                            if (seenReaderUids.isNotEmpty() && msg.id != latestSeenOutgoingMessageId) {
+                                revealedSeenMessageId = if (revealedSeenMessageId == msg.id) null else msg.id
+                            }
+                        }
 
                         Column(
                             modifier = Modifier.fillMaxWidth()
@@ -1164,7 +1182,7 @@ fun ChatDetailScreen(
                                         Surface(
                                             modifier = Modifier
                                                 .combinedClickable(
-                                                    onClick = { },
+                                                    onClick = { revealSeenOnTap() },
                                                     onLongClick = { reactingMessage = msg; showAllReactionEmoji = false }
                                                 )
                                                 ,
@@ -1225,7 +1243,7 @@ fun ChatDetailScreen(
                                     } else if (msg.imageBase64.isNullOrBlank()) {
                                         Surface(
                                             modifier = Modifier.combinedClickable(
-                                                onClick = { },
+                                                onClick = { revealSeenOnTap() },
                                                 onLongClick = { reactingMessage = msg; showAllReactionEmoji = false }
                                             ),
                                             shape = RoundedCornerShape(14.dp),
@@ -1270,7 +1288,7 @@ fun ChatDetailScreen(
                                     }
                                 }
                             }
-                            if (showTime || msg.editedAt != null || msg.isSending) {
+                            if (showTime || msg.editedAt != null || msg.isSending || showSeenReceipt) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -1285,7 +1303,38 @@ fun ChatDetailScreen(
                                             color = cs.onSurfaceVariant
                                         )
                                     }
-                                    if (showTime || msg.isSending) {
+                                    if (showSeenReceipt && isGroupConversation) {
+                                        Row(
+                                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.End,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            seenReaderUids.forEach { readerUid ->
+                                                val readerPhoto = directoryMembers.firstOrNull { it.ownerUid == readerUid }
+                                                    ?.photoData?.takeIf { it.isNotBlank() }
+                                                    ?: receiptConversation.participantPhotos[readerUid]?.takeIf { it.isNotBlank() }
+                                                val readerInitials = receiptConversation.participantInitials[readerUid]
+                                                    ?: receiptConversation.participantNames[readerUid]?.trim()
+                                                        ?.split(Regex("\\s+"))?.filter { it.isNotBlank() }
+                                                        ?.take(2)?.joinToString("") { it.first().uppercase() }
+                                                        ?: "EM"
+                                                MemberAvatarBadge(
+                                                    initials = readerInitials,
+                                                    size = 20.dp,
+                                                    photoData = readerPhoto,
+                                                    modifier = Modifier.padding(start = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    } else if (showSeenReceipt) {
+                                        Text(
+                                            text = "Seen",
+                                            modifier = Modifier.padding(top = 1.dp, end = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant
+                                        )
+                                    }
+                                    if (showTime || msg.isSending || showSeenReceipt) {
                                         Text(
                                             text = if (msg.isSending) "Sending" else timeStr,
                                             modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
@@ -1293,19 +1342,6 @@ fun ChatDetailScreen(
                                             color = cs.onSurfaceVariant
                                         )
                                     }
-                                }
-                            }
-                            if (mine && wasSeen && timeStr.isNotBlank() && !msg.isSending) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    Text(
-                                        text = "Seen • $timeStr",
-                                        modifier = Modifier.padding(top = 1.dp, end = 4.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant
-                                    )
                                 }
                             }
                         }
