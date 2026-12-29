@@ -214,7 +214,8 @@ class EmpyrViewModel(
                     val matchesPreview = server.lastMessage == preview.lastMessage &&
                         server.lastSenderUid == preview.lastSenderUid &&
                         server.lastMessageAt == preview.lastMessageAt &&
-                        (currentUserId !in server.pinnedFor) == (currentUserId !in preview.pinnedFor)
+                        (currentUserId !in server.pinnedFor) == (currentUserId !in preview.pinnedFor) &&
+                        (currentUserId in server.archivedFor) == (currentUserId in preview.archivedFor)
                     val previewUpdatedAt = preview.updatedAt?.toDate()
                     val serverHasNewerUpdate = previewUpdatedAt != null &&
                         server.updatedAt?.toDate()?.after(previewUpdatedAt) == true
@@ -894,11 +895,26 @@ class EmpyrViewModel(
         socialRepository.fetchOlderMessages(currentUserId, conversationId, beforeCreatedAt)
 
     fun markConversationRead(conv: Conversation) {
+        val uid = currentUserId
+        val previous = optimisticConversationPreviews.value[conv.id]
+        val readAt = java.time.Instant.now().toString()
+        optimisticConversationPreviews.value = optimisticConversationPreviews.value +
+            (conv.id to conv.copy(
+                unreadCounts = conv.unreadCounts + (uid to 0L),
+                readAtByUid = conv.readAtByUid + (uid to readAt),
+                updatedAt = Timestamp.now()
+            ))
         val latestMessageAt = cachedChatMessages.value[conv.id]
             ?.lastOrNull()?.createdAt
             ?: conv.lastMessageAt
         viewModelScope.launch {
-            socialRepository.markConversationRead(conv, latestMessageAt)
+            val result = socialRepository.markConversationRead(conv, latestMessageAt)
+            if (result.isFailure) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previous == null) remove(conv.id) else put(conv.id, previous)
+                }
+                _statusMessage.tryEmit(friendlyDataSourceMessage(result.exceptionOrNull()!!))
+            }
         }
     }
 
