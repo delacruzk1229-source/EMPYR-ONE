@@ -424,7 +424,7 @@ BEGIN
     VALUES (
       v_notification_id,
       v_event_uid,
-      'MESSAGE',
+      'message',
       false,
       jsonb_build_object(
         'title', COALESCE(NULLIF(v_payload ->> 'groupName', ''), 'Group chat update'),
