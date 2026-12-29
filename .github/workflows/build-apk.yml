@@ -90,7 +90,7 @@ jobs:
           echo "- Source: Google Drive image ID 1n1LtEh25jf6CiFCAY8NTJuU0xL1tqkmB" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore EMPYR Welcome Card background from Google Drive
-        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
+        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate' || github.ref == 'refs/heads/messaging-rebuild-audit'
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location \
