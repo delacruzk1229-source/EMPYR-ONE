@@ -1077,7 +1077,7 @@ class EmpyrSocialRepository(
                 order = "created_at.desc",
                 limit = 40
             )
-            return parseChatMessageRows(rows, participantNames)
+            return parseChatMessageRows(rows, participantNames, uid)
         }
 
         // Keep chat loading responsive: opening a thread gets 15 seconds;
