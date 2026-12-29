@@ -247,15 +247,17 @@ fun MessagingInboxScreen(
                     if (selectionMode) {
                         TextButton(onClick = { selectedConversationIds = emptySet() }) { Text("Cancel") }
                     } else {
-                    IconButton(
-                        onClick = { showCreateGroup = true },
-                        modifier = Modifier.testTag("messages_new_group_btn")
-                    ) {
-                        Icon(
-                            Icons.Default.GroupAdd,
-                            contentDescription = "Create group chat",
-                            tint = if (dark) EmpyrGoldBright else cs.primary
-                        )
+                    if (canCreateGroup) {
+                        IconButton(
+                            onClick = { showCreateGroup = true },
+                            modifier = Modifier.testTag("messages_new_group_btn")
+                        ) {
+                            Icon(
+                                Icons.Default.GroupAdd,
+                                contentDescription = "Create group chat",
+                                tint = if (dark) EmpyrGoldBright else cs.primary
+                            )
+                        }
                     }
                     IconButton(
                         onClick = { showNewChat = true },
@@ -320,10 +322,29 @@ fun MessagingInboxScreen(
                     if (visibleConversations.isEmpty()) {
                         EmpyrEmptyState(
                             icon = Icons.Default.Chat,
-                            title = "No Conversations Yet",
-                            description = "Start a private conversation with an approved member or create a group chat.",
-                            actionLabel = "Start Chat",
-                            onAction = { showNewChat = true }
+                            title = when {
+                                showArchived -> "No Archived Conversations"
+                                conversations.isEmpty() -> "No Messages Yet"
+                                else -> "No Matching Conversations"
+                            },
+                            description = when {
+                                showArchived -> "Conversations you archive will appear here."
+                                conversations.isEmpty() -> "Your conversations will appear here. Start a chat with an approved member."
+                                else -> "Try another name or clear your search to see your conversations."
+                            },
+                            actionLabel = when {
+                                showArchived -> "Go to Inbox"
+                                conversations.isEmpty() -> "Start Chat"
+                                else -> null
+                            },
+                            onAction = {
+                                if (showArchived) {
+                                    showArchived = false
+                                    conversationQuery = ""
+                                } else {
+                                    showNewChat = true
+                                }
+                            }
                         )
                     } else {
                         LazyColumn(
