@@ -40,7 +40,7 @@ object EmpyrNotificationHelper {
                 CHANNEL_GENERAL,
                 "EMPYR Updates & Announcements",
                 NotificationManager.IMPORTANCE_HIGH
-            .apply {
+            ).apply {
                 description = "Official EMPYR INTERNATIONAL announcements, events, and membership alerts."
                 setSound(
                     Uri.parse("android.resource://${context.packageName}/${R.raw.notification_two_tone_vibraphone}"),
