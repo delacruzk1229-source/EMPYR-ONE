@@ -764,7 +764,11 @@ fun CommunityFeedScreen(
                             .padding(vertical = 4.dp)
                             .combinedClickable(
                                 onClick = { if (reactingTarget == ("comment" to c.id)) reactingTarget = null },
-                                onLongClick = { if (isApprovedMember) reactingTarget = "comment" to c.id }
+                                onLongClick = {
+                                    if (isApprovedMember || (currentUserId.isNotBlank() && c.authorUid == currentUserId)) {
+                                        reactingTarget = "comment" to c.id
+                                    }
+                                }
                             ),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.Top
