@@ -278,7 +278,7 @@ fun ProfileScreen(
                                                                     uploadingPhoto = false
                                                                     deletingPhoto = false
                                                                     if (success) {
-                                                                        photoDataBeforeOverride = profile.photoData
+                                                                        photoDataBeforeOverride = profile?.photoData
                                                                         displayedPhotoData = null
                                                                         hasPhotoOverride = true
                                                                         photoUploadProgress = 100
