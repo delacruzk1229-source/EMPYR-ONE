@@ -866,6 +866,14 @@ class EmpyrSocialRepository(
                     ))
                 }
             }.filter { uid !in it.deletedFor && it.lastMessage.isNotBlank() && it.lastSenderUid.isNotBlank() }
+                // Collapse legacy duplicate direct threads for the same pair. The direct-chat
+                // opener selects the oldest canonical conversation, so keep that same row here.
+                .sortedBy { it.createdAt?.seconds ?: Long.MAX_VALUE }
+                .distinctBy { conversation ->
+                    if (!conversation.isGroup && conversation.participantUids.size == 2) {
+                        conversation.participantUids.sorted().joinToString("|")
+                    } else conversation.id
+                }
                 .sortedWith(compareByDescending<Conversation> { uid in it.pinnedFor }
                     .thenByDescending { it.lastMessageAt?.seconds ?: it.updatedAt?.seconds ?: 0L })
         }
