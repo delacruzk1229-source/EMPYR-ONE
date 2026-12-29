@@ -1069,22 +1069,26 @@ class EmpyrSocialRepository(
         val baseId = "conv_${uids[0].take(16)}_${uids[1].take(16)}"
         return try {
             val client = SupabaseRestClient(auth)
+            // Load direct conversations first, then compare participant UIDs locally.
+            // PostgREST JSON-array containment filters can miss legacy payloads when their
+            // array shape/order differs, which previously caused a second DM row to be created.
             val rows = client.select(
                 "conversations",
-                filters = mapOf(
-                    "is_group" to "eq.false",
-                    "payload->participantUids" to """cs.["${uids[0]}","${uids[1]}"]"""
-                ),
+                filters = mapOf("is_group" to "eq.false"),
                 order = "created_at.asc",
-                limit = 100
+                limit = 1000
             )
-            val existing = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.firstOrNull { row ->
-                val p = row.optJSONObject("payload") ?: JSONObject()
-                val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray()
-                val participantSet = (0 until participants.length()).map { participants.optString(it) }.toSet()
-                // A hidden conversation is still the same shared direct conversation.
-                // Reuse its ID so the sender can resume it without creating a duplicate.
-                !row.optBoolean("is_group") && participantSet == uids.toSet()
+            val matchingDirectConversations = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                .filter { row ->
+                    val payload = row.optJSONObject("payload") ?: JSONObject()
+                    val participants = payload.optJSONArray("participantUids") ?: org.json.JSONArray()
+                    val participantSet = (0 until participants.length()).map { participants.optString(it) }.toSet()
+                    !row.optBoolean("is_group") && participantSet == uids.toSet()
+                }
+            // Prefer the original shared conversation ID, so an existing per-user
+            // deletion tombstone is resumed instead of creating another inbox thread.
+            val existing = matchingDirectConversations.minByOrNull { row ->
+                row.optString("created_at").ifBlank { "9999-12-31T23:59:59Z" }
             }
             val conversationId = if (existing != null) {
                 existing.optString("id")
