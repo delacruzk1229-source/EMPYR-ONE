@@ -1341,22 +1341,23 @@ class EmpyrSocialRepository(
     suspend fun hideConversationForSelf(conv: Conversation): Result<Unit> {
         val uid = requireUserId()
         return try {
-            val client = SupabaseRestClient(auth)
-            val row = client.select("conversations", mapOf("id" to "eq.${conv.id}"), limit = 1).optJSONObject(0)
-                ?: throw IllegalStateException("Conversation not found.")
-            val p = row.optJSONObject("payload") ?: JSONObject()
-            val deleted = p.optJSONArray("deletedFor") ?: org.json.JSONArray()
-            val ids = (0 until deleted.length()).map { deleted.optString(it) }.filter { it.isNotBlank() }.toMutableSet()
-            ids.add(uid)
-            p.put("deletedFor", org.json.JSONArray(ids))
-            client.update("conversations", mapOf("id" to "eq.${conv.id}"),
-                JSONObject().put("payload", p).put("updated_at", java.time.Instant.now().toString()))
-            val updated = client.update("conversation_participants",
+            // Deletion is strictly per-user. Never mutate the shared conversation row or
+            // its message history; the participant tombstone survives new messages,
+            // sign-outs, account switches, and app reinstalls.
+            val updated = SupabaseRestClient(auth).update(
+                "conversation_participants",
                 mapOf("conversation_id" to "eq.${conv.id}", "user_id" to "eq.$uid"),
-                JSONObject().put("deleted_for", true))
-            if (updated.length() == 0) throw IllegalStateException("Conversation could not be hidden.")
+                JSONObject().put("deleted_for", true)
+            )
+            if (updated.length() == 0) {
+                throw IllegalStateException("Conversation could not be hidden for your account.")
+            }
             Result.success(Unit)
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
     // --- NOTIFICATIONS ---
 
