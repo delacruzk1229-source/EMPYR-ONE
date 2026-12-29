@@ -1625,7 +1625,6 @@ class EmpyrSocialRepository(
             mapOf("conversation_id" to "eq.$convId", "user_id" to "eq.$uid"),
             limit = 1
         ).optJSONObject(0) ?: return null
-        if (participant.optBoolean("deleted_for")) return null
 
         val p = row.optJSONObject("payload") ?: JSONObject()
         fun stringList(key: String): List<String> {
@@ -1636,6 +1635,12 @@ class EmpyrSocialRepository(
                 }
             }
         }
+        // A personal deletion hides a direct conversation from this user's Inbox,
+        // but must not make the thread impossible to reopen from the member directory
+        // or make My Notes permanently inaccessible. Group removal is different:
+        // removed members must still be blocked from opening the live group thread.
+        val isGroupConversation = row.optBoolean("is_group", p.optBoolean("isGroup", false))
+        if (isGroupConversation && uid !in stringList("participantUids")) return null
         fun stringMap(key: String): Map<String, String> {
             val o = p.optJSONObject(key) ?: JSONObject()
             return buildMap {
