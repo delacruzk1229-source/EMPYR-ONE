@@ -1437,6 +1437,7 @@ class EmpyrSocialRepository(
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
     private suspend fun refreshConversationPreview(convId: String) {
+        val uid = requireUserId()
         val client = SupabaseRestClient(auth)
         val conversationRow = client.select(
             "conversations", mapOf("id" to "eq.$convId"), select = "id,payload", limit = 1
@@ -1449,7 +1450,7 @@ class EmpyrSocialRepository(
             order = "created_at.desc",
             limit = 30
         )
-        val latestMessages = parseChatMessageRows(latestRows, participantNames)
+        val latestMessages = parseChatMessageRows(latestRows, participantNames, uid)
         // parseChatMessageRows restores the DESC query into chronological ASC order.
         // The newest message is therefore the last item, not the first.
         val latest = latestMessages.lastOrNull()
