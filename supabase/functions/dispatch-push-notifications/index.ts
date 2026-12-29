@@ -90,6 +90,59 @@ async function fetchUserTokens(userId: string): Promise<Array<{ id: string; toke
   ) as Array<{ id: string; token: string }>;
 }
 
+async function fetchSourceRow(table: string, id: string, select: string): Promise<Record<string, unknown> | null> {
+  const allowed = new Set(["chat_messages", "community_post_comments", "birthday_greetings", "user_notifications"]);
+  if (!allowed.has(table) || !id) return null;
+  const query = new URLSearchParams({ id: `eq.${id}`, select, limit: "1" });
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query.toString()}`, {
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      "Accept-Profile": "empyr_app",
+    },
+  });
+  if (!response.ok) throw new Error(`Push navigation lookup failed for ${table} (HTTP ${response.status})`);
+  const rows = await response.json();
+  return Array.isArray(rows) && rows.length > 0 ? rows[0] as Record<string, unknown> : null;
+}
+
+async function resolveNavigation(item: Record<string, unknown>): Promise<{ route: string; target_id: string } | null> {
+  const type = String(item.notification_type || "");
+  const table = String(item.source_table || "");
+  const sourceId = String(item.source_id || "");
+  if (type === "message" && table === "chat_messages") {
+    const row = await fetchSourceRow(table, sourceId, "conversation_id");
+    const conversationId = String(row?.conversation_id || "");
+    return conversationId ? { route: "message", target_id: conversationId } : null;
+  }
+  if (type === "feed_comment" && table === "community_post_comments") {
+    const row = await fetchSourceRow(table, sourceId, "post_id");
+    const postId = String(row?.post_id || "");
+    return postId ? { route: "feed_post", target_id: postId } : null;
+  }
+  if (type === "feed_reaction") {
+    const baseId = sourceId.split(":")[0];
+    if (table === "community_posts") {
+      return baseId ? { route: "feed_post", target_id: baseId } : null;
+    }
+    if (table === "community_post_comments") {
+      const row = await fetchSourceRow(table, baseId, "post_id");
+      const postId = String(row?.post_id || "");
+      return postId ? { route: "feed_post", target_id: postId } : null;
+    }
+  }
+  if (type === "birthday") {
+    const row = await fetchSourceRow("birthday_greetings", sourceId, "payload");
+    const payload = row?.payload && typeof row.payload === "object" ? row.payload as Record<string, unknown> : {};
+    const postId = String(payload.feedPostId || payload.postId || "");
+    return postId ? { route: "feed_post", target_id: postId } : null;
+  }
+  if (type === "announcement" && table === "announcements") {
+    return sourceId ? { route: "announcements", target_id: sourceId } : null;
+  }
+  return null;
+}
+
 async function deleteInvalidTokens(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const query = new URLSearchParams({ id: `in.(${ids.join(",")})` });
@@ -115,6 +168,7 @@ async function sendFcmToken(
   const type = String(item.notification_type || "general");
   const title = String(item.title || "EMPYR CONNECT");
   const body = String(item.body || "");
+  const navigation = await resolveNavigation(item);
   const response = await fetch(
     `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(serviceAccount.project_id)}/messages:send`,
     {
@@ -126,15 +180,15 @@ async function sendFcmToken(
       body: JSON.stringify({
         message: {
           token,
-          notification: { title, body },
-          data: { title, body, type },
+          data: {
+            title,
+            body,
+            type,
+            route: navigation?.route || "home",
+            target_id: navigation?.target_id || "",
+          },
           android: {
             priority: "HIGH",
-            notification: {
-              channel_id: type === "message" ? "empyr_messages_v3" : "empyr_general_v3",
-              icon: type === "message" ? "ic_notification_message" : "ic_notification_event",
-              color: "#C69A2B",
-            },
           },
         },
       }),
