@@ -901,7 +901,9 @@ fun ChatDetailScreen(
                             Modifier.clickable { onOpenMemberProfile(otherUid) }
                         } else Modifier
                     )
-                    if (isGroupConversation) {
+                    if (isGroupConversation &&
+                        (currentUserId == conversation.createdByUid || canManageGroupMembers)
+                    ) {
                         IconButton(
                             onClick = { showEditGroup = true },
                             modifier = Modifier.testTag("chat_edit_group_btn")
@@ -924,9 +926,11 @@ fun ChatDetailScreen(
                         DropdownMenu(expanded = conversationMenuExpanded,
                             onDismissRequest = { conversationMenuExpanded = false }) {
                             if (isGroupConversation) {
-                                DropdownMenuItem(text = { Text("Edit group") }, onClick = {
-                                    conversationMenuExpanded = false; showEditGroup = true
-                                })
+                                if (currentUserId == conversation.createdByUid || canManageGroupMembers) {
+                                    DropdownMenuItem(text = { Text("Edit group") }, onClick = {
+                                        conversationMenuExpanded = false; showEditGroup = true
+                                    })
+                                }
                                 if (canManageGroupMembers) {
                                     DropdownMenuItem(text = { Text("Add members") }, onClick = {
                                         conversationMenuExpanded = false; showAddMembers = true
