@@ -1013,6 +1013,7 @@ class EmpyrSocialRepository(
                     },
                     isPinned = p.optBoolean("isPinned", false),
                     pinnedByUid = cleanOptional(p.optString("pinnedByUid")),
+                    pinnedAt = p.optString("pinnedAt").toTimestampOrNull(),
                     createdAt = row.optString("created_at").toTimestampOrNull(),
                     editedAt = row.optString("edited_at").toTimestampOrNull()
                 ))
