@@ -1315,15 +1315,18 @@ class EmpyrSocialRepository(
         requireUserId()
         val cleanName = groupName.trim().take(60)
         if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Group name cannot be empty."))
+        if ((groupPhotoBase64?.length ?: 0) > 600_000) {
+            return Result.failure(IllegalArgumentException("Group photo is too large."))
+        }
         return try {
-            val client = SupabaseRestClient(auth)
-            val row = client.select("conversations", mapOf("id" to "eq.$convId"), limit = 1).optJSONObject(0)
-                ?: throw IllegalStateException("Conversation not found.")
-            val p = row.optJSONObject("payload") ?: JSONObject()
-            p.put("groupName", cleanName).put("groupPhotoData", groupPhotoBase64?.takeIf { it.isNotBlank() } ?: "")
-            val updated = client.update("conversations", mapOf("id" to "eq.$convId"),
-                JSONObject().put("payload", p).put("updated_at", java.time.Instant.now().toString()))
-            if (updated.length() == 0) throw IllegalStateException("Group details could not be updated.")
+            val args = JSONObject()
+                .put("p_conversation_id", convId)
+                .put("p_group_name", cleanName)
+                .put("p_group_photo_data", groupPhotoBase64?.takeIf { it.isNotBlank() } ?: "")
+            val result = SupabaseRestClient(auth).rpc("update_empyr_group_details", args)
+            if (!result.optBoolean("ok")) {
+                throw IllegalStateException("Group details could not be updated.")
+            }
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
