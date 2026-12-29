@@ -36,30 +36,33 @@ Deno.serve(async(req:Request)=>{
   // Membership management is restricted to the group creator or an EMPYR administrator.
   // The actor identity comes only from the verified Firebase token, never from request JSON.
   const isCreator=conversation.created_by_uid===actor;
-  let isAdmin=false;
-  if(!isCreator){
-   const [adminResponse,profileResponse]=await Promise.all([
-    fetch(`${url}/rest/v1/admins?user_id=eq.${encodeURIComponent(actor)}&select=user_id&limit=1`,{
-     headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}
-    }),
-    fetch(`${url}/rest/v1/member_profiles?user_id=eq.${encodeURIComponent(actor)}&select=role,tier,payload&limit=1`,{
-     headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}
-    })
-   ]);
-   if(!adminResponse.ok||!profileResponse.ok)
-    return json({error:"Group permissions could not be verified"},502);
-   const adminRows=await adminResponse.json().catch(()=>[]);
-   const profileRows=await profileResponse.json().catch(()=>[]);
-   const profile=Array.isArray(profileRows)?profileRows[0]:null;
-   const profilePayload=profile?.payload&&typeof profile.payload==="object"?profile.payload:{};
-   const leadership=new Set(["FOUNDER","CO-FOUNDER","COMMANDER"]);
-   const role=String(profile?.role||"").trim().toUpperCase();
-   const tier=String(profile?.tier||profilePayload.tier||"").trim().toUpperCase();
-   const position=String(profilePayload.position||"").trim().toUpperCase();
-   isAdmin=(Array.isArray(adminRows)&&adminRows.some((row:unknown)=>
-    typeof row==="object"&&row!==null&&(row as {user_id?:unknown}).user_id===actor
-   ))||role==="ADMIN"||leadership.has(tier)||leadership.has(position);
-  }
+  const [adminResponse,profileResponse]=await Promise.all([
+   fetch(`${url}/rest/v1/admins?user_id=eq.${encodeURIComponent(actor)}&select=user_id&limit=1`,{
+    headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}
+   }),
+   fetch(`${url}/rest/v1/member_profiles?user_id=eq.${encodeURIComponent(actor)}&select=membership_status,role,tier,payload&limit=1`,{
+    headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}
+   })
+  ]);
+  if(!adminResponse.ok||!profileResponse.ok)
+   return json({error:"Group permissions could not be verified"},502);
+  const adminRows=await adminResponse.json().catch(()=>[]);
+  const profileRows=await profileResponse.json().catch(()=>[]);
+  const profile=Array.isArray(profileRows)?profileRows[0]:null;
+  const profilePayload=profile?.payload&&typeof profile.payload==="object"?profile.payload:{};
+  const role=String(profile?.role||"").trim().toUpperCase();
+  const status=String(profile?.membership_status||"").trim().toUpperCase();
+  const tier=String(profile?.tier||profilePayload.tier||"").trim().toUpperCase();
+  const position=String(profilePayload.position||"").trim().toUpperCase();
+  const leadership=new Set(["FOUNDER","CO-FOUNDER","COMMANDER"]);
+  const isGlobalAdmin=Array.isArray(adminRows)&&adminRows.some((row:unknown)=>
+   typeof row==="object"&&row!==null&&(row as {user_id?:unknown}).user_id===actor
+  );
+  const isProfileAdmin=role==="ADMIN";
+  const isApprovedMember=isGlobalAdmin||isProfileAdmin||status==="ACTIVE"||status==="HONORARY";
+  if(!isApprovedMember)
+   return json({error:"An approved EMPYR member account is required"},403);
+  const isAdmin=isGlobalAdmin||isProfileAdmin||leadership.has(tier)||leadership.has(position);
   if(!isCreator&&!isAdmin)
    return json({error:"Only the group creator or an authorized admin may manage members"},403);
 
