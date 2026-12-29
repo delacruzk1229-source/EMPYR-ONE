@@ -59,6 +59,8 @@ BEGIN
   FOR v_member_uid IN
     SELECT jsonb_array_elements_text(v_participants)
   LOOP
+    v_preview := '';
+    v_preview_body := '';
     SELECT m.id, m.body, m.sender_uid, m.created_at, m.payload
       INTO v_latest
       FROM empyr_app.chat_messages AS m
@@ -115,7 +117,7 @@ BEGIN
     END IF;
   END LOOP;
 
-  SELECT m.body, m.sender_uid, m.created_at, m.payload
+  SELECT m.id, m.body, m.sender_uid, m.created_at, m.payload
     INTO v_global
     FROM empyr_app.chat_messages AS m
    WHERE m.conversation_id = p_conversation_id
@@ -124,7 +126,11 @@ BEGIN
 
   UPDATE empyr_app.conversations
      SET payload = v_payload || jsonb_build_object(
-       'lastMessage', COALESCE(NULLIF(v_actor_preview, ''), ''),
+       'lastMessage', CASE
+         WHEN COALESCE(v_global.payload ->> 'messageType', '') = 'SYSTEM'
+           THEN COALESCE(v_global.body, '')
+         ELSE COALESCE(NULLIF(v_actor_preview, ''), COALESCE(v_global.body, ''))
+       END,
        'lastMessageByUid', v_last_message_by_uid,
        'lastSenderUid', COALESCE(v_global.sender_uid, ''),
        'lastSystemEventId', CASE
