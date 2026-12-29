@@ -241,6 +241,14 @@ class EmpyrViewModel(
                     state.data
                         .filterNot { it.id in deletedIds }
                         .map { conversation -> previews[conversation.id] ?: conversation }
+                        .sortedWith(
+                            compareByDescending<Conversation> { currentUserId in it.pinnedFor }
+                                .thenByDescending {
+                                    it.lastMessageAt?.toDate()?.time
+                                        ?: it.updatedAt?.toDate()?.time
+                                        ?: 0L
+                                }
+                        )
                 )
                 else -> state
             }
