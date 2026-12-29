@@ -740,12 +740,6 @@ fun ChatDetailScreen(
         optimisticReactionOverrides = optimisticReactionOverrides + (message.id to next)
         onToggleReaction(conversation, message, emoji)
         reactingMessage = null
-        messageScope.launch {
-            kotlinx.coroutines.delay(8_000L)
-            if (optimisticReactionOverrides[message.id] == next) {
-                optimisticReactionOverrides = optimisticReactionOverrides - message.id
-            }
-        }
     }
     LaunchedEffect(messages) {
         val syncedIds = optimisticReactionOverrides.keys.filter { messageId ->
@@ -1301,7 +1295,7 @@ fun ChatDetailScreen(
                                         Surface(
                                             modifier = Modifier.padding(end = 4.dp).combinedClickable(
                                                 onClick = { chooseMessageReaction(msg, emoji) },
-                                                onLongClick = { reactingMessage = msg; showAllReactionEmoji = false },
+                                                onLongClick = { reactionPeopleMessage = emoji to users },
                                                 onDoubleClick = {
                                                     if (reactedByMe) chooseMessageReaction(msg, emoji, removeIfSame = true)
                                                 }

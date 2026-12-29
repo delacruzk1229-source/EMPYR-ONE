@@ -842,7 +842,9 @@ fun CommunityFeedScreen(
                                                 .combinedClickable(
                                                     enabled = isApprovedMember,
                                                     onClick = { toggleCommentReaction(c, emoji) },
-                                                    onLongClick = { reactingTarget = "comment" to c.id; commentManageTarget = null },
+                                                    onLongClick = {
+                                                        reactionPeople = emoji to c.reactions.filterValues { it == emoji }.keys.toList()
+                                                    },
                                                     onDoubleClick = {
                                                         if (c.reactions[currentUserId] == emoji) toggleCommentReaction(c, emoji, removeIfSame = true)
                                                     }
