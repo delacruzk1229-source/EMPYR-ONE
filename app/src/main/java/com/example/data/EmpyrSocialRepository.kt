@@ -1075,8 +1075,8 @@ class EmpyrSocialRepository(
                     "is_group" to "eq.false",
                     "payload->participantUids" to """cs.["${uids[0]}","${uids[1]}"]"""
                 ),
-                order = "last_message_at.desc",
-                limit = 20
+                order = "created_at.asc",
+                limit = 100
             )
             val existing = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.firstOrNull { row ->
                 val p = row.optJSONObject("payload") ?: JSONObject()
