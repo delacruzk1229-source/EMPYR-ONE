@@ -789,7 +789,9 @@ fun ChatDetailScreen(
             val sentAt = candidate.createdAt?.toDate()?.time
             candidate.senderUid == currentUserId && sentAt != null &&
                 receiptConversation.participantUids.any { readerUid ->
-                    readerUid != currentUserId && (readerReadAtMillis[readerUid] ?: Long.MIN_VALUE) >= sentAt
+                    readerUid != currentUserId &&
+                        readerUid in candidate.participantUids &&
+                        (readerReadAtMillis[readerUid] ?: Long.MIN_VALUE) >= sentAt
                 }
         }?.id
     }
@@ -1082,6 +1084,7 @@ fun ChatDetailScreen(
                         val seenReaderUids = if (mine && sentDate != null && !msg.isSending) {
                             receiptConversation.participantUids.filter { readerUid ->
                                 readerUid != currentUserId &&
+                                    readerUid in msg.participantUids &&
                                     (readerReadAtMillis[readerUid] ?: Long.MIN_VALUE) >= sentDate.time
                             }
                         } else emptyList()
