@@ -1130,6 +1130,11 @@ class EmpyrViewModel(
                     _statusMessage.tryEmit(friendlyDataSourceMessage(textResult.exceptionOrNull()!!))
                     return@launch
                 }
+                // The backend clears this participant's deleted_for flag atomically
+                // with the new message. Clear the ViewModel tombstone too, or the
+                // conversation stays hidden in this session until the app restarts.
+                optimisticDeletedConversationIds.value =
+                    optimisticDeletedConversationIds.value - conv.id
                 // The send RPC has confirmed the database write. Stop showing
                 // "Sending" immediately; keep the optimistic bubble until realtime
                 // delivers the persisted row and replaces it.
@@ -1175,6 +1180,9 @@ class EmpyrViewModel(
                     restoreOptimisticConversationPreview(conv.id, previousPhotoPreview)
                     _statusMessage.tryEmit(friendlyDataSourceMessage(imageResult.exceptionOrNull()!!))
                 } else {
+                    // Match the server's per-user inbox restoration for photo-only messages.
+                    optimisticDeletedConversationIds.value =
+                        optimisticDeletedConversationIds.value - conv.id
                     pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
                         val updated = get(conv.id).orEmpty().map { message ->
                             if (message.id in imageMessageIds) message.copy(isSending = false) else message
