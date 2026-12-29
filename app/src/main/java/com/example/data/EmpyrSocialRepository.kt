@@ -896,8 +896,9 @@ class EmpyrSocialRepository(
                     ))
                 }
             }.filter { conversation ->
-                uid !in conversation.deletedFor &&
-                    (conversation.lastMessage.isNotBlank() && conversation.lastSenderUid.isNotBlank())
+                // Keep existing chats visible after the messaging-only reset, even
+                // when their old messages and previews have intentionally been cleared.
+                uid !in conversation.deletedFor
             }
                 // Collapse legacy duplicate direct threads for the same pair. The direct-chat
                 // opener selects the oldest canonical conversation, so keep that same row here.
