@@ -378,6 +378,7 @@ class EmpyrRepository(
                 .put("username", cleanUser)
                 .put("avatarInitials", initials)
                 .put("hideBirthday", hideBirthday)
+                .put("profileCompleted", true)
             if (birthdayMonth != null && birthdayDay != null) {
                 val month = birthdayMonth
                 val day = birthdayDay
