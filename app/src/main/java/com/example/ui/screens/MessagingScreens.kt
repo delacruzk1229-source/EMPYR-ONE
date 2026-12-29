@@ -420,9 +420,10 @@ fun MessagingInboxScreen(
                                                 val lastMessage = conv.lastMessage
                                                     .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
                                                     ?: ""
-                                                val isPhotoPreview = lastMessage.equals("Photo", ignoreCase = true) ||
-                                                    lastMessage.equals("Photos", ignoreCase = true)
-                                                val isMultiplePhotoPreview = lastMessage.equals("Photos", ignoreCase = true)
+                                                val groupPhotoSuffix = lastMessage.substringAfterLast(": ", lastMessage)
+                                                val isPhotoPreview = groupPhotoSuffix.equals("Photo", ignoreCase = true) ||
+                                                    groupPhotoSuffix.equals("Photos", ignoreCase = true)
+                                                val isMultiplePhotoPreview = groupPhotoSuffix.equals("Photos", ignoreCase = true)
                                                 val previewText = when {
                                                     isPhotoPreview && !isGroupConversation ->
                                                         if (conv.lastSenderUid == currentUserId) "You sent a photo" else "You received a photo"
@@ -733,6 +734,9 @@ fun ChatDetailScreen(
     var highlightedMessageId by remember { mutableStateOf<String?>(null) }
     var revealedSeenMessageId by remember(conversation.id) { mutableStateOf<String?>(null) }
     var olderMessages by remember(conversation.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    // Older-page messages are held separately from the live stream. Keep a local
+    // tombstone too, otherwise a deleted item from olderMessages can reappear.
+    var locallyDeletedMessageIds by remember(conversation.id) { mutableStateOf<Set<String>>(emptySet()) }
     var hasMoreOlderMessages by remember(conversation.id) { mutableStateOf(true) }
     var loadingOlderMessages by remember(conversation.id) { mutableStateOf(false) }
     var initialScrollDone by remember(conversation.id) { mutableStateOf(false) }
@@ -752,8 +756,9 @@ fun ChatDetailScreen(
         }.toSet()
         if (syncedIds.isNotEmpty()) optimisticReactionOverrides = optimisticReactionOverrides - syncedIds
     }
-    val allMessages = remember(messages, olderMessages) {
+    val allMessages = remember(messages, olderMessages, locallyDeletedMessageIds) {
         (olderMessages + messages)
+            .filterNot { it.id in locallyDeletedMessageIds }
             .distinctBy { it.id }
             .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
     }
@@ -1538,6 +1543,8 @@ fun ChatDetailScreen(
                 text = { Text("This permanently removes your message from the conversation for everyone.", color = cs.onSurfaceVariant) },
                 confirmButton = {
                     TextButton(onClick = {
+                        locallyDeletedMessageIds = locallyDeletedMessageIds + message.id
+                        olderMessages = olderMessages.filterNot { it.id == message.id }
                         onDeleteMessage(conversation, message)
                         deletingMessage = null
                     }) { Text("Delete", color = cs.error) }
