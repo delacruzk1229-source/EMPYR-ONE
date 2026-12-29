@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Restore exact Chisper notification sound
-        if: github.ref == 'refs/heads/release-candidate'
+        if: github.ref == 'refs/heads/release-candidate' || github.ref == 'refs/heads/messaging-rebuild-audit'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -58,7 +58,7 @@ jobs:
 
 
       - name: Restore exact EMPYR CONNECT launcher artwork from Google Drive
-        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
+        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate' || github.ref == 'refs/heads/messaging-rebuild-audit'
         run: |
           set -euo pipefail
           if ! command -v convert >/dev/null 2>&1 || ! command -v identify >/dev/null 2>&1; then
