@@ -686,6 +686,7 @@ fun ChatDetailScreen(
     }
     var pendingImagesBase64 by remember { mutableStateOf<List<String>>(emptyList()) }
     var reactingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var reactionPeopleMessage by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var showAllReactionEmoji by remember { mutableStateOf(false) }
     var optimisticReactionOverrides by remember(conversation.id) { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
@@ -1293,9 +1294,10 @@ fun ChatDetailScreen(
                                     visibleReactions.entries.groupBy({ it.value }, { it.key }).forEach { (emoji, users) ->
                                         val reactedByMe = currentUserId in users
                                         Surface(
-                                            modifier = Modifier.padding(end = 4.dp).clickable {
-                                                chooseMessageReaction(msg, emoji)
-                                            },
+                                            modifier = Modifier.padding(end = 4.dp).combinedClickable(
+                                                onClick = { chooseMessageReaction(msg, emoji) },
+                                                onLongClick = { reactionPeopleMessage = emoji to users }
+                                            ),
                                             shape = RoundedCornerShape(50),
                                             color = if (reactedByMe) EmpyrGold.copy(alpha = 0.22f) else cs.surfaceVariant,
                                             border = BorderStroke(1.dp, if (reactedByMe) EmpyrGoldBright else cs.outlineVariant)
@@ -1844,6 +1846,58 @@ fun ChatDetailScreen(
                         }
                     }
                 }
+            }
+        }
+        reactionPeopleMessage?.let { (emoji, userIds) ->
+            ChatReactionPeopleDialog(
+                emoji = emoji,
+                userIds = userIds,
+                directoryMembers = directoryMembers,
+                conversation = conversation,
+                onDismiss = { reactionPeopleMessage = null }
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun ChatReactionPeopleDialog(
+    emoji: String,
+    userIds: List<String>,
+    directoryMembers: List<DirectoryMember>,
+    conversation: Conversation,
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val people = userIds.distinct().map { uid -> uid to directoryMembers.firstOrNull { it.ownerUid == uid } }
+        .sortedBy { (uid, member) ->
+            (member?.publicScreenName ?: conversation.participantNames[uid] ?: "EMPYR Member").lowercase(Locale.getDefault())
+        }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = cs.surface, tonalElevation = 8.dp) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("$emoji  Reactions", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                if (people.isEmpty()) Text("No reactions to show yet.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                people.forEach { (uid, member) ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MemberAvatarBadge(
+                            initials = member?.avatarInitials ?: conversation.participantInitials[uid] ?: "EM",
+                            photoData = member?.photoData ?: conversation.participantPhotos[uid],
+                            size = 38.dp
+                        )
+                        Text(
+                            member?.publicScreenName?.takeIf { it.isNotBlank() }
+                                ?: conversation.participantNames[uid]?.takeIf { it.isNotBlank() }
+                                ?: "EMPYR Member",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface
+                        )
+                        Text(emoji, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Close") }
             }
         }
     }
