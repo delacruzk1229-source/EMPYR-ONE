@@ -867,8 +867,7 @@ class EmpyrSocialRepository(
                 }
             }.filter { conversation ->
                 uid !in conversation.deletedFor &&
-                    ((conversation.lastMessage.isNotBlank() && conversation.lastSenderUid.isNotBlank()) ||
-                        participantById[conversation.id]?.optString("history_visible_from").orEmpty().isNotBlank())
+                    (conversation.lastMessage.isNotBlank() && conversation.lastSenderUid.isNotBlank())
             }
                 // Collapse legacy duplicate direct threads for the same pair. The direct-chat
                 // opener selects the oldest canonical conversation, so keep that same row here.
