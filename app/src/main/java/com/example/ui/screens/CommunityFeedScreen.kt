@@ -1207,9 +1207,10 @@ private fun CommunityPostCard(
                 )
             }
 
-            if (post.reactions.isNotEmpty()) {
+            val additionalReactions = post.reactions.filterValues { it != "❤️" }
+            if (additionalReactions.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    post.reactions.values.groupingBy { it }.eachCount().forEach { (emoji, count) ->
+                    additionalReactions.values.groupingBy { it }.eachCount().forEach { (emoji, count) ->
                         Text(
                             "$emoji  $count",
                             modifier = Modifier
