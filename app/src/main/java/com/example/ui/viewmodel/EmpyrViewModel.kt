@@ -550,6 +550,22 @@ class EmpyrViewModel(
         }
     }
 
+    fun toggleCommunityPostReaction(post: CommunityPost, emoji: String, onDone: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = socialRepository.toggleCommunityPostReaction(post.id, emoji)
+            result.onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+            onDone(result)
+        }
+    }
+
+    fun toggleCommunityCommentReaction(comment: CommunityComment, emoji: String, onDone: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = socialRepository.toggleCommunityCommentReaction(comment.id, emoji)
+            result.onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+            onDone(result)
+        }
+    }
+
     fun updatePostCaption(postId: String, caption: String) {
         runAction("Post updated.") { socialRepository.updatePostCaption(postId, caption) }
     }
