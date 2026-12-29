@@ -131,7 +131,9 @@ fun CommunityFeedScreen(
     onEditComment: (CommunityComment, String, (Result<Unit>) -> Unit) -> Unit,
     onDeleteComment: (CommunityComment, (Result<Unit>) -> Unit) -> Unit,
     onTogglePostReaction: (CommunityPost, String, (Result<Unit>) -> Unit) -> Unit,
-    onToggleCommentReaction: (CommunityComment, String, (Result<Unit>) -> Unit) -> Unit
+    onToggleCommentReaction: (CommunityComment, String, (Result<Unit>) -> Unit) -> Unit,
+    openPostId: String? = null,
+    onOpenPostHandled: () -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -238,6 +240,17 @@ fun CommunityFeedScreen(
             "MOST_LIKED" -> visiblePosts.sortedByDescending { it.likesCount }
             "MINE" -> visiblePosts.filter { it.authorUid == currentUserId }
             else -> visiblePosts
+        }
+    }
+
+    LaunchedEffect(openPostId, filteredPosts) {
+        val targetId = openPostId
+        if (!targetId.isNullOrBlank()) {
+            val targetIndex = filteredPosts.indexOfFirst { it.id == targetId }
+            if (targetIndex >= 0) {
+                feedListState.animateScrollToItem(targetIndex)
+                onOpenPostHandled()
+            }
         }
     }
 

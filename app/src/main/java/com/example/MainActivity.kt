@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.ui.components.FlowingGoldLoadingScreen
+import com.example.notifications.EmpyrNotificationRoute
 import com.example.ui.navigation.AppContent
 import com.example.ui.theme.EmpyrOneTheme
 import com.example.updates.AppUpdateDialog
@@ -36,10 +37,12 @@ import kotlin.coroutines.resume
 
 class MainActivity : ComponentActivity() {
     private var deepLinkTokenState = mutableStateOf<String?>(null)
+    private var notificationRouteState = mutableStateOf<EmpyrNotificationRoute?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         deepLinkTokenState.value = extractVerifyToken(intent)
+        notificationRouteState.value = extractNotificationRoute(intent)
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val initialDark = prefs.getString(KEY_THEME_MODE, "DARK") != "LIGHT"
@@ -48,6 +51,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var isDarkTheme by remember { mutableStateOf(initialDark) }
             val verifyToken by deepLinkTokenState
+            val notificationRoute by notificationRouteState
             var updateState by remember { mutableStateOf<AppUpdateUiState?>(null) }
             var lastUpdateCheckAt by remember { mutableLongStateOf(0L) }
             var isCheckingForUpdate by remember { mutableStateOf(false) }
@@ -145,7 +149,9 @@ class MainActivity : ComponentActivity() {
                             prefs.edit().putString(KEY_THEME_MODE, if (dark) "DARK" else "LIGHT").apply()
                         },
                         deepLinkVerifyToken = verifyToken,
-                        onConsumeDeepLink = { deepLinkTokenState.value = null }
+                        onConsumeDeepLink = { deepLinkTokenState.value = null },
+                        deepLinkNotificationRoute = notificationRoute,
+                        onConsumeNotificationRoute = { notificationRouteState.value = null }
                     )
                     if (showStartupLoading) {
                         FlowingGoldLoadingScreen()
@@ -246,6 +252,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         extractVerifyToken(intent)?.let { deepLinkTokenState.value = it }
+        extractNotificationRoute(intent)?.let { notificationRouteState.value = it }
     }
 
     private suspend fun awaitResumed() {
@@ -274,6 +281,13 @@ class MainActivity : ComponentActivity() {
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         }
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+
+    private fun extractNotificationRoute(intent: Intent?): EmpyrNotificationRoute? {
+        val route = intent?.getStringExtra(EmpyrNotificationRoute.EXTRA_ROUTE)?.trim().orEmpty()
+        val targetId = intent?.getStringExtra(EmpyrNotificationRoute.EXTRA_TARGET_ID)?.trim().orEmpty()
+        if (route !in setOf("message", "feed_post", "announcements") || targetId.isBlank()) return null
+        return EmpyrNotificationRoute(route, targetId)
     }
 
     private fun extractVerifyToken(intent: Intent?): String? {

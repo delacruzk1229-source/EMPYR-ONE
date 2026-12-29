@@ -30,7 +30,9 @@ class EmpyrMessagingService : FirebaseMessagingService() {
             context = applicationContext,
             title = title,
             body = body,
-            channelId = channelId
+            channelId = channelId,
+            route = remoteMessage.data["route"],
+            targetId = remoteMessage.data["target_id"]
         )
     }
 }

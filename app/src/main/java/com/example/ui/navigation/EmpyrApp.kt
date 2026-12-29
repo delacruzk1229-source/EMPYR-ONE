@@ -93,6 +93,7 @@ import com.example.data.EmpyrSocialRepository
 import com.example.data.OFFICIAL_STARSHIP_ID
 import com.example.data.UiState
 import com.example.notifications.EmpyrNotificationHelper
+import com.example.notifications.EmpyrNotificationRoute
 import com.example.ui.components.EmpyrEmptyState
 import com.example.ui.components.EmpyrLoadingBox
 import com.example.ui.components.MetallicShimmerText
@@ -182,6 +183,8 @@ fun AppContent(
     onThemeModeChanged: (String) -> Unit = {},
     deepLinkVerifyToken: String? = null,
     onConsumeDeepLink: () -> Unit = {},
+    deepLinkNotificationRoute: EmpyrNotificationRoute? = null,
+    onConsumeNotificationRoute: () -> Unit = {},
     onSignedOut: () -> Unit = {}
 ) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
@@ -213,6 +216,8 @@ fun AppContent(
                     onThemeModeChanged = onThemeModeChanged,
                     deepLinkVerifyToken = deepLinkVerifyToken,
                     onConsumeDeepLink = onConsumeDeepLink,
+                    deepLinkNotificationRoute = deepLinkNotificationRoute,
+                    onConsumeNotificationRoute = onConsumeNotificationRoute,
                     onSignedOut = { currentUser = Firebase.auth.currentUser }
                 )
             }
@@ -230,6 +235,8 @@ private fun AuthenticatedEmpyrShell(
     onThemeModeChanged: (String) -> Unit,
     deepLinkVerifyToken: String?,
     onConsumeDeepLink: () -> Unit,
+    deepLinkNotificationRoute: EmpyrNotificationRoute?,
+    onConsumeNotificationRoute: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val viewModel: EmpyrViewModel = viewModel(
@@ -297,6 +304,7 @@ private fun AuthenticatedEmpyrShell(
     val dark = LocalEmpyrDarkTheme.current
     val navController = rememberNavController()
     var selectedMemberProfileUid by remember { mutableStateOf<String?>(null) }
+    var feedOpenPostId by remember { mutableStateOf<String?>(null) }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { primaryTabs.size })
@@ -355,6 +363,30 @@ private fun AuthenticatedEmpyrShell(
         if (!deepLinkVerifyToken.isNullOrBlank() && postLoginStep == PostLoginStep.READY) {
             navController.navigate(EmpyrRoutes.verify(deepLinkVerifyToken))
             onConsumeDeepLink()
+        }
+    }
+
+    // Open the exact destination associated with a push notification after login is ready.
+    LaunchedEffect(deepLinkNotificationRoute, postLoginStep) {
+        val target = deepLinkNotificationRoute
+        if (target != null && postLoginStep == PostLoginStep.READY) {
+            when (target.route) {
+                "message" -> navController.navigate(EmpyrRoutes.chat(target.targetId)) {
+                    launchSingleTop = true
+                }
+                "feed_post" -> {
+                    feedOpenPostId = target.targetId
+                    if (currentRouteRef != EmpyrRoutes.MAIN) {
+                        val returned = navController.popBackStack(EmpyrRoutes.MAIN, inclusive = false)
+                        if (!returned) navController.navigate(EmpyrRoutes.MAIN) { launchSingleTop = true }
+                    }
+                    pagerState.scrollToPage(3)
+                }
+                "announcements" -> navController.navigate(EmpyrRoutes.ANNOUNCEMENTS) {
+                    launchSingleTop = true
+                }
+            }
+            onConsumeNotificationRoute()
         }
     }
 
@@ -744,7 +776,9 @@ private fun AuthenticatedEmpyrShell(
                                         onEditComment = viewModel::editOwnComment,
                                         onDeleteComment = viewModel::deleteOwnComment,
                                         onTogglePostReaction = viewModel::toggleCommunityPostReaction,
-                                        onToggleCommentReaction = viewModel::toggleCommunityCommentReaction
+                                        onToggleCommentReaction = viewModel::toggleCommunityCommentReaction,
+                                        openPostId = feedOpenPostId,
+                                        onOpenPostHandled = { feedOpenPostId = null }
                                     )
                                     else -> ProfileScreen(
                                         isRefreshing = isRefreshing,

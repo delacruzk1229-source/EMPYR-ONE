@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
+import com.example.notifications.EmpyrNotificationRoute
 import com.example.R
 import com.google.firebase.auth.FirebaseAuth
 import com.example.data.SupabaseRestClient
@@ -85,13 +86,19 @@ object EmpyrNotificationHelper {
         title: String,
         body: String,
         channelId: String = CHANNEL_GENERAL,
-        notificationId: Int = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+        notificationId: Int = (System.currentTimeMillis() and 0x7FFFFFFF).toInt(),
+        route: String? = null,
+        targetId: String? = null
     ) {
         ensureChannels(context)
         if (!hasNotificationPermission(context)) return
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (!route.isNullOrBlank() && !targetId.isNullOrBlank()) {
+                putExtra(EmpyrNotificationRoute.EXTRA_ROUTE, route)
+                putExtra(EmpyrNotificationRoute.EXTRA_TARGET_ID, targetId)
+            }
         }
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val pendingIntent = PendingIntent.getActivity(context, notificationId, launchIntent, pendingFlags)
