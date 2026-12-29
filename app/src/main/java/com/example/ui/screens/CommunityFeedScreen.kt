@@ -488,6 +488,7 @@ fun CommunityFeedScreen(
                             currentUserId = currentUserId,
                             showQuickReactions = isApprovedMember && reactingTarget == ("post" to post.id),
                             onLongPressReaction = { if (isApprovedMember) reactingTarget = "post" to post.id },
+                            onDismissQuickReactions = { if (reactingTarget == ("post" to post.id)) reactingTarget = null },
                             onReact = { emoji -> togglePostReaction(post, emoji); reactingTarget = null },
                             onOpenReactionPicker = { reactionPickerTarget = "post" to post.id },
                             onEdit = {
@@ -1058,6 +1059,7 @@ private fun CommunityPostCard(
     currentUserId: String,
     showQuickReactions: Boolean,
     onLongPressReaction: () -> Unit,
+    onDismissQuickReactions: () -> Unit,
     onReact: (String) -> Unit,
     onOpenReactionPicker: () -> Unit,
     isLikePending: Boolean,
@@ -1090,10 +1092,10 @@ private fun CommunityPostCard(
                 }
                 if (canManage) {
                     Row {
-                        IconButton(onClick = onEdit) {
+                        IconButton(onClick = { onDismissQuickReactions(); onEdit() }) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit post", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = onDelete) {
+                        IconButton(onClick = { onDismissQuickReactions(); onDelete() }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete post", tint = cs.error, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -1123,6 +1125,7 @@ private fun CommunityPostCard(
                                             .aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
+                                                onDismissQuickReactions()
                                                 val loaded = post.imageIds.mapNotNull { id ->
                                                     imageCache[id]?.imageBase64?.let(::decodeBase64ToBitmap)
                                                 }
@@ -1160,7 +1163,7 @@ private fun CommunityPostCard(
                     post.caption,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
-                    modifier = Modifier
+                    modifier = Modifier.clickable(onClick = onDismissQuickReactions)
                 )
             }
 
@@ -1172,7 +1175,7 @@ private fun CommunityPostCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(if (post.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
-                                .clickable(enabled = canInteract) { onReact(emoji) }
+                                .clickable(enabled = canInteract) { onDismissQuickReactions(); onReact(emoji) }
                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
                             color = cs.onSurface
@@ -1223,7 +1226,7 @@ private fun CommunityPostCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onComment)
+                        .clickable { onDismissQuickReactions(); onComment() }
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
                     Icon(
