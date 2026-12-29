@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -241,8 +243,22 @@ private fun AuthenticatedEmpyrShell(
     onConsumeNotificationRoute: () -> Unit,
     onSignedOut: () -> Unit
 ) {
+    // Each signed-in account owns an isolated ViewModelStore. The activity's
+    // default store survives sign-out, which can leave old-account realtime jobs
+    // and private caches alive while a different account signs in.
+    val userViewModelStore = remember(currentUserId) { ViewModelStore() }
+    val userViewModelStoreOwner = remember(userViewModelStore) {
+        object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = userViewModelStore
+        }
+    }
+    DisposableEffect(userViewModelStore) {
+        onDispose { userViewModelStore.clear() }
+    }
+
     val viewModel: EmpyrViewModel = viewModel(
-        key = currentUserId,
+        viewModelStoreOwner = userViewModelStoreOwner,
+        key = "empyr-authenticated-view-model",
         factory = viewModelFactory {
             initializer {
                 EmpyrViewModel(
