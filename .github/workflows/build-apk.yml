@@ -273,15 +273,15 @@ jobs:
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache
+            ./gradlew :app:assembleRelease --no-daemon --no-configuration-cache
           else
-            gradle :app:assembleDebug --no-daemon --no-configuration-cache
+            gradle :app:assembleRelease --no-daemon --no-configuration-cache
           fi
 
       - name: Rename APK
         id: apk
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk EMPYR-CONNECT.apk
+          cp app/build/outputs/apk/release/app-release.apk EMPYR-CONNECT.apk
           APK_SHA256=$(sha256sum EMPYR-CONNECT.apk | awk '{print $1}')
           echo "sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           ls -lh EMPYR-CONNECT.apk
