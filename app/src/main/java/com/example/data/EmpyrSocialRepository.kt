@@ -1657,12 +1657,10 @@ class EmpyrSocialRepository(
                 }
             }
         }
-        // A personal deletion hides a direct conversation from this user's Inbox,
-        // but must not make the thread impossible to reopen from the member directory
-        // or make My Notes permanently inaccessible. Group removal is different:
-        // removed members must still be blocked from opening the live group thread.
-        val isGroupConversation = row.optBoolean("is_group", p.optBoolean("isGroup", false))
-        if (isGroupConversation && uid !in stringList("participantUids")) return null
+        // deleted_for controls only this user's Inbox visibility. It must not
+        // block reopening a direct chat or My Notes. Removed group members may also
+        // reopen their retained conversation; RLS limits them to messages from their
+        // valid membership periods, while the current participant list disables sending.
         fun stringMap(key: String): Map<String, String> {
             val o = p.optJSONObject(key) ?: JSONObject()
             return buildMap {
