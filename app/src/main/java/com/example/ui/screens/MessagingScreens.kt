@@ -1093,9 +1093,43 @@ fun ChatDetailScreen(
                             }
                         }
 
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                                .graphicsLayer { translationX = animatedSwipeOffset }
+                        if (msg.isSystemEvent) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (showDateSeparator) {
+                                    Text(
+                                        text = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault()).format(sentDate!!),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = cs.surfaceVariant,
+                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f))
+                                ) {
+                                    Text(
+                                        text = msg.body,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (dark) EmpyrGoldBright else cs.primary
+                                    )
+                                }
+                                if (timeStr.isNotBlank()) {
+                                    Text(
+                                        text = timeStr,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxWidth()
+                                    .graphicsLayer { translationX = animatedSwipeOffset }
                                 .pointerInput(msg.id, mine) {
                                     var dragDistance = 0f
                                     detectHorizontalDragGestures(
@@ -1376,6 +1410,7 @@ fun ChatDetailScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
