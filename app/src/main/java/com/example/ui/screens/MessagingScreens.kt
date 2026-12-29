@@ -631,6 +631,7 @@ fun ChatDetailScreen(
     val dark = LocalEmpyrDarkTheme.current
     val otherUid = conversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
     val isGroupConversation = conversation.isGroup || conversation.id.startsWith("grp_")
+    val canManageThisGroup = canManageGroupMembers || currentUserId == conversation.createdByUid
     val isSelfConversation = !isGroupConversation && conversation.participantUids.distinct().size == 1 && currentUserId in conversation.participantUids
     val otherMemberPhoto = directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData
     val rawHeaderTitle = when {
@@ -902,7 +903,7 @@ fun ChatDetailScreen(
                         } else Modifier
                     )
                     if (isGroupConversation &&
-                        (currentUserId == conversation.createdByUid || canManageGroupMembers)
+                        canManageThisGroup
                     ) {
                         IconButton(
                             onClick = { showEditGroup = true },
@@ -926,12 +927,12 @@ fun ChatDetailScreen(
                         DropdownMenu(expanded = conversationMenuExpanded,
                             onDismissRequest = { conversationMenuExpanded = false }) {
                             if (isGroupConversation) {
-                                if (currentUserId == conversation.createdByUid || canManageGroupMembers) {
+                                if (canManageThisGroup) {
                                     DropdownMenuItem(text = { Text("Edit group") }, onClick = {
                                         conversationMenuExpanded = false; showEditGroup = true
                                     })
                                 }
-                                if (canManageGroupMembers) {
+                                if (canManageThisGroup) {
                                     DropdownMenuItem(text = { Text("Add members") }, onClick = {
                                         conversationMenuExpanded = false; showAddMembers = true
                                     })
@@ -950,7 +951,7 @@ fun ChatDetailScreen(
             }
         )
 
-        if (isGroupConversation && canManageGroupMembers) {
+        if (isGroupConversation && canManageThisGroup) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
