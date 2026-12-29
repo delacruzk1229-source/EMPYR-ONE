@@ -102,6 +102,13 @@ ON empyr_app.chat_messages
 FOR UPDATE TO anon, authenticated
 USING (
   (SELECT empyr_private.is_firebase_approved_member())
+  AND NOT EXISTS (
+    SELECT 1
+    FROM empyr_app.conversation_participants AS cp
+    WHERE cp.conversation_id = chat_messages.conversation_id
+      AND cp.user_id = ((SELECT auth.jwt()) ->> 'sub')
+      AND cp.removed_from_group = true
+  )
   AND (
     (
       sender_uid = ((SELECT auth.jwt()) ->> 'sub')
@@ -117,6 +124,13 @@ USING (
 )
 WITH CHECK (
   (SELECT empyr_private.is_firebase_approved_member())
+  AND NOT EXISTS (
+    SELECT 1
+    FROM empyr_app.conversation_participants AS cp
+    WHERE cp.conversation_id = chat_messages.conversation_id
+      AND cp.user_id = ((SELECT auth.jwt()) ->> 'sub')
+      AND cp.removed_from_group = true
+  )
   AND (
     (
       sender_uid = ((SELECT auth.jwt()) ->> 'sub')
@@ -138,6 +152,13 @@ ON empyr_app.chat_messages
 FOR DELETE TO anon, authenticated
 USING (
   (SELECT empyr_private.is_firebase_approved_member())
+  AND NOT EXISTS (
+    SELECT 1
+    FROM empyr_app.conversation_participants AS cp
+    WHERE cp.conversation_id = chat_messages.conversation_id
+      AND cp.user_id = ((SELECT auth.jwt()) ->> 'sub')
+      AND cp.removed_from_group = true
+  )
   AND (
     (
       sender_uid = ((SELECT auth.jwt()) ->> 'sub')
