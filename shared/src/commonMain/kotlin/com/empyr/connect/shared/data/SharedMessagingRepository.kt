@@ -50,7 +50,7 @@ class SharedMessagingRepository(
         while (true) {
             // Deletion is stored on each conversation_participants row, never inferred
             // from the legacy shared payload.deletedFor array.
-            val deletedConversationIds = requestJson(
+            val participantStateByConversation = requestJson(
                 path = "conversation_participants",
                 query = mapOf(
                     "select" to "conversation_id,deleted_for,history_visible_from",
@@ -58,9 +58,10 @@ class SharedMessagingRepository(
                 ),
             ).asArray().mapNotNull { item ->
                 val participant = item.asObjectOrNull() ?: return@mapNotNull null
-                participant.string("conversation_id")
-                    ?.takeIf { participant.boolean("deleted_for") == true }
-            }.toSet()
+                participant.string("conversation_id")?.let { it to participant }
+            }.toMap()
+            val deletedConversationIds = participantStateByConversation
+                .filterValues { it.boolean("deleted_for") == true }.keys
             val conversations = requestJson(
                 path = "conversations",
                 query = mapOf(
@@ -70,32 +71,27 @@ class SharedMessagingRepository(
                 ),
             ).asArray().mapNotNull { item ->
                 item.asObjectOrNull()?.let { row ->
-                    row.let(::toConversation).let { conversation ->
-                        val participant = requestJson(
-                            path = "conversation_participants",
-                            query = mapOf(
-                                "select" to "history_visible_from",
-                                "conversation_id" to "eq.${conversation.id}",
-                                "user_id" to "eq.$uid",
-                                "limit" to "1",
-                            ),
-                        ).asArray().firstOrNull()?.asObjectOrNull()
-                        val cutoff = participant?.string("history_visible_from")
-                        val lastMessageIsBeforeReset = cutoff != null &&
-                            conversation.lastMessageAtEpochMillis != null &&
-                            runCatching {
-                                java.time.Instant.parse(cutoff).toEpochMilli() > conversation.lastMessageAtEpochMillis
-                            }.getOrDefault(false)
-                        conversation.copy(
-                            lastMessage = if (lastMessageIsBeforeReset) "" else conversation.lastMessage,
-                            lastSenderUid = if (lastMessageIsBeforeReset) "" else conversation.lastSenderUid,
-                            deletedFor = if (conversation.id in deletedConversationIds) listOf(uid) else emptyList()
-                        )
-                    }
+                    val conversation = toConversation(row)
+                    val participant = participantStateByConversation[conversation.id]
+                    val cutoff = participant?.string("history_visible_from")
+                    val lastMessageIsBeforeReset = cutoff != null &&
+                        conversation.lastMessageAtEpochMillis != null &&
+                        runCatching {
+                            java.time.Instant.parse(cutoff).toEpochMilli() > conversation.lastMessageAtEpochMillis
+                        }.getOrDefault(false)
+                    conversation.copy(
+                        lastMessage = if (lastMessageIsBeforeReset) "" else conversation.lastMessage,
+                        lastSenderUid = if (lastMessageIsBeforeReset) "" else conversation.lastSenderUid,
+                        deletedFor = if (conversation.id in deletedConversationIds) listOf(uid) else emptyList()
+                    )
                 }
             }
             emit(
-                conversations.filter { uid !in it.deletedFor && it.lastMessage.isNotBlank() }
+                conversations.filter { conversation ->
+                    uid !in conversation.deletedFor &&
+                        (conversation.lastMessage.isNotBlank() ||
+                            participantStateByConversation[conversation.id]?.string("history_visible_from") != null)
+                }
                     .sortedBy { it.createdAtEpochMillis ?: Long.MAX_VALUE }
                     .distinctBy { conversation ->
                         if (!conversation.isGroup && conversation.participantUids.size == 2) {
