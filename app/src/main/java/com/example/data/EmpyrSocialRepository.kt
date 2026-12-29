@@ -881,7 +881,12 @@ class EmpyrSocialRepository(
                         createdByUid = row.optString("created_by_uid").takeIf { it.isNotBlank() },
                         participantUids = stringList("participantUids"), participantNames = stringMap("participantNames"),
                         participantInitials = stringMap("participantInitials"), participantPhotos = stringMap("participantPhotos"),
-                        lastMessage = if (lastMessageIsBeforeReset) "" else p.optString("lastMessage"),
+                        lastMessage = if (lastMessageIsBeforeReset) "" else (
+                            p.optJSONObject("lastMessageByUid")
+                                ?.optString(uid)
+                                ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                                ?: p.optString("lastMessage")
+                        ),
                         lastSenderUid = if (lastMessageIsBeforeReset) "" else p.optString("lastSenderUid"),
                         unreadCounts = unread, readAtByUid = stringMap("readAtByUid"), deletedFor = deleted.toList(), archivedFor = archived.toList(), pinnedFor = pinned.toList(),
                         lastMessageAt = if (lastMessageIsBeforeReset) null else lastMessageAtRaw.toTimestampOrNull(),
@@ -1355,7 +1360,9 @@ class EmpyrSocialRepository(
         val uid = requireUserId()
         val clean = newBody.trim().take(2000)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
-        if (message.senderUid != uid || message.imageBase64 != null) return Result.failure(IllegalArgumentException("Only your own text messages can be edited."))
+        if (message.isSystemEvent || message.senderUid != uid || message.imageBase64 != null) {
+            return Result.failure(IllegalArgumentException("Only your own text messages can be edited."))
+        }
         return try {
             val updated = SupabaseRestClient(auth).update("chat_messages",
                 mapOf("id" to "eq.${message.id}", "conversation_id" to "eq.$convId", "sender_uid" to "eq.$uid"),
@@ -1375,8 +1382,8 @@ class EmpyrSocialRepository(
         if (emoji.isBlank() || emoji.length > 64 || emoji.any { it.isWhitespace() }) {
             return Result.failure(IllegalArgumentException("Please choose a valid emoji reaction."))
         }
-        if (message.conversationId != convId) {
-            return Result.failure(IllegalArgumentException("Message not found in this conversation."))
+        if (message.conversationId != convId || message.isSystemEvent) {
+            return Result.failure(IllegalArgumentException("This message cannot be reacted to."))
         }
         return try {
             SupabaseRestClient(auth).rpc(
@@ -1392,8 +1399,8 @@ class EmpyrSocialRepository(
 
     suspend fun toggleMessagePin(convId: String, message: ChatMessage): Result<Unit> {
         requireUserId()
-        if (message.conversationId != convId) {
-            return Result.failure(IllegalArgumentException("Message not found in this conversation."))
+        if (message.conversationId != convId || message.isSystemEvent) {
+            return Result.failure(IllegalArgumentException("This message cannot be pinned."))
         }
         return try {
             SupabaseRestClient(auth).rpc(
@@ -1412,7 +1419,9 @@ class EmpyrSocialRepository(
 
     suspend fun deleteOwnMessage(convId: String, message: ChatMessage): Result<Unit> {
         val uid = requireUserId()
-        if (message.senderUid != uid) return Result.failure(IllegalArgumentException("You can only delete your own messages."))
+        if (message.isSystemEvent || message.senderUid != uid) {
+            return Result.failure(IllegalArgumentException("You can only delete your own messages."))
+        }
         return try {
             val response = SupabaseRestClient(auth).rpc(
                 "delete_empyr_message",
@@ -1450,6 +1459,7 @@ class EmpyrSocialRepository(
             latestMessages.count { it.imageGroupId == latestImageGroupId }
         } else 0
         val previewBody = if (latest?.imageBase64 != null && latestImageCount > 1) "Photos" else latest?.body ?: ""
+        payload.remove("lastMessageByUid")
         payload.put("lastMessage", previewBody)
             .put("lastSenderUid", latest?.senderUid ?: "")
         val update = JSONObject()
@@ -1680,7 +1690,10 @@ class EmpyrSocialRepository(
             participantNames = stringMap("participantNames"),
             participantInitials = stringMap("participantInitials"),
             participantPhotos = stringMap("participantPhotos"),
-            lastMessage = p.optString("lastMessage"),
+            lastMessage = p.optJSONObject("lastMessageByUid")
+                ?.optString(uid)
+                ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                ?: p.optString("lastMessage"),
             lastSenderUid = p.optString("lastSenderUid"),
             unreadCounts = unread,
             readAtByUid = stringMap("readAtByUid"),
