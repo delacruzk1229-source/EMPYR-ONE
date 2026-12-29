@@ -631,7 +631,9 @@ fun ChatDetailScreen(
     val dark = LocalEmpyrDarkTheme.current
     val otherUid = conversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
     val isGroupConversation = conversation.isGroup || conversation.id.startsWith("grp_")
-    val canManageThisGroup = canManageGroupMembers || currentUserId == conversation.createdByUid
+    val isCurrentConversationMember = !isGroupConversation || currentUserId in conversation.participantUids
+    val canManageThisGroup = isCurrentConversationMember &&
+        (canManageGroupMembers || currentUserId == conversation.createdByUid)
     val isSelfConversation = !isGroupConversation && conversation.participantUids.distinct().size == 1 && currentUserId in conversation.participantUids
     val otherMemberPhoto = directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData
     val rawHeaderTitle = when {
@@ -749,6 +751,7 @@ fun ChatDetailScreen(
     var pendingReplyScrollTarget by remember(conversation.id) { mutableStateOf<String?>(null) }
     val messageScope = androidx.compose.runtime.rememberCoroutineScope()
     fun chooseMessageReaction(message: ChatMessage, emoji: String, removeIfSame: Boolean = false) {
+        if (!isCurrentConversationMember || message.isSystemEvent) return
         val current = optimisticReactionOverrides[message.id] ?: message.reactions
         val next = current.toMutableMap()
         if (next[currentUserId] == emoji) next.remove(currentUserId) else next[currentUserId] = emoji
@@ -1240,7 +1243,7 @@ fun ChatDetailScreen(
                                                                         viewingImageGroup = imageGroup.mapNotNull { it.imageBase64 }
                                                                         viewingImageIndex = imageGroup.indexOfFirst { it.id == imageMessage.id }.coerceAtLeast(0)
                                                                     },
-                                                                    onLongClick = { reactingMessage = imageMessage; showAllReactionEmoji = false }
+                                                                    onLongClick = { if (isCurrentConversationMember && !imageMessage.isSystemEvent) { reactingMessage = imageMessage; showAllReactionEmoji = false } }
                                                                 ),
                                                             contentScale = ContentScale.Crop
                                                         )
@@ -1255,7 +1258,7 @@ fun ChatDetailScreen(
                                             modifier = Modifier
                                                 .combinedClickable(
                                                     onClick = { revealSeenOnTap() },
-                                                    onLongClick = { reactingMessage = msg; showAllReactionEmoji = false }
+                                                    onLongClick = { if (isCurrentConversationMember && !msg.isSystemEvent) { reactingMessage = msg; showAllReactionEmoji = false } }
                                                 )
                                                 ,
                                             shape = RoundedCornerShape(14.dp),
@@ -1812,7 +1815,7 @@ fun ChatDetailScreen(
                 TextButton(onClick = { replyingTo = null }) { Text("Cancel") }
             }
         }
-        if (!isLeaving && mentionSuggestions.isNotEmpty()) {
+        if (!isLeaving && isCurrentConversationMember && mentionSuggestions.isNotEmpty()) {
             Column(
                 modifier = Modifier.fillMaxWidth().background(cs.surfaceVariant).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1841,7 +1844,7 @@ fun ChatDetailScreen(
                 }
             }
         }
-        if (!isLeaving) Box(modifier = Modifier.fillMaxWidth()) {
+        if (!isLeaving && isCurrentConversationMember) Box(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1878,7 +1881,7 @@ fun ChatDetailScreen(
             }
             }
             ComposerOverlayVisibility(
-                visible = reactingMessage != null && !showAllReactionEmoji,
+                visible = isCurrentConversationMember && reactingMessage != null && !showAllReactionEmoji,
                 modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 10.dp).zIndex(3f)
             ) {
                 val actionMessage = reactingMessage
