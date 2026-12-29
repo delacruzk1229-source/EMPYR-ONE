@@ -291,10 +291,9 @@ fun CommunityFeedScreen(
         }
     }
 
-    // Single taps apply/copy a reaction; only an explicit double tap removes the user's matching reaction.
+    // One tap copies another reaction or removes the user's own matching reaction.
     fun togglePostReaction(post: CommunityPost, emoji: String, removeIfSame: Boolean = false) {
         val before = optimisticPostReactions[post.id] ?: post.reactions[currentUserId]
-        if (before == emoji && !removeIfSame) return
         val next = if (before == emoji) null else emoji
         optimisticPostReactions = optimisticPostReactions + (post.id to next)
         onTogglePostReaction(post, emoji) { result ->
@@ -1309,10 +1308,7 @@ private fun CommunityPostCard(
                                 .combinedClickable(
                                     enabled = canInteract,
                                     onClick = { onDismissQuickReactions(); onReact(emoji) },
-                                    onLongClick = onLongPressReaction,
-                                    onDoubleClick = {
-                                        if (post.reactions[currentUserId] == emoji) onRemoveReaction(emoji)
-                                    }
+                                    onLongClick = onLongPressReaction
                                 )
                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
@@ -1347,10 +1343,7 @@ private fun CommunityPostCard(
                         .combinedClickable(
                             enabled = canInteract && !isLikePending,
                             onClick = { onLike() },
-                            onLongClick = onLongPressReaction,
-                            onDoubleClick = {
-                                if (post.reactions[currentUserId] == "❤️") onRemoveReaction("❤️")
-                            }
+                            onLongClick = onLongPressReaction
                         )
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
@@ -1370,10 +1363,7 @@ private fun CommunityPostCard(
                         "${post.reactions.values.count { it == "❤️" }}",
                         modifier = Modifier.combinedClickable(
                             onClick = { onLike() },
-                            onLongClick = onLongPressReaction,
-                            onDoubleClick = {
-                                if (post.reactions[currentUserId] == "❤️") onRemoveReaction("❤️")
-                            }
+                            onLongClick = onLongPressReaction
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurface
