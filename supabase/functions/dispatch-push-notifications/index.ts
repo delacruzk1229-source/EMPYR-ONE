@@ -212,6 +212,7 @@ async function sendFcmToken(
             type,
             route: navigation?.route || "home",
             target_id: navigation?.target_id || "",
+            notification_id: String(item.id || item.source_id || ""),
           },
           android: {
             priority: "HIGH",
