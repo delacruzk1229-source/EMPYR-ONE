@@ -606,6 +606,7 @@ fun ChatDetailScreen(
     onEditMessage: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
     onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     onToggleReaction: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
+    onTogglePin: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     isDeletingMessage: Flow<Boolean> = flowOf(false),
     isAddingGroupMembers: Flow<Set<String>> = flowOf(emptySet()),
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
@@ -1156,40 +1157,6 @@ fun ChatDetailScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                     horizontalAlignment = if (mine) Alignment.End else Alignment.Start
                                 ) {
-                                    AnimatedVisibility(
-                                        visible = reactingMessage?.id == msg.id,
-                                        enter = fadeIn() + scaleIn(initialScale = 0.88f),
-                                        exit = fadeOut() + scaleOut(targetScale = 0.92f)
-                                    ) {
-                                        Surface(
-                                            modifier = Modifier.animateContentSize(),
-                                            shape = RoundedCornerShape(28.dp),
-                                            color = cs.surface,
-                                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
-                                            shadowElevation = 8.dp
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceEvenly
-                                            ) {
-                                                listOf("❤️", "😂", "😮", "😢", "👍", "🔥").forEach { emoji ->
-                                                    Box(
-                                                        modifier = Modifier.size(34.dp).clickable {
-                                                            chooseMessageReaction(msg, emoji)
-                                                        },
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Text(emoji, fontSize = 23.sp)
-                                                    }
-                                                }
-                                                Box(
-                                                    modifier = Modifier.size(36.dp).clickable { showAllReactionEmoji = true },
-                                                    contentAlignment = Alignment.Center
-                                                ) { Text("＋", fontSize = 25.sp, color = cs.primary, maxLines = 1, softWrap = false) }
-                                            }
-                                        }
-                                    }
                                     val displayImages = imageGroup.filter { !it.imageBase64.isNullOrBlank() }
                                     if (displayImages.isNotEmpty()) {
                                         displayImages.chunked(2).forEachIndexed { rowIndex, rowImages ->
@@ -1852,34 +1819,80 @@ fun ChatDetailScreen(
             }
             ComposerOverlayVisibility(
                 visible = reactingMessage != null && !showAllReactionEmoji,
-                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 14.dp).zIndex(3f)
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 10.dp).zIndex(3f)
             ) {
                 val actionMessage = reactingMessage
                 if (actionMessage != null) {
+                    val ownsMessage = actionMessage.senderUid == currentUserId
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = cs.surface,
                         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
                         shadowElevation = 12.dp
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp)
                         ) {
-                            TextButton(onClick = { reactingMessage = null }) { Text("Cancel") }
-                            if (actionMessage.senderUid == currentUserId && actionMessage.imageBase64.isNullOrBlank()) {
-                                TextButton(onClick = {
-                                    editingMessage = actionMessage
-                                    editMessageText = actionMessage.body
-                                    reactingMessage = null
-                                }) { Text("Edit") }
+                            // Row 1: reactions stay on one horizontal line, with the full picker at the end.
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf("👍", "❤️", "😂", "😮", "😢", "🙏").forEach { emoji ->
+                                    Box(
+                                        modifier = Modifier.size(38.dp).clickable {
+                                            chooseMessageReaction(actionMessage, emoji)
+                                        },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(emoji, fontSize = 23.sp)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier.size(38.dp).clickable { showAllReactionEmoji = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("＋", fontSize = 25.sp, color = cs.primary, maxLines = 1, softWrap = false)
+                                }
                             }
-                            if (actionMessage.senderUid == currentUserId) {
-                                TextButton(onClick = {
-                                    deletingMessage = actionMessage
-                                    reactingMessage = null
-                                }) { Text("Delete", color = cs.error) }
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(1.dp).background(cs.outlineVariant.copy(alpha = 0.7f))
+                            )
+                            // Row 2: all four actions remain visible and in one horizontal line.
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { reactingMessage = null }
+                                ) { Text("Cancel", maxLines = 1, softWrap = false) }
+                                TextButton(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = ownsMessage && actionMessage.imageBase64.isNullOrBlank(),
+                                    onClick = {
+                                        editingMessage = actionMessage
+                                        editMessageText = actionMessage.body
+                                        reactingMessage = null
+                                    }
+                                ) { Text("Edit", maxLines = 1, softWrap = false) }
+                                TextButton(
+                                    modifier = Modifier.weight(1.2f),
+                                    onClick = {
+                                        onTogglePin(conversation, actionMessage)
+                                        reactingMessage = null
+                                    }
+                                ) { Text(if (actionMessage.isPinned) "Unpin" else "Pin", maxLines = 1, softWrap = false) }
+                                TextButton(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = ownsMessage,
+                                    onClick = {
+                                        deletingMessage = actionMessage
+                                        reactingMessage = null
+                                    }
+                                ) { Text("Delete", color = cs.error, maxLines = 1, softWrap = false) }
                             }
                         }
                     }
