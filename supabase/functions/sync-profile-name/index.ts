@@ -86,6 +86,16 @@ Deno.serve(async (req: Request) => {
     const birthdayDay = body.birthdayDay;
     const birthdayYear = body.birthdayYear;
     const hideBirthday = body.hideBirthday;
+    const profileCompleted = body.profileCompleted;
+    if (profileCompleted !== undefined) {
+      if (profileCompleted !== true ||
+          !fullName || fullName.length < 2 ||
+          !screenName || screenName.length < 2 ||
+          !username || username.length < 3) {
+        return json({ error: "Profile completion requires a full name, EMPYR Screen Name, and username." }, 400);
+      }
+      profile.profileCompleted = true;
+    }
     if (birthdayMonth !== undefined || birthdayDay !== undefined) {
       const validMonth = Number.isInteger(birthdayMonth) && birthdayMonth >= 1 && birthdayMonth <= 12;
       const maxDay = validMonth ? new Date(Date.UTC(2000, birthdayMonth, 0)).getUTCDate() : 0;
