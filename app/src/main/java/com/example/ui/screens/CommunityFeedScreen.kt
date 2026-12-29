@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +76,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.emoji2.emojipicker.EmojiPickerView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -123,7 +127,9 @@ fun CommunityFeedScreen(
     observeComments: (String) -> Flow<List<CommunityComment>>,
     onAddComment: (CommunityPost, String, (Result<CommunityComment>) -> Unit) -> Unit,
     onEditComment: (CommunityComment, String, (Result<Unit>) -> Unit) -> Unit,
-    onDeleteComment: (CommunityComment, (Result<Unit>) -> Unit) -> Unit
+    onDeleteComment: (CommunityComment, (Result<Unit>) -> Unit) -> Unit,
+    onTogglePostReaction: (CommunityPost, String, (Result<Unit>) -> Unit) -> Unit,
+    onToggleCommentReaction: (CommunityComment, String, (Result<Unit>) -> Unit) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -147,6 +153,9 @@ fun CommunityFeedScreen(
     var optimisticLikeStates by remember { mutableStateOf<Map<String, CommunityPost>>(emptyMap()) }
     var pendingLikeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var optimisticCommentCounts by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var optimisticPostReactions by remember { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
+    var reactingTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var reactionPickerTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     val feedListState = rememberLazyListState()
 
     var editingPost by remember { mutableStateOf<CommunityPost?>(null) }
@@ -209,10 +218,11 @@ fun CommunityFeedScreen(
         optimisticPosts.filterNot { it.id in serverPostIds } +
             serverPosts.map { post ->
                 val likedPost = optimisticLikeStates[post.id] ?: post
+                val reactedPost = likedPost.copy(reactions = optimisticPostReactions[post.id] ?: likedPost.reactions)
                 val commentCount = optimisticCommentCounts[post.id]
-                if (commentCount != null && commentCount != likedPost.commentsCount) {
-                    likedPost.copy(commentsCount = commentCount.coerceAtLeast(0L))
-                } else likedPost
+                if (commentCount != null && commentCount != reactedPost.commentsCount) {
+                    reactedPost.copy(commentsCount = commentCount.coerceAtLeast(0L))
+                } else reactedPost
             }
     }
     val filteredPosts = remember(allPosts, filter, currentUserId, hiddenPostIds) {
@@ -251,6 +261,15 @@ fun CommunityFeedScreen(
                     optimisticLikeStates = optimisticLikeStates - post.id
                 }
             )
+        }
+    }
+
+    fun togglePostReaction(post: CommunityPost, emoji: String) {
+        val before = optimisticPostReactions[post.id] ?: post.reactions
+        val next = if (before[currentUserId] == emoji) before - currentUserId else before + (currentUserId to emoji)
+        optimisticPostReactions = optimisticPostReactions + (post.id to next)
+        onTogglePostReaction(post, emoji) { result ->
+            if (result.isFailure) optimisticPostReactions = optimisticPostReactions + (post.id to before)
         }
     }
 
@@ -461,6 +480,11 @@ fun CommunityFeedScreen(
                             isLikePending = post.id in pendingLikeIds,
                             onLike = { togglePostLike(post) },
                             onComment = { commentPost = post },
+                            currentUserId = currentUserId,
+                            showQuickReactions = reactingTarget == ("post" to post.id),
+                            onLongPressReaction = { reactingTarget = "post" to post.id },
+                            onReact = { emoji -> togglePostReaction(post, emoji); reactingTarget = null },
+                            onOpenReactionPicker = { reactionPickerTarget = "post" to post.id },
                             onEdit = {
                                 editingPost = post
                                 editCaption = post.caption
@@ -645,14 +669,24 @@ fun CommunityFeedScreen(
         val comments by observeComments(post.id).collectAsStateWithLifecycle(initialValue = emptyList())
         var newComment by remember { mutableStateOf("") }
         var optimisticComments by remember(post.id) { mutableStateOf<List<CommunityComment>>(emptyList()) }
+        var optimisticCommentReactions by remember(post.id) { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
         var hiddenCommentIds by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
         var editingComment by remember { mutableStateOf<CommunityComment?>(null) }
         var editCommentBody by remember { mutableStateOf("") }
         var isSavingComment by remember { mutableStateOf(false) }
         var editCommentError by remember { mutableStateOf<String?>(null) }
         var deletingComment by remember { mutableStateOf<CommunityComment?>(null) }
+        fun toggleCommentReaction(comment: CommunityComment, emoji: String) {
+            val before = optimisticCommentReactions[comment.id] ?: comment.reactions
+            val next = if (before[currentUserId] == emoji) before - currentUserId else before + (currentUserId to emoji)
+            optimisticCommentReactions = optimisticCommentReactions + (comment.id to next)
+            onToggleCommentReaction(comment, emoji) { result ->
+                if (result.isFailure) optimisticCommentReactions = optimisticCommentReactions + (comment.id to before)
+            }
+        }
         val visibleComments = (comments.associateBy { it.id } + optimisticComments.associateBy { it.id })
-            .values.filterNot { it.id in hiddenCommentIds }
+            .values.map { it.copy(reactions = optimisticCommentReactions[it.id] ?: it.reactions) }
+            .filterNot { it.id in hiddenCommentIds }
             .sortedBy { it.createdAt?.toDate()?.time ?: Long.MAX_VALUE }
         ModalBottomSheet(onDismissRequest = { commentPost = null }) {
             Column(
@@ -680,7 +714,48 @@ fun CommunityFeedScreen(
                                 }.orEmpty()
                                 if (commentTime.isNotBlank()) Text(commentTime, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             }
-                            Text(c.body, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                            Text(
+                                c.body,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                modifier = Modifier.combinedClickable(
+                                    onClick = {},
+                                    onLongClick = { reactingTarget = "comment" to c.id }
+                                )
+                            )
+                            if (c.reactions.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    c.reactions.values.groupingBy { it }.eachCount().forEach { (emoji, count) ->
+                                        Text(
+                                            "$emoji  $count",
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(if (c.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
+                                                .clickable { toggleCommentReaction(c, emoji) }
+                                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
+                                            color = cs.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                            if (reactingTarget == ("comment" to c.id)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                                        .background(cs.surfaceVariant.copy(alpha = 0.55f)).padding(horizontal = 5.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf("❤️", "😂", "😮", "😢", "👍", "🔥").forEach { emoji ->
+                                        Box(Modifier.size(34.dp).clickable { toggleCommentReaction(c, emoji); reactingTarget = null }, contentAlignment = Alignment.Center) {
+                                            Text(emoji, fontSize = 23.sp)
+                                        }
+                                    }
+                                    Box(Modifier.size(36.dp).clickable { reactionPickerTarget = "comment" to c.id }, contentAlignment = Alignment.Center) {
+                                        Text("＋", fontSize = 25.sp, color = cs.primary, maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
                             when {
                                 c.isSending -> Text("Sending...", style = MaterialTheme.typography.labelSmall, color = empyrGoldTextColor())
                                 c.isSaving -> Text("Saving...", style = MaterialTheme.typography.labelSmall, color = empyrGoldTextColor())
@@ -836,6 +911,61 @@ fun CommunityFeedScreen(
         }
     }
 
+    reactionPickerTarget?.let { target ->
+        Dialog(onDismissRequest = { reactionPickerTarget = null; reactingTarget = null }) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = cs.surface,
+                tonalElevation = 6.dp
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Choose an emoji", style = MaterialTheme.typography.titleMedium, color = cs.onSurface, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { reactionPickerTarget = null; reactingTarget = null }) {
+                            Text("✕", color = cs.onSurfaceVariant)
+                        }
+                    }
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().height(420.dp),
+                        factory = { pickerContext ->
+                            EmojiPickerView(pickerContext).apply {
+                                emojiGridColumns = 8
+                                setOnEmojiPickedListener { item ->
+                                    if (target.first == "post") {
+                                        allPosts.firstOrNull { it.id == target.second }?.let { togglePostReaction(it, item.emoji) }
+                                    } else {
+                                        val targetComment = commentPost?.let { p ->
+                                            // The currently displayed comment list is owned by the active sheet.
+                                            // The reaction callback is resolved by the sheet's latest comment object below.
+                                            null
+                                        }
+                                    }
+                                    if (target.first == "comment") {
+                                        onToggleCommentReactionById(target.second, item.emoji)
+                                    }
+                                    reactionPickerTarget = null
+                                    reactingTarget = null
+                                }
+                            }
+                        },
+                        update = { picker ->
+                            picker.setOnEmojiPickedListener { item ->
+                                if (target.first == "post") {
+                                    allPosts.firstOrNull { it.id == target.second }?.let { togglePostReaction(it, item.emoji) }
+                                } else {
+                                    onToggleCommentReactionById(target.second, item.emoji)
+                                }
+                                reactionPickerTarget = null
+                                reactingTarget = null
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
     if (fullScreenBitmaps.isNotEmpty()) {
         val bmp = fullScreenBitmaps.getOrNull(fullScreenImageIndex)
         Dialog(onDismissRequest = { fullScreenBitmaps = emptyList() }) {
@@ -915,6 +1045,11 @@ private fun CommunityPostCard(
     canManage: Boolean,
     canInteract: Boolean,
     onLike: () -> Unit,
+    currentUserId: String,
+    showQuickReactions: Boolean,
+    onLongPressReaction: () -> Unit,
+    onReact: (String) -> Unit,
+    onOpenReactionPicker: () -> Unit,
     isLikePending: Boolean,
     onComment: () -> Unit,
     onEdit: () -> Unit,
@@ -1011,7 +1146,46 @@ private fun CommunityPostCard(
             }
 
             if (post.caption.isNotBlank()) {
-                Text(post.caption, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                Text(
+                    post.caption,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    modifier = Modifier.combinedClickable(onClick = {}, onLongClick = onLongPressReaction)
+                )
+            }
+
+            if (post.reactions.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    post.reactions.values.groupingBy { it }.eachCount().forEach { (emoji, count) ->
+                        Text(
+                            "$emoji  $count",
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(if (post.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
+                                .clickable { onReact(emoji) }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
+                            color = cs.onSurface
+                        )
+                    }
+                }
+            }
+            if (showQuickReactions) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                        .background(cs.surfaceVariant.copy(alpha = 0.55f)).padding(horizontal = 5.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("❤️", "😂", "😮", "😢", "👍", "🔥").forEach { emoji ->
+                        Box(Modifier.size(34.dp).clickable { onReact(emoji) }, contentAlignment = Alignment.Center) {
+                            Text(emoji, fontSize = 23.sp)
+                        }
+                    }
+                    Box(Modifier.size(36.dp).clickable(onClick = onOpenReactionPicker), contentAlignment = Alignment.Center) {
+                        Text("＋", fontSize = 25.sp, color = cs.primary, maxLines = 1, softWrap = false)
+                    }
+                }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
