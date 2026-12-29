@@ -1017,17 +1017,19 @@ class EmpyrSocialRepository(
             limit = 1
         ).optJSONObject(0) ?: return emptyList()
         val payload = conversation.optJSONObject("payload") ?: JSONObject()
-        val participants = payload.optJSONArray("participantUids") ?: org.json.JSONArray()
-        val isParticipant = (0 until participants.length()).any { participants.optString(it) == uid }
-        require(isParticipant) { "You are not a member of this conversation." }
         val participantNames = payload.optJSONObject("participantNames") ?: JSONObject()
+        // A removed group member keeps their participant record so they can read
+        // messages from their membership periods. The message-level RLS policy
+        // decides which individual messages are visible; current membership alone
+        // must not block access to pre-removal history.
         val participant = client.select(
             "conversation_participants",
             mapOf("conversation_id" to "eq.$convId", "user_id" to "eq.$uid"),
             select = "history_visible_from",
             limit = 1
-        ).optJSONObject(0)
-        val historyVisibleFrom = participant?.optString("history_visible_from")?.takeIf { it.isNotBlank() }
+        ).optJSONObject(0) ?: return emptyList()
+        val historyVisibleFrom = participant.optString("history_visible_from")
+            .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
         val rows = client.select(
             "chat_messages",
             buildMap {
