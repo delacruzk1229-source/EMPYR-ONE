@@ -93,6 +93,65 @@ USING (
   )
 );
 
+-- Removed members retain read access to eligible history, but cannot
+-- edit or delete messages while they are outside the current membership set.
+DROP POLICY IF EXISTS messages_update_sender_or_admin
+  ON empyr_app.chat_messages;
+CREATE POLICY messages_update_sender_or_admin
+ON empyr_app.chat_messages
+FOR UPDATE TO anon, authenticated
+USING (
+  (SELECT empyr_private.is_firebase_approved_member())
+  AND (
+    (
+      sender_uid = ((SELECT auth.jwt()) ->> 'sub')
+      AND EXISTS (
+        SELECT 1
+        FROM empyr_app.conversations AS c
+        WHERE c.id = chat_messages.conversation_id
+          AND (c.payload -> 'participantUids') ? ((SELECT auth.jwt()) ->> 'sub')
+      )
+    )
+    OR (SELECT empyr_private.is_firebase_admin())
+  )
+)
+WITH CHECK (
+  (SELECT empyr_private.is_firebase_approved_member())
+  AND (
+    (
+      sender_uid = ((SELECT auth.jwt()) ->> 'sub')
+      AND EXISTS (
+        SELECT 1
+        FROM empyr_app.conversations AS c
+        WHERE c.id = chat_messages.conversation_id
+          AND (c.payload -> 'participantUids') ? ((SELECT auth.jwt()) ->> 'sub')
+      )
+    )
+    OR (SELECT empyr_private.is_firebase_admin())
+  )
+);
+
+DROP POLICY IF EXISTS messages_delete_sender_or_admin
+  ON empyr_app.chat_messages;
+CREATE POLICY messages_delete_sender_or_admin
+ON empyr_app.chat_messages
+FOR DELETE TO anon, authenticated
+USING (
+  (SELECT empyr_private.is_firebase_approved_member())
+  AND (
+    (
+      sender_uid = ((SELECT auth.jwt()) ->> 'sub')
+      AND EXISTS (
+        SELECT 1
+        FROM empyr_app.conversations AS c
+        WHERE c.id = chat_messages.conversation_id
+          AND (c.payload -> 'participantUids') ? ((SELECT auth.jwt()) ->> 'sub')
+      )
+    )
+    OR (SELECT empyr_private.is_firebase_admin())
+  )
+);
+
 -- Prevent a user from changing the server-owned removal state through their
 -- ordinary self-update permission on conversation_participants.
 CREATE OR REPLACE FUNCTION empyr_private.guard_group_removal_state()
