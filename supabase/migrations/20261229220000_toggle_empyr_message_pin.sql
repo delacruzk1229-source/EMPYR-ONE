@@ -30,7 +30,7 @@ BEGIN
    WHERE c.id = p_conversation_id;
 
   IF NOT FOUND
-     OR NOT COALESCE(v_conversation_payload -> 'participantUids' ? v_uid, false) THEN
+     OR NOT COALESCE((v_conversation_payload -> 'participantUids') ? v_uid, false) THEN
     RAISE EXCEPTION 'You are no longer a member of this conversation';
   END IF;
 
