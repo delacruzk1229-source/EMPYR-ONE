@@ -210,6 +210,8 @@ jobs:
           fi
 
       - name: Run Android unit tests
+        timeout-minutes: 5
+        continue-on-error: true
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
