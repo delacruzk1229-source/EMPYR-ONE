@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,6 +57,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -606,6 +610,7 @@ fun ChatDetailScreen(
     onEditMessage: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
     onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     onToggleReaction: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
+    onTogglePin: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     isDeletingMessage: Flow<Boolean> = flowOf(false),
     isAddingGroupMembers: Flow<Set<String>> = flowOf(emptySet()),
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
@@ -627,14 +632,20 @@ fun ChatDetailScreen(
 
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
-    val otherUid = conversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
     val isGroupConversation = conversation.isGroup || conversation.id.startsWith("grp_")
-    val isSelfConversation = !isGroupConversation && conversation.participantUids.distinct().size == 1 && currentUserId in conversation.participantUids
+    val liveReceiptConversation by observeConversation(conversation.id)
+        .collectAsStateWithLifecycle(initialValue = null)
+    val receiptConversation = liveReceiptConversation ?: conversation
+    val otherUid = receiptConversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
+    val isCurrentConversationMember = !isGroupConversation || currentUserId in receiptConversation.participantUids
+    val canManageThisGroup = isCurrentConversationMember &&
+        (canManageGroupMembers || currentUserId == receiptConversation.createdByUid)
+    val isSelfConversation = !isGroupConversation && receiptConversation.participantUids.distinct().size == 1 && currentUserId in receiptConversation.participantUids
     val otherMemberPhoto = directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData
     val rawHeaderTitle = when {
-        isGroupConversation -> conversation.groupName ?: "Group Chat"
+        isGroupConversation -> receiptConversation.groupName ?: "Group Chat"
         isSelfConversation -> "My Notes"
-        else -> conversation.participantNames[otherUid]
+        else -> receiptConversation.participantNames[otherUid]
             ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
             ?: directoryMembers.firstOrNull { it.ownerUid == otherUid }
                 ?.publicScreenName?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
@@ -643,9 +654,6 @@ fun ChatDetailScreen(
     val headerTitle = rawHeaderTitle.takeIf {
         it.isNotBlank() && !it.equals("null", ignoreCase = true)
     } ?: if (isGroupConversation) "Group Chat" else "Member"
-    val liveReceiptConversation by observeConversation(conversation.id)
-        .collectAsStateWithLifecycle(initialValue = null)
-    val receiptConversation = liveReceiptConversation ?: conversation
     val headerSubtitle = when {
         isGroupConversation -> "${receiptConversation.participantUids.size} members • Group chat"
         isSelfConversation -> "Your private space"
@@ -657,16 +665,16 @@ fun ChatDetailScreen(
     } else if (isSelfConversation) {
         "ME"
     } else {
-        conversation.participantInitials[otherUid] ?: "EM"
+        receiptConversation.participantInitials[otherUid] ?: "EM"
     }
     val headerPhoto = if (isGroupConversation) {
-        conversation.groupPhotoData?.takeIf { it.isNotBlank() }
-            ?: conversation.createdByUid?.let { conversation.participantPhotos[it]?.takeIf { photo -> photo.isNotBlank() } }
+        receiptConversation.groupPhotoData?.takeIf { it.isNotBlank() }
+            ?: receiptConversation.createdByUid?.let { receiptConversation.participantPhotos[it]?.takeIf { photo -> photo.isNotBlank() } }
     } else if (isSelfConversation) {
         currentUserPhotoData?.takeIf { it.isNotBlank() }
-            ?: conversation.participantPhotos[currentUserId]?.takeIf { it.isNotBlank() }
+            ?: receiptConversation.participantPhotos[currentUserId]?.takeIf { it.isNotBlank() }
     } else {
-        otherMemberPhoto?.takeIf { it.isNotBlank() } ?: conversation.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
+        otherMemberPhoto?.takeIf { it.isNotBlank() } ?: receiptConversation.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
     }
     val messagesLoaded by observeMessagesLoaded(conversation.id)
         .collectAsStateWithLifecycle(initialValue = false)
@@ -688,7 +696,7 @@ fun ChatDetailScreen(
     val mentionSuggestions = remember(activeMentionQuery, directoryMembers, currentUserId) {
         activeMentionQuery?.let { query ->
             directoryMembers.asSequence()
-                .filter { it.ownerUid.isNotBlank() && it.ownerUid != currentUserId && it.ownerUid in conversation.participantUids }
+                .filter { it.ownerUid.isNotBlank() && it.ownerUid != currentUserId && it.ownerUid in receiptConversation.participantUids }
                 .filter { it.publicScreenName.startsWith(query, ignoreCase = true) }
                 .sortedBy { it.publicScreenName.lowercase(Locale.getDefault()) }
                 .take(6)
@@ -733,6 +741,22 @@ fun ChatDetailScreen(
     var showManageMembers by remember { mutableStateOf(false) }
     var selectedMemberRemovalUids by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkMemberRemoval by remember { mutableStateOf(false) }
+    LaunchedEffect(isCurrentConversationMember) {
+        if (!isCurrentConversationMember) {
+            reactingMessage = null
+            reactionPeopleMessage = null
+            showAllReactionEmoji = false
+            replyingTo = null
+            showEditGroup = false
+            conversationMenuExpanded = false
+            showAddMembers = false
+            showManageMembers = false
+            selectedMemberRemovalUids = emptySet()
+            confirmBulkMemberRemoval = false
+            editingMessage = null
+            deletingMessage = null
+        }
+    }
     val listState = rememberLazyListState()
     var highlightedMessageId by remember { mutableStateOf<String?>(null) }
     var revealedSeenMessageId by remember(conversation.id) { mutableStateOf<String?>(null) }
@@ -746,6 +770,7 @@ fun ChatDetailScreen(
     var pendingReplyScrollTarget by remember(conversation.id) { mutableStateOf<String?>(null) }
     val messageScope = androidx.compose.runtime.rememberCoroutineScope()
     fun chooseMessageReaction(message: ChatMessage, emoji: String, removeIfSame: Boolean = false) {
+        if (!isCurrentConversationMember || message.isSystemEvent) return
         val current = optimisticReactionOverrides[message.id] ?: message.reactions
         val next = current.toMutableMap()
         if (next[currentUserId] == emoji) next.remove(currentUserId) else next[currentUserId] = emoji
@@ -764,6 +789,25 @@ fun ChatDetailScreen(
             .filterNot { it.id in locallyDeletedMessageIds }
             .distinctBy { it.id }
             .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
+    }
+
+    var pinExpiryTick by remember(conversation.id) { mutableStateOf(System.currentTimeMillis()) }
+    val activePinnedMessages = remember(allMessages, pinExpiryTick) {
+        allMessages.filter { message ->
+            val pinnedAtMillis = message.pinnedAt?.toDate()?.time
+            message.isPinned && pinnedAtMillis != null &&
+                pinExpiryTick - pinnedAtMillis < 24L * 60L * 60L * 1000L &&
+                pinExpiryTick >= pinnedAtMillis
+        }.sortedByDescending { it.pinnedAt?.toDate()?.time ?: 0L }
+    }
+    val latestPinnedMessage = activePinnedMessages.firstOrNull()
+    LaunchedEffect(allMessages, pinExpiryTick) {
+        val nextExpiry = activePinnedMessages.minOfOrNull {
+            (it.pinnedAt?.toDate()?.time ?: pinExpiryTick) + 24L * 60L * 60L * 1000L
+        } ?: return@LaunchedEffect
+        val waitMillis = (nextExpiry - System.currentTimeMillis()).coerceAtLeast(1L)
+        kotlinx.coroutines.delay(waitMillis)
+        pinExpiryTick = System.currentTimeMillis()
     }
     val visibleMessages = remember(allMessages) {
         val firstVisibleImageByGroup = allMessages
@@ -787,8 +831,9 @@ fun ChatDetailScreen(
         allMessages.lastOrNull { candidate ->
             val sentAt = candidate.createdAt?.toDate()?.time
             candidate.senderUid == currentUserId && sentAt != null &&
-                receiptConversation.participantUids.any { readerUid ->
-                    readerUid != currentUserId && (readerReadAtMillis[readerUid] ?: Long.MIN_VALUE) >= sentAt
+                candidate.participantUids.any { readerUid ->
+                    readerUid != currentUserId &&
+                        (readerReadAtMillis[readerUid] ?: Long.MIN_VALUE) >= sentAt
                 }
         }?.id
     }
@@ -898,7 +943,9 @@ fun ChatDetailScreen(
                             Modifier.clickable { onOpenMemberProfile(otherUid) }
                         } else Modifier
                     )
-                    if (isGroupConversation) {
+                    if (isGroupConversation &&
+                        canManageThisGroup
+                    ) {
                         IconButton(
                             onClick = { showEditGroup = true },
                             modifier = Modifier.testTag("chat_edit_group_btn")
@@ -921,10 +968,12 @@ fun ChatDetailScreen(
                         DropdownMenu(expanded = conversationMenuExpanded,
                             onDismissRequest = { conversationMenuExpanded = false }) {
                             if (isGroupConversation) {
-                                DropdownMenuItem(text = { Text("Edit group") }, onClick = {
-                                    conversationMenuExpanded = false; showEditGroup = true
-                                })
-                                if (canManageGroupMembers) {
+                                if (canManageThisGroup) {
+                                    DropdownMenuItem(text = { Text("Edit group") }, onClick = {
+                                        conversationMenuExpanded = false; showEditGroup = true
+                                    })
+                                }
+                                if (canManageThisGroup) {
                                     DropdownMenuItem(text = { Text("Add members") }, onClick = {
                                         conversationMenuExpanded = false; showAddMembers = true
                                     })
@@ -943,7 +992,36 @@ fun ChatDetailScreen(
             }
         )
 
-        if (isGroupConversation && canManageGroupMembers) {
+        latestPinnedMessage?.let { pinned ->
+            val pinnedByName = if (pinned.pinnedByUid == currentUserId) {
+                "You"
+            } else {
+                pinned.pinnedByUid?.let { receiptConversation.participantNames[it] }.orEmpty().ifBlank { "A member" }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.surface)
+                    .clickable { pendingReplyScrollTarget = pinned.id }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    Icons.Default.PushPin,
+                    contentDescription = "Pinned message",
+                    tint = if (dark) EmpyrGoldBright else cs.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("Pinned message", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGoldBright else cs.primary)
+                    Text("$pinnedByName pinned a message", style = MaterialTheme.typography.bodySmall, color = cs.onSurface, maxLines = 1)
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = "Go to pinned message", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            }
+        }
+
+        if (isGroupConversation && canManageThisGroup) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1079,7 +1157,7 @@ fun ChatDetailScreen(
                         // Show one timestamp at the end of each consecutive same-minute message group.
                         val showTime = timeStr.isNotBlank() && (nextTimeStr != timeStr || nextDateKey != dateKey)
                         val seenReaderUids = if (mine && sentDate != null && !msg.isSending) {
-                            receiptConversation.participantUids.filter { readerUid ->
+                            msg.participantUids.filter { readerUid ->
                                 readerUid != currentUserId &&
                                     (readerReadAtMillis[readerUid] ?: Long.MIN_VALUE) >= sentDate.time
                             }
@@ -1092,9 +1170,43 @@ fun ChatDetailScreen(
                             }
                         }
 
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                                .graphicsLayer { translationX = animatedSwipeOffset }
+                        if (msg.isSystemEvent) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (showDateSeparator) {
+                                    Text(
+                                        text = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault()).format(sentDate!!),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = cs.surfaceVariant,
+                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f))
+                                ) {
+                                    Text(
+                                        text = msg.body,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (dark) EmpyrGoldBright else cs.primary
+                                    )
+                                }
+                                if (timeStr.isNotBlank()) {
+                                    Text(
+                                        text = timeStr,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxWidth()
+                                    .graphicsLayer { translationX = animatedSwipeOffset }
                                 .pointerInput(msg.id, mine) {
                                     var dragDistance = 0f
                                     detectHorizontalDragGestures(
@@ -1156,38 +1268,22 @@ fun ChatDetailScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                     horizontalAlignment = if (mine) Alignment.End else Alignment.Start
                                 ) {
-                                    AnimatedVisibility(
-                                        visible = reactingMessage?.id == msg.id,
-                                        enter = fadeIn() + scaleIn(initialScale = 0.88f),
-                                        exit = fadeOut() + scaleOut(targetScale = 0.92f)
-                                    ) {
-                                        Surface(
-                                            modifier = Modifier.animateContentSize(),
-                                            shape = RoundedCornerShape(28.dp),
-                                            color = cs.surface,
-                                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
-                                            shadowElevation = 8.dp
+                                    if (msg.isPinned) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceEvenly
-                                            ) {
-                                                listOf("❤️", "😂", "😮", "😢", "👍", "🔥").forEach { emoji ->
-                                                    Box(
-                                                        modifier = Modifier.size(34.dp).clickable {
-                                                            chooseMessageReaction(msg, emoji)
-                                                        },
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Text(emoji, fontSize = 23.sp)
-                                                    }
-                                                }
-                                                Box(
-                                                    modifier = Modifier.size(36.dp).clickable { showAllReactionEmoji = true },
-                                                    contentAlignment = Alignment.Center
-                                                ) { Text("＋", fontSize = 25.sp, color = cs.primary, maxLines = 1, softWrap = false) }
-                                            }
+                                            Icon(
+                                                Icons.Default.PushPin,
+                                                contentDescription = "Pinned message",
+                                                modifier = Modifier.size(12.dp),
+                                                tint = if (dark) EmpyrGoldBright else cs.primary
+                                            )
+                                            Text(
+                                                "Pinned",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant
+                                            )
                                         }
                                     }
                                     val displayImages = imageGroup.filter { !it.imageBase64.isNullOrBlank() }
@@ -1214,7 +1310,7 @@ fun ChatDetailScreen(
                                                                         viewingImageGroup = imageGroup.mapNotNull { it.imageBase64 }
                                                                         viewingImageIndex = imageGroup.indexOfFirst { it.id == imageMessage.id }.coerceAtLeast(0)
                                                                     },
-                                                                    onLongClick = { reactingMessage = imageMessage; showAllReactionEmoji = false }
+                                                                    onLongClick = { if (isCurrentConversationMember && !imageMessage.isSystemEvent) { reactingMessage = imageMessage; showAllReactionEmoji = false } }
                                                                 ),
                                                             contentScale = ContentScale.Crop
                                                         )
@@ -1229,7 +1325,7 @@ fun ChatDetailScreen(
                                             modifier = Modifier
                                                 .combinedClickable(
                                                     onClick = { revealSeenOnTap() },
-                                                    onLongClick = { reactingMessage = msg; showAllReactionEmoji = false }
+                                                    onLongClick = { if (isCurrentConversationMember && !msg.isSystemEvent) { reactingMessage = msg; showAllReactionEmoji = false } }
                                                 )
                                                 ,
                                             shape = RoundedCornerShape(14.dp),
@@ -1290,7 +1386,7 @@ fun ChatDetailScreen(
                                         Surface(
                                             modifier = Modifier.combinedClickable(
                                                 onClick = { revealSeenOnTap() },
-                                                onLongClick = { reactingMessage = msg; showAllReactionEmoji = false }
+                                                onLongClick = { if (isCurrentConversationMember && !msg.isSystemEvent) { reactingMessage = msg; showAllReactionEmoji = false } }
                                             ),
                                             shape = RoundedCornerShape(14.dp),
                                             color = if (mine) EmpyrGold else cs.surface,
@@ -1352,7 +1448,7 @@ fun ChatDetailScreen(
                                     }
                                     if (showSeenReceipt && isGroupConversation) {
                                         Row(
-                                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                            modifier = Modifier.weight(1f).wrapContentWidth(Alignment.End, unbounded = true),
                                             horizontalArrangement = Arrangement.End,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -1391,6 +1487,7 @@ fun ChatDetailScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1470,7 +1567,7 @@ fun ChatDetailScreen(
             }
         }
 
-        if (showAllReactionEmoji) {
+        if (isCurrentConversationMember && showAllReactionEmoji) {
             val message = reactingMessage
             if (message != null) {
                 Dialog(onDismissRequest = { showAllReactionEmoji = false; reactingMessage = null }) {
@@ -1785,7 +1882,7 @@ fun ChatDetailScreen(
                 TextButton(onClick = { replyingTo = null }) { Text("Cancel") }
             }
         }
-        if (!isLeaving && mentionSuggestions.isNotEmpty()) {
+        if (!isLeaving && isCurrentConversationMember && mentionSuggestions.isNotEmpty()) {
             Column(
                 modifier = Modifier.fillMaxWidth().background(cs.surfaceVariant).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1814,7 +1911,7 @@ fun ChatDetailScreen(
                 }
             }
         }
-        if (!isLeaving) Box(modifier = Modifier.fillMaxWidth()) {
+        if (!isLeaving && isCurrentConversationMember) Box(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1851,35 +1948,99 @@ fun ChatDetailScreen(
             }
             }
             ComposerOverlayVisibility(
-                visible = reactingMessage != null && !showAllReactionEmoji,
-                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 14.dp).zIndex(3f)
+                visible = isCurrentConversationMember && reactingMessage != null && !showAllReactionEmoji,
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 10.dp).zIndex(3f)
             ) {
                 val actionMessage = reactingMessage
                 if (actionMessage != null) {
+                    val ownsMessage = actionMessage.senderUid == currentUserId
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = cs.surface,
                         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
                         shadowElevation = 12.dp
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp)
                         ) {
-                            TextButton(onClick = { reactingMessage = null }) { Text("Cancel") }
-                            if (actionMessage.senderUid == currentUserId && actionMessage.imageBase64.isNullOrBlank()) {
-                                TextButton(onClick = {
-                                    editingMessage = actionMessage
-                                    editMessageText = actionMessage.body
-                                    reactingMessage = null
-                                }) { Text("Edit") }
+                            // Row 1: reactions stay on one horizontal line, with the full picker at the end.
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf("❤️", "😂", "😮", "😢", "👍", "👎").forEach { emoji ->
+                                    Box(
+                                        modifier = Modifier.size(38.dp).clickable {
+                                            chooseMessageReaction(actionMessage, emoji)
+                                        },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(emoji, fontSize = 23.sp)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier.size(38.dp).clickable { showAllReactionEmoji = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "More reactions", tint = cs.primary, modifier = Modifier.size(25.dp))
+                                }
                             }
-                            if (actionMessage.senderUid == currentUserId) {
-                                TextButton(onClick = {
-                                    deletingMessage = actionMessage
-                                    reactingMessage = null
-                                }) { Text("Delete", color = cs.error) }
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(1.dp).background(cs.outlineVariant.copy(alpha = 0.7f))
+                            )
+                            // Row 2: all four actions remain visible and in one horizontal line.
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f).heightIn(min = 58.dp).clickable { reactingMessage = null }.padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                                    Text("Cancel", style = MaterialTheme.typography.labelSmall, color = cs.onSurface, maxLines = 1, softWrap = false)
+                                }
+                                Box(Modifier.width(1.dp).height(34.dp).background(cs.outlineVariant.copy(alpha = 0.65f)))
+                                Column(
+                                    modifier = Modifier.weight(1f).heightIn(min = 58.dp)
+                                        .clickable(enabled = ownsMessage && actionMessage.imageBase64.isNullOrBlank()) {
+                                            editingMessage = actionMessage
+                                            editMessageText = actionMessage.body
+                                            reactingMessage = null
+                                        }.padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, tint = if (ownsMessage && actionMessage.imageBase64.isNullOrBlank()) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f), modifier = Modifier.size(19.dp))
+                                    Text("Edit", style = MaterialTheme.typography.labelSmall, color = cs.onSurface, maxLines = 1, softWrap = false)
+                                }
+                                Box(Modifier.width(1.dp).height(34.dp).background(cs.outlineVariant.copy(alpha = 0.65f)))
+                                Column(
+                                    modifier = Modifier.weight(1f).heightIn(min = 58.dp).clickable {
+                                        onTogglePin(conversation, actionMessage)
+                                        reactingMessage = null
+                                    }.padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Default.PushPin, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                                    Text(if (actionMessage.isPinned) "Unpin" else "Pin", style = MaterialTheme.typography.labelSmall, color = cs.onSurface, maxLines = 1, softWrap = false)
+                                }
+                                Box(Modifier.width(1.dp).height(34.dp).background(cs.outlineVariant.copy(alpha = 0.65f)))
+                                Column(
+                                    modifier = Modifier.weight(1f).heightIn(min = 58.dp)
+                                        .clickable(enabled = ownsMessage) {
+                                            deletingMessage = actionMessage
+                                            reactingMessage = null
+                                        }.padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = if (ownsMessage) cs.error else cs.error.copy(alpha = 0.35f), modifier = Modifier.size(19.dp))
+                                    Text("Delete", style = MaterialTheme.typography.labelSmall, color = cs.error, maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }

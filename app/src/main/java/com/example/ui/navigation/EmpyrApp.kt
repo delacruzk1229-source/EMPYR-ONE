@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PeopleAlt
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -74,6 +76,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -239,8 +243,22 @@ private fun AuthenticatedEmpyrShell(
     onConsumeNotificationRoute: () -> Unit,
     onSignedOut: () -> Unit
 ) {
+    // Each signed-in account owns an isolated ViewModelStore. The activity's
+    // default store survives sign-out, which can leave old-account realtime jobs
+    // and private caches alive while a different account signs in.
+    val userViewModelStore = remember(currentUserId) { ViewModelStore() }
+    val userViewModelStoreOwner = remember(userViewModelStore) {
+        object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = userViewModelStore
+        }
+    }
+    DisposableEffect(userViewModelStore) {
+        onDispose { userViewModelStore.clear() }
+    }
+
     val viewModel: EmpyrViewModel = viewModel(
-        key = currentUserId,
+        viewModelStoreOwner = userViewModelStoreOwner,
+        key = "empyr-authenticated-view-model",
         factory = viewModelFactory {
             initializer {
                 EmpyrViewModel(
@@ -994,11 +1012,42 @@ private fun AuthenticatedEmpyrShell(
                             } else {
                                 val convId = entry.arguments?.getString("convId").orEmpty()
                                 val cachedConv = (conversationsState as? UiState.Success)?.data?.firstOrNull { it.id == convId }
-                                val fetchedConv by produceState<Conversation?>(initialValue = cachedConv, convId, cachedConv) {
+                                var fetchError by remember(convId) { mutableStateOf<String?>(null) }
+                                var isFetchingConversation by remember(convId) { mutableStateOf(cachedConv == null) }
+                                var retryConversationFetch by remember(convId) { mutableStateOf(0) }
+                                val fetchedConv by produceState<Conversation?>(
+                                    initialValue = cachedConv,
+                                    convId,
+                                    cachedConv,
+                                    retryConversationFetch
+                                ) {
                                     if (cachedConv != null) {
                                         value = cachedConv
+                                        fetchError = null
+                                        isFetchingConversation = false
                                     } else {
-                                        value = viewModel.fetchConversation(convId)
+                                        isFetchingConversation = true
+                                        fetchError = null
+                                        try {
+                                            value = kotlinx.coroutines.withTimeout(12_000L) {
+                                                viewModel.fetchConversation(convId)
+                                            }
+                                            if (value == null) {
+                                                fetchError = "This conversation isn't available to your account."
+                                            }
+                                        } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                                            value = null
+                                            fetchError = "Opening this conversation timed out. Please try again."
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            fetchError = error.message
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?.take(240)
+                                                ?: "The conversation couldn't be opened. Please try again."
+                                        } finally {
+                                            isFetchingConversation = false
+                                        }
                                     }
                                 }
                                 val activeConv = cachedConv ?: fetchedConv
@@ -1018,6 +1067,7 @@ private fun AuthenticatedEmpyrShell(
                                         onEditMessage = viewModel::editOwnChatMessage,
                                         onDeleteMessage = viewModel::deleteOwnChatMessage,
                                         onToggleReaction = viewModel::toggleChatMessageReaction,
+                                        onTogglePin = viewModel::toggleChatMessagePin,
                                         isDeletingMessage = viewModel.isDeletingChatMessage,
                                         isAddingGroupMembers = viewModel.addingGroupMembers,
                                         onUpdateGroupDetails = viewModel::updateGroupDetails,
@@ -1038,8 +1088,25 @@ private fun AuthenticatedEmpyrShell(
                                         onRefresh = viewModel::triggerRefresh,
                                         onBack = { navController.popBackStack() }
                                     )
-                                } else {
+                                } else if (isFetchingConversation) {
                                     EmpyrLoadingBox("Opening conversation...")
+                                } else {
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            fetchError ?: "This conversation couldn't be opened.",
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        Button(onClick = { retryConversationFetch += 1 }) {
+                                            Text("Retry")
+                                        }
+                                        TextButton(onClick = { navController.popBackStack() }) {
+                                            Text("Back to Inbox")
+                                        }
+                                    }
                                 }
                             }
                         }

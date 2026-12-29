@@ -152,19 +152,16 @@ object EmpyrNotificationHelper {
 
     private suspend fun persistTokenNow(uid: String, token: String) {
         val tokenId = hashTokenId(token)
-        val rows = SupabaseRestClient(FirebaseAuth.getInstance()).upsert(
-            "user_fcm_tokens",
+        val result = SupabaseRestClient(FirebaseAuth.getInstance()).rpc(
+            "sync_empyr_fcm_token",
             JSONObject()
-                .put("id", tokenId)
-                .put("user_id", uid)
-                .put("platform", "ANDROID")
-                .put("token", token)
-                .put("payload", JSONObject().put("platform", "android"))
-                .put("updated_at", java.time.Instant.now().toString()),
-            onConflict = "user_id,id"
+                .put("p_token_id", tokenId)
+                .put("p_token", token)
+                .put("p_platform", "ANDROID")
+                .put("p_payload", JSONObject().put("platform", "android"))
         )
-        if (rows.length() == 0) {
-            Log.w(TAG, "FCM token upsert returned no rows; verify the signed-in user's RLS access.")
+        if (!result.optBoolean("ok", false)) {
+            throw IllegalStateException("FCM token registration was not acknowledged by the server.")
         }
     }
 

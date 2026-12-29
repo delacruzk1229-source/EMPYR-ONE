@@ -804,18 +804,23 @@ class EmpyrViewModel(
         }
     }
 
-    private fun canManageGroupChats(): Boolean {
-        val profile = (userProfile.value as? UiState.Success)?.data ?: return isAdmin.value
+    private fun canManageGroupChats(convId: String? = null): Boolean {
+        val conversation = convId?.let { id ->
+            optimisticConversationPreviews.value[id]
+                ?: (conversations.value as? UiState.Success)?.data?.firstOrNull { it.id == id }
+        }
+        val isCreator = conversation?.createdByUid == currentUserId
+        val profile = (userProfile.value as? UiState.Success)?.data ?: return isAdmin.value || isCreator
         val leadershipLabels = setOf("FOUNDER", "CO-FOUNDER", "COMMANDER")
-        return isAdmin.value ||
+        return isCreator || isAdmin.value ||
             profile.role.equals("ADMIN", ignoreCase = true) ||
             profile.position.trim().uppercase() in leadershipLabels ||
             profile.tier.trim().uppercase() in leadershipLabels
     }
 
     fun addGroupMembers(convId: String, members: List<DirectoryMember>) {
-        if (!canManageGroupChats()) {
-            _statusMessage.tryEmit("Only Admin, Founder, Co-Founder, and Commander can manage group members.")
+        if (!canManageGroupChats(convId)) {
+            _statusMessage.tryEmit("Only the group creator or an authorized admin can manage group members.")
             return
         }
         val previousOverride = optimisticConversationPreviews.value[convId]
@@ -912,38 +917,30 @@ class EmpyrViewModel(
         }
         viewModelScope.launch {
             _isBusy.value = true
-            var removedUids = emptySet<String>()
-            var lastError: Throwable? = null
             try {
-                uniqueUids.forEach { uid ->
-                    socialRepository.removeGroupMember(convId, uid).fold(
-                        onSuccess = { removedUids = removedUids + uid },
-                        onFailure = { lastError = it }
-                    )
-                }
-            } catch (e: CancellationException) {
-                if (current != null) optimisticConversationPreviews.value = optimisticConversationPreviews.value +
-                    (convId to current.copy(participantUids = current.participantUids.filterNot { it in removedUids }))
-                throw e
-            } finally {
-                _isBusy.value = false
-                if (current != null) {
-                    if (removedUids.isEmpty()) {
+                socialRepository.removeGroupMembers(convId, uniqueUids).fold(
+                    onSuccess = {
+                        _statusMessage.tryEmit("Removed ${uniqueUids.size} members from the group chat.")
+                    },
+                    onFailure = { error ->
                         optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
                             if (previousOverride == null) remove(convId) else put(convId, previousOverride)
                         }
-                    } else {
-                        optimisticConversationPreviews.value = optimisticConversationPreviews.value +
-                            (convId to current.copy(participantUids = current.participantUids.filterNot { it in removedUids }))
+                        _statusMessage.tryEmit(friendlyDataSourceMessage(error))
                     }
+                )
+            } catch (e: CancellationException) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previousOverride == null) remove(convId) else put(convId, previousOverride)
                 }
-            }
-            if (removedUids.size == uniqueUids.size) {
-                _statusMessage.tryEmit("Removed ${removedUids.size} members from the group chat.")
-            } else if (removedUids.isEmpty() && lastError != null) {
-                _statusMessage.tryEmit(friendlyDataSourceMessage(lastError!!))
-            } else {
-                _statusMessage.tryEmit("Removed ${removedUids.size} of ${uniqueUids.size} selected members. Please review the group and retry any remaining removals.")
+                throw e
+            } catch (e: Exception) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previousOverride == null) remove(convId) else put(convId, previousOverride)
+                }
+                _statusMessage.tryEmit(friendlyDataSourceMessage(e))
+            } finally {
+                _isBusy.value = false
             }
         }
     }
@@ -966,7 +963,26 @@ class EmpyrViewModel(
     fun observeConversation(convId: String): Flow<Conversation?> =
         socialRepository.observeConversations(currentUserId)
             .combine(optimisticConversationPreviews) { serverConversations, previews ->
-                previews[convId] ?: serverConversations.firstOrNull { it.id == convId }
+                val server = serverConversations.firstOrNull { it.id == convId }
+                val preview = previews[convId]
+                if (server == null) {
+                    preview
+                } else if (preview == null) {
+                    server
+                } else {
+                    // Keep optimistic message/receipt previews, but never let an
+                    // optimistic snapshot override server-authoritative membership.
+                    // Otherwise a removed/re-added member can keep a stale composer
+                    // state until the screen or app is recreated.
+                    server.copy(
+                        lastMessage = preview.lastMessage,
+                        lastSenderUid = preview.lastSenderUid,
+                        lastMessageAt = preview.lastMessageAt,
+                        updatedAt = preview.updatedAt,
+                        unreadCounts = preview.unreadCounts,
+                        readAtByUid = preview.readAtByUid
+                    )
+                }
             }
 
     fun observeMessages(convId: String): Flow<List<ChatMessage>> =
@@ -1133,6 +1149,11 @@ class EmpyrViewModel(
                     _statusMessage.tryEmit(friendlyDataSourceMessage(textResult.exceptionOrNull()!!))
                     return@launch
                 }
+                // The backend clears this participant's deleted_for flag atomically
+                // with the new message. Clear the ViewModel tombstone too, or the
+                // conversation stays hidden in this session until the app restarts.
+                optimisticDeletedConversationIds.value =
+                    optimisticDeletedConversationIds.value - conv.id
                 // The send RPC has confirmed the database write. Stop showing
                 // "Sending" immediately; keep the optimistic bubble until realtime
                 // delivers the persisted row and replaces it.
@@ -1178,6 +1199,9 @@ class EmpyrViewModel(
                     restoreOptimisticConversationPreview(conv.id, previousPhotoPreview)
                     _statusMessage.tryEmit(friendlyDataSourceMessage(imageResult.exceptionOrNull()!!))
                 } else {
+                    // Match the server's per-user inbox restoration for photo-only messages.
+                    optimisticDeletedConversationIds.value =
+                        optimisticDeletedConversationIds.value - conv.id
                     pendingChatMessages.value = pendingChatMessages.value.toMutableMap().apply {
                         val updated = get(conv.id).orEmpty().map { message ->
                             if (message.id in imageMessageIds) message.copy(isSending = false) else message
@@ -1246,6 +1270,13 @@ class EmpyrViewModel(
     fun toggleChatMessageReaction(conv: Conversation, message: ChatMessage, emoji: String) {
         viewModelScope.launch {
             socialRepository.toggleMessageReaction(conv.id, message, emoji)
+                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+        }
+    }
+
+    fun toggleChatMessagePin(conv: Conversation, message: ChatMessage) {
+        viewModelScope.launch {
+            socialRepository.toggleMessagePin(conv.id, message)
                 .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
         }
     }

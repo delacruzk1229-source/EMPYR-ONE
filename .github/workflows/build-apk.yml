@@ -19,6 +19,11 @@ on:
       - empyr-ui-polish-20261227
       - supabase-android-migration
       - release-candidate
+      - messaging-rebuild-audit
+    paths-ignore:
+      - "functions/scripts/**"
+      - ".github/workflows/audit-legacy-firestore-messaging.yml"
+      - ".github/workflows/reset-legacy-firestore-messaging.yml"
   workflow_dispatch:
 
 permissions:
@@ -34,7 +39,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Restore exact Chisper notification sound
-        if: github.ref == 'refs/heads/release-candidate'
+        if: github.ref == 'refs/heads/release-candidate' || github.ref == 'refs/heads/messaging-rebuild-audit'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -57,7 +62,7 @@ jobs:
 
 
       - name: Restore exact EMPYR CONNECT launcher artwork from Google Drive
-        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
+        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate' || github.ref == 'refs/heads/messaging-rebuild-audit'
         run: |
           set -euo pipefail
           if ! command -v convert >/dev/null 2>&1 || ! command -v identify >/dev/null 2>&1; then
@@ -89,7 +94,7 @@ jobs:
           echo "- Source: Google Drive image ID 1n1LtEh25jf6CiFCAY8NTJuU0xL1tqkmB" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore EMPYR Welcome Card background from Google Drive
-        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
+        if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate' || github.ref == 'refs/heads/messaging-rebuild-audit'
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location \
@@ -133,6 +138,18 @@ jobs:
 
       - name: Validate Firebase Functions JavaScript
         run: node --check functions/index.js
+
+      - name: Set up Deno
+        if: github.ref == 'refs/heads/messaging-rebuild-audit'
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Validate Supabase Messaging Edge Functions
+        if: github.ref == 'refs/heads/messaging-rebuild-audit'
+        run: |
+          deno check supabase/functions/manage-group-members/index.ts
+          deno check supabase/functions/dispatch-push-notifications/index.ts
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -211,7 +228,7 @@ jobs:
 
       - name: Run Android unit tests
         timeout-minutes: 5
-        continue-on-error: true
+        continue-on-error: ${{ github.ref != 'refs/heads/messaging-rebuild-audit' }}
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
@@ -220,30 +237,56 @@ jobs:
             gradle :app:testDebugUnitTest --no-daemon --no-configuration-cache
           fi
 
+      - name: Determine monotonic in-app update version
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST_URL="https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/latest/update.json"
+          CURRENT_VERSION=0
+          if PUBLISHED_MANIFEST="$(curl --fail --silent --show-error --location --retry 2 "${MANIFEST_URL}?version-check=$(date +%s%N)")"; then
+            CURRENT_VERSION="$(printf '%s' "$PUBLISHED_MANIFEST" | jq -er '.versionCode | numbers')"
+          elif [ "$GITHUB_REF" = "refs/heads/supabase-android-migration" ] || [ "$GITHUB_REF" = "refs/heads/release-candidate" ]; then
+            echo "::error::Cannot read the currently published update manifest; refusing to publish an APK with an unverified version."
+            exit 1
+          else
+            echo "Published manifest unavailable; audit-only build will use the workflow run number."
+          fi
+
+          NEXT_VERSION=$((CURRENT_VERSION + 1))
+          APP_VERSION_CODE="$GITHUB_RUN_NUMBER"
+          if [ "$APP_VERSION_CODE" -lt "$NEXT_VERSION" ]; then
+            APP_VERSION_CODE="$NEXT_VERSION"
+          fi
+          APP_VERSION_NAME="1.0.$APP_VERSION_CODE"
+          echo "APP_VERSION_CODE=$APP_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=$APP_VERSION_NAME" >> "$GITHUB_ENV"
+          echo "Installed app baseline supplied by release manifest: $CURRENT_VERSION"
+          echo "This APK will use versionCode=$APP_VERSION_CODE and versionName=$APP_VERSION_NAME"
+          {
+            echo "### In-app updater version"
+            echo "- Published baseline: $CURRENT_VERSION"
+            echo "- Candidate APK versionCode: $APP_VERSION_CODE"
+            echo "- Candidate APK versionName: $APP_VERSION_NAME"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build EMPYR CONNECT APK
-        env:
-          APP_VERSION_CODE: ${{ github.run_number }}
-          APP_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache
+            ./gradlew :app:assembleRelease --no-daemon --no-configuration-cache
           else
-            gradle :app:assembleDebug --no-daemon --no-configuration-cache
+            gradle :app:assembleRelease --no-daemon --no-configuration-cache
           fi
 
       - name: Rename APK
         id: apk
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk EMPYR-CONNECT.apk
+          cp app/build/outputs/apk/release/app-release.apk EMPYR-CONNECT.apk
           APK_SHA256=$(sha256sum EMPYR-CONNECT.apk | awk '{print $1}')
           echo "sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           ls -lh EMPYR-CONNECT.apk
 
       - name: Generate in-app update manifest
-        env:
-          APP_VERSION_CODE: ${{ github.run_number }}
-          APP_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           APK_SHA256=$(sha256sum EMPYR-CONNECT.apk | awk '{print $1}')
           cat > update.json <<EOF
@@ -287,7 +330,7 @@ jobs:
       - name: Verify published in-app update manifest
         if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
         env:
-          EXPECTED_VERSION_CODE: ${{ github.run_number }}
+          EXPECTED_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
           EXPECTED_SHA256: ${{ steps.apk.outputs.sha256 }}
         run: |
           PUBLISHED_MANIFEST=$(curl --fail --silent --show-error --location \

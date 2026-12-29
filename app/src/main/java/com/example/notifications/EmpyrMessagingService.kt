@@ -26,11 +26,18 @@ class EmpyrMessagingService : FirebaseMessagingService() {
         } else {
             EmpyrNotificationHelper.CHANNEL_GENERAL
         }
+        // Re-delivery of the same outbox item updates the same Android notification
+        // instead of creating a duplicate alert.
+        val notificationKey = remoteMessage.data["notification_id"].orEmpty()
+        val stableNotificationId = notificationKey.hashCode().and(0x7FFFFFFF)
+            .takeIf { notificationKey.isNotBlank() && it != 0 }
+            ?: (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
         EmpyrNotificationHelper.showSystemNotification(
             context = applicationContext,
             title = title,
             body = body,
             channelId = channelId,
+            notificationId = stableNotificationId,
             route = remoteMessage.data["route"],
             targetId = remoteMessage.data["target_id"]
         )

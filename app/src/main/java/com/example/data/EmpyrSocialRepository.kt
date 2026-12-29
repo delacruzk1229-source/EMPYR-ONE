@@ -866,6 +866,12 @@ class EmpyrSocialRepository(
                     val unread = longMap("unreadCounts").toMutableMap()
                     if (!unread.containsKey(uid)) unread[uid] = participant.optLong("unread_count", 0L)
                     val lastMessageAtRaw = row.optString("last_message_at")
+                    val perUserPreviews = p.optJSONObject("lastMessageByUid")
+                    val lastMessageForUser = if (perUserPreviews?.has(uid) == true) {
+                        perUserPreviews.optString(uid).takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+                    } else {
+                        p.optString("lastMessage")
+                    }
                     val historyVisibleFromRaw = participant.optString("history_visible_from")
                         .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
                     val lastMessageIsBeforeReset = historyVisibleFromRaw != null &&
@@ -881,7 +887,7 @@ class EmpyrSocialRepository(
                         createdByUid = row.optString("created_by_uid").takeIf { it.isNotBlank() },
                         participantUids = stringList("participantUids"), participantNames = stringMap("participantNames"),
                         participantInitials = stringMap("participantInitials"), participantPhotos = stringMap("participantPhotos"),
-                        lastMessage = if (lastMessageIsBeforeReset) "" else p.optString("lastMessage"),
+                        lastMessage = if (lastMessageIsBeforeReset) "" else lastMessageForUser,
                         lastSenderUid = if (lastMessageIsBeforeReset) "" else p.optString("lastSenderUid"),
                         unreadCounts = unread, readAtByUid = stringMap("readAtByUid"), deletedFor = deleted.toList(), archivedFor = archived.toList(), pinnedFor = pinned.toList(),
                         lastMessageAt = if (lastMessageIsBeforeReset) null else lastMessageAtRaw.toTimestampOrNull(),
@@ -890,8 +896,9 @@ class EmpyrSocialRepository(
                     ))
                 }
             }.filter { conversation ->
-                uid !in conversation.deletedFor &&
-                    (conversation.lastMessage.isNotBlank() && conversation.lastSenderUid.isNotBlank())
+                // Keep existing chats visible after the messaging-only reset, even
+                // when their old messages and previews have intentionally been cleared.
+                uid !in conversation.deletedFor
             }
                 // Collapse legacy duplicate direct threads for the same pair. The direct-chat
                 // opener selects the oldest canonical conversation, so keep that same row here.
@@ -949,7 +956,7 @@ class EmpyrSocialRepository(
             pendingReload?.cancel()
         }
     }
-    private fun parseChatMessageRows(rows: org.json.JSONArray, participantNames: JSONObject): List<ChatMessage> {
+    private fun parseChatMessageRows(rows: org.json.JSONArray, participantNames: JSONObject, currentUserUid: String = ""): List<ChatMessage> {
         fun cleanOptional(value: String): String? =
             value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
         return buildList {
@@ -966,10 +973,25 @@ class EmpyrSocialRepository(
                 val senderName = cleanOptional(p.optString("senderScreenName"))
                     ?: cleanOptional(participantNames.optString(senderUid))
                     ?: "Member"
+                val createdAt = row.optString("created_at").toTimestampOrNull()
+                val pinnedAt = p.optString("pinnedAt").toTimestampOrNull()
+                    ?: if (p.optBoolean("isPinned", false)) createdAt else null
+                val pinnedAtMillis = pinnedAt?.toDate()?.time
+                val nowMillis = System.currentTimeMillis()
+                val isPinnedAndActive = p.optBoolean("isPinned", false) &&
+                    pinnedAtMillis != null &&
+                    pinnedAtMillis <= nowMillis &&
+                    nowMillis - pinnedAtMillis < 24L * 60L * 60L * 1000L
                 add(ChatMessage(
                     id = row.optString("id"), conversationId = row.optString("conversation_id"),
                     participantUids = participants, senderUid = senderUid,
-                    senderScreenName = senderName, body = row.optString("body"),
+                    senderScreenName = senderName,
+                    body = p.optJSONObject("displayTextByUid")
+                        ?.optString(currentUserUid)
+                        ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                        ?: row.optString("body"),
+                    isSystemEvent = p.optString("messageType").equals("SYSTEM", ignoreCase = true),
+                    systemEventType = cleanOptional(p.optString("systemEventType")),
                     imageBase64 = cleanOptional(p.optString("imageBase64")),
                     imageGroupId = cleanOptional(p.optString("imageGroupId")),
                     replyToMessageId = cleanOptional(p.optString("replyToMessageId")),
@@ -998,7 +1020,10 @@ class EmpyrSocialRepository(
                             }
                         }
                     },
-                    createdAt = row.optString("created_at").toTimestampOrNull(),
+                    isPinned = isPinnedAndActive,
+                    pinnedByUid = cleanOptional(p.optString("pinnedByUid")).takeIf { isPinnedAndActive },
+                    pinnedAt = pinnedAt,
+                    createdAt = createdAt,
                     editedAt = row.optString("edited_at").toTimestampOrNull()
                 ))
             }
@@ -1017,17 +1042,19 @@ class EmpyrSocialRepository(
             limit = 1
         ).optJSONObject(0) ?: return emptyList()
         val payload = conversation.optJSONObject("payload") ?: JSONObject()
-        val participants = payload.optJSONArray("participantUids") ?: org.json.JSONArray()
-        val isParticipant = (0 until participants.length()).any { participants.optString(it) == uid }
-        require(isParticipant) { "You are not a member of this conversation." }
         val participantNames = payload.optJSONObject("participantNames") ?: JSONObject()
+        // A removed group member keeps their participant record so they can read
+        // messages from their membership periods. The message-level RLS policy
+        // decides which individual messages are visible; current membership alone
+        // must not block access to pre-removal history.
         val participant = client.select(
             "conversation_participants",
             mapOf("conversation_id" to "eq.$convId", "user_id" to "eq.$uid"),
             select = "history_visible_from",
             limit = 1
-        ).optJSONObject(0)
-        val historyVisibleFrom = participant?.optString("history_visible_from")?.takeIf { it.isNotBlank() }
+        ).optJSONObject(0) ?: return emptyList()
+        val historyVisibleFrom = participant.optString("history_visible_from")
+            .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
         val rows = client.select(
             "chat_messages",
             buildMap {
@@ -1038,7 +1065,7 @@ class EmpyrSocialRepository(
             order = "created_at.desc",
             limit = 100
         )
-        return parseChatMessageRows(rows, participantNames)
+        return parseChatMessageRows(rows, participantNames, uid)
     }
 
     fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = kotlinx.coroutines.flow.channelFlow {
@@ -1058,16 +1085,29 @@ class EmpyrSocialRepository(
             ).optJSONObject(0)
             val historyVisibleFrom = participant?.optString("history_visible_from")
                 ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            val messageFilters = buildMap {
+                put("conversation_id", "eq.$convId")
+                historyVisibleFrom?.let { put("created_at", "gte.$it") }
+            }
             val rows = client.select(
                 "chat_messages",
-                buildMap {
-                    put("conversation_id", "eq.$convId")
-                    historyVisibleFrom?.let { put("created_at", "gte.$it") }
-                },
+                messageFilters,
                 order = "created_at.desc",
                 limit = 40
             )
-            return parseChatMessageRows(rows, participantNames)
+            // Active pins can point to messages older than the latest 40. Load
+            // pinned rows separately so the header shortcut always reflects the
+            // latest active pin, while RLS and the user's history cutoff still apply.
+            val pinnedRows = client.select(
+                "chat_messages",
+                messageFilters + ("payload->>isPinned" to "eq.true"),
+                order = "created_at.desc",
+                limit = 1000
+            )
+            return (parseChatMessageRows(rows, participantNames, uid) +
+                parseChatMessageRows(pinnedRows, participantNames, uid))
+                .distinctBy { it.id }
+                .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
         }
 
         // Keep chat loading responsive: opening a thread gets 15 seconds;
@@ -1296,19 +1336,30 @@ class EmpyrSocialRepository(
         }
         return SupabaseProfileSync.manageGroupMembers(auth, convId, "REMOVE", listOf(targetUid))
     }
+    suspend fun removeGroupMembers(convId: String, targetUids: List<String>): Result<Unit> {
+        val callerUid = requireUserId()
+        val targets = targetUids.filter { it.isNotBlank() && it != callerUid }.distinct()
+        if (targets.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Select at least one other member to remove."))
+        }
+        return SupabaseProfileSync.manageGroupMembers(auth, convId, "REMOVE", targets)
+    }
     suspend fun updateGroupDetails(convId: String, groupName: String, groupPhotoBase64: String?): Result<Unit> {
         requireUserId()
         val cleanName = groupName.trim().take(60)
         if (cleanName.isEmpty()) return Result.failure(IllegalArgumentException("Group name cannot be empty."))
+        if ((groupPhotoBase64?.length ?: 0) > 600_000) {
+            return Result.failure(IllegalArgumentException("Group photo is too large."))
+        }
         return try {
-            val client = SupabaseRestClient(auth)
-            val row = client.select("conversations", mapOf("id" to "eq.$convId"), limit = 1).optJSONObject(0)
-                ?: throw IllegalStateException("Conversation not found.")
-            val p = row.optJSONObject("payload") ?: JSONObject()
-            p.put("groupName", cleanName).put("groupPhotoData", groupPhotoBase64?.takeIf { it.isNotBlank() } ?: "")
-            val updated = client.update("conversations", mapOf("id" to "eq.$convId"),
-                JSONObject().put("payload", p).put("updated_at", java.time.Instant.now().toString()))
-            if (updated.length() == 0) throw IllegalStateException("Group details could not be updated.")
+            val args = JSONObject()
+                .put("p_conversation_id", convId)
+                .put("p_group_name", cleanName)
+                .put("p_group_photo_data", groupPhotoBase64?.takeIf { it.isNotBlank() } ?: "")
+            val result = SupabaseRestClient(auth).rpc("update_empyr_group_details", args)
+            if (!result.optBoolean("ok")) {
+                throw IllegalStateException("Group details could not be updated.")
+            }
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
@@ -1345,7 +1396,9 @@ class EmpyrSocialRepository(
         val uid = requireUserId()
         val clean = newBody.trim().take(2000)
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
-        if (message.senderUid != uid || message.imageBase64 != null) return Result.failure(IllegalArgumentException("Only your own text messages can be edited."))
+        if (message.isSystemEvent || message.senderUid != uid || message.imageBase64 != null) {
+            return Result.failure(IllegalArgumentException("Only your own text messages can be edited."))
+        }
         return try {
             val updated = SupabaseRestClient(auth).update("chat_messages",
                 mapOf("id" to "eq.${message.id}", "conversation_id" to "eq.$convId", "sender_uid" to "eq.$uid"),
@@ -1365,8 +1418,8 @@ class EmpyrSocialRepository(
         if (emoji.isBlank() || emoji.length > 64 || emoji.any { it.isWhitespace() }) {
             return Result.failure(IllegalArgumentException("Please choose a valid emoji reaction."))
         }
-        if (message.conversationId != convId) {
-            return Result.failure(IllegalArgumentException("Message not found in this conversation."))
+        if (message.conversationId != convId || message.isSystemEvent) {
+            return Result.failure(IllegalArgumentException("This message cannot be reacted to."))
         }
         return try {
             SupabaseRestClient(auth).rpc(
@@ -1380,9 +1433,31 @@ class EmpyrSocialRepository(
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
 
+    suspend fun toggleMessagePin(convId: String, message: ChatMessage): Result<Unit> {
+        requireUserId()
+        if (message.conversationId != convId || message.isSystemEvent) {
+            return Result.failure(IllegalArgumentException("This message cannot be pinned."))
+        }
+        return try {
+            SupabaseRestClient(auth).rpc(
+                "toggle_empyr_message_pin",
+                JSONObject()
+                    .put("p_conversation_id", convId)
+                    .put("p_message_id", message.id)
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteOwnMessage(convId: String, message: ChatMessage): Result<Unit> {
         val uid = requireUserId()
-        if (message.senderUid != uid) return Result.failure(IllegalArgumentException("You can only delete your own messages."))
+        if (message.isSystemEvent || message.senderUid != uid) {
+            return Result.failure(IllegalArgumentException("You can only delete your own messages."))
+        }
         return try {
             val response = SupabaseRestClient(auth).rpc(
                 "delete_empyr_message",
@@ -1398,35 +1473,14 @@ class EmpyrSocialRepository(
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
     private suspend fun refreshConversationPreview(convId: String) {
-        val client = SupabaseRestClient(auth)
-        val conversationRow = client.select(
-            "conversations", mapOf("id" to "eq.$convId"), select = "id,payload", limit = 1
-        ).optJSONObject(0) ?: return
-        val payload = conversationRow.optJSONObject("payload") ?: JSONObject()
-        val participantNames = payload.optJSONObject("participantNames") ?: JSONObject()
-        val latestRows = client.select(
-            "chat_messages",
-            mapOf("conversation_id" to "eq.$convId"),
-            order = "created_at.desc",
-            limit = 30
+        requireUserId()
+        val result = SupabaseRestClient(auth).rpc(
+            "refresh_empyr_conversation_preview",
+            JSONObject().put("p_conversation_id", convId)
         )
-        val latestMessages = parseChatMessageRows(latestRows, participantNames)
-        // parseChatMessageRows restores the DESC query into chronological ASC order.
-        // The newest message is therefore the last item, not the first.
-        val latest = latestMessages.lastOrNull()
-        val latestAt = latest?.createdAt?.toDate()?.toInstant()?.toString()
-        val latestImageGroupId = latest?.imageGroupId
-        val latestImageCount = if (!latestImageGroupId.isNullOrBlank()) {
-            latestMessages.count { it.imageGroupId == latestImageGroupId }
-        } else 0
-        val previewBody = if (latest?.imageBase64 != null && latestImageCount > 1) "Photos" else latest?.body ?: ""
-        payload.put("lastMessage", previewBody)
-            .put("lastSenderUid", latest?.senderUid ?: "")
-        val update = JSONObject()
-            .put("payload", payload)
-            .put("last_message_at", latestAt ?: JSONObject.NULL)
-            .put("updated_at", java.time.Instant.now().toString())
-        client.update("conversations", mapOf("id" to "eq.$convId"), update)
+        if (!result.optBoolean("ok", false)) {
+            throw IllegalStateException("Conversation preview could not be refreshed.")
+        }
     }
     suspend fun sendImageMessages(
         conv: Conversation,
@@ -1529,18 +1583,13 @@ class EmpyrSocialRepository(
         }
     }
     suspend fun hideConversationForSelf(conv: Conversation): Result<Unit> {
-        val uid = requireUserId()
+        requireUserId()
         return try {
-            // Reset only this member's visible history. Shared message rows remain intact
-            // for every other participant; future messages are visible after this cutoff.
-            val updated = SupabaseRestClient(auth).update(
-                "conversation_participants",
-                mapOf("conversation_id" to "eq.${conv.id}", "user_id" to "eq.$uid"),
-                JSONObject()
-                    .put("deleted_for", true)
-                    .put("history_visible_from", java.time.Instant.now().toString())
+            val result = SupabaseRestClient(auth).rpc(
+                "hide_empyr_conversation_for_self",
+                JSONObject().put("p_conversation_id", conv.id)
             )
-            if (updated.length() == 0) {
+            if (!result.optBoolean("ok", false)) {
                 throw IllegalStateException("Conversation could not be hidden for your account.")
             }
             Result.success(Unit)
@@ -1589,48 +1638,88 @@ class EmpyrSocialRepository(
         }
     }
     suspend fun fetchConversation(convId: String): Conversation? {
-        return try {
-            val uid = requireUserId()
-            val client = SupabaseRestClient(auth)
-            val row = client.select("conversations", mapOf("id" to "eq.$convId"), limit = 1).optJSONObject(0) ?: return null
-            val participant = client.select("conversation_participants",
-                mapOf("conversation_id" to "eq.$convId", "user_id" to "eq.$uid"), limit = 1).optJSONObject(0)
-                ?: return null
-            if (participant.optBoolean("deleted_for")) return null
-            val p = row.optJSONObject("payload") ?: JSONObject()
-            fun stringList(key: String): List<String> {
-                val a = p.optJSONArray(key) ?: org.json.JSONArray()
-                return buildList { for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let(::add) }
+        val uid = requireUserId()
+        val client = SupabaseRestClient(auth)
+        val row = client.select("conversations", mapOf("id" to "eq.$convId"), limit = 1).optJSONObject(0)
+            ?: return null
+        val participant = client.select(
+            "conversation_participants",
+            mapOf("conversation_id" to "eq.$convId", "user_id" to "eq.$uid"),
+            limit = 1
+        ).optJSONObject(0) ?: return null
+
+        val p = row.optJSONObject("payload") ?: JSONObject()
+        fun stringList(key: String): List<String> {
+            val a = p.optJSONArray(key) ?: org.json.JSONArray()
+            return buildList {
+                for (i in 0 until a.length()) {
+                    a.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                }
             }
-            fun stringMap(key: String): Map<String, String> {
-                val o = p.optJSONObject(key) ?: JSONObject()
-                return buildMap { val keys=o.keys(); while(keys.hasNext()){val k=keys.next();put(k,o.optString(k))} }
+        }
+        // deleted_for controls only this user's Inbox visibility. It must not
+        // block reopening a direct chat or My Notes. Removed group members may also
+        // reopen their retained conversation; RLS limits them to messages from their
+        // valid membership periods, while the current participant list disables sending.
+        fun stringMap(key: String): Map<String, String> {
+            val o = p.optJSONObject(key) ?: JSONObject()
+            return buildMap {
+                val keys = o.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    put(k, o.optString(k))
+                }
             }
-            fun longMap(key: String): Map<String, Long> {
-                val o=p.optJSONObject(key)?:JSONObject()
-                return buildMap { val keys=o.keys();while(keys.hasNext()){val k=keys.next();put(k,o.optLong(k))} }
+        }
+        fun longMap(key: String): Map<String, Long> {
+            val o = p.optJSONObject(key) ?: JSONObject()
+            return buildMap {
+                val keys = o.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    put(k, o.optLong(k))
+                }
             }
-            // Ignore legacy shared deletion arrays; deletion belongs to the current participant row only.
-            val deleted=mutableSetOf<String>()
-            val archived=stringList("archivedFor").toMutableSet()
-            val pinned=stringList("pinnedFor").toMutableSet()
-            if(participant?.optBoolean("deleted_for")==true) deleted.add(uid)
-            if(participant?.optBoolean("archived")==true) archived.add(uid)
-            if(participant?.optBoolean("pinned")==true) pinned.add(uid)
-            val unread=longMap("unreadCounts").toMutableMap()
-            if(!unread.containsKey(uid)) unread[uid]=participant?.optLong("unread_count",0L)?:0L
-            Conversation(
-                id=row.optString("id"),isGroup=row.optBoolean("is_group",p.optBoolean("isGroup",false)),
-                groupName=p.optString("groupName").takeIf{it.isNotBlank()},groupPhotoData=p.optString("groupPhotoData").takeIf{it.isNotBlank()},
-                createdByUid=row.optString("created_by_uid").takeIf{it.isNotBlank()},
-                participantUids=stringList("participantUids"),participantNames=stringMap("participantNames"),
-                participantInitials=stringMap("participantInitials"),participantPhotos=stringMap("participantPhotos"),
-                lastMessage=p.optString("lastMessage"),lastSenderUid=p.optString("lastSenderUid"),unreadCounts=unread,readAtByUid=stringMap("readAtByUid"),
-                deletedFor=deleted.toList(),archivedFor=archived.toList(),pinnedFor=pinned.toList(),
-                lastMessageAt=row.optString("last_message_at").toTimestampOrNull(),
-                createdAt=row.optString("created_at").toTimestampOrNull(),updatedAt=row.optString("updated_at").toTimestampOrNull()
-            )
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        }
+
+        // Ignore legacy shared deletion arrays; deletion belongs to the current participant row only.
+        val deleted = mutableSetOf<String>()
+        val archived = stringList("archivedFor").toMutableSet()
+        val pinned = stringList("pinnedFor").toMutableSet()
+        if (participant.optBoolean("deleted_for")) deleted.add(uid)
+        if (participant.optBoolean("archived")) archived.add(uid)
+        if (participant.optBoolean("pinned")) pinned.add(uid)
+        val unread = longMap("unreadCounts").toMutableMap()
+        if (!unread.containsKey(uid)) unread[uid] = participant.optLong("unread_count", 0L)
+
+        val perUserPreviews = p.optJSONObject("lastMessageByUid")
+        val lastMessageForUser = if (perUserPreviews?.has(uid) == true) {
+            perUserPreviews.optString(uid).takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+        } else {
+            p.optString("lastMessage")
+        }
+
+        return Conversation(
+            id = row.optString("id"),
+            isGroup = row.optBoolean("is_group", p.optBoolean("isGroup", false)),
+            groupName = p.optString("groupName").takeIf { it.isNotBlank() },
+            groupPhotoData = p.optString("groupPhotoData").takeIf { it.isNotBlank() },
+            createdByUid = row.optString("created_by_uid").takeIf { it.isNotBlank() },
+            participantUids = stringList("participantUids"),
+            participantNames = stringMap("participantNames"),
+            participantInitials = stringMap("participantInitials"),
+            participantPhotos = stringMap("participantPhotos"),
+            lastMessage = lastMessageForUser,
+            lastSenderUid = p.optString("lastSenderUid"),
+            unreadCounts = unread,
+            readAtByUid = stringMap("readAtByUid"),
+            deletedFor = deleted.toList(),
+            archivedFor = archived.toList(),
+            pinnedFor = pinned.toList(),
+            lastMessageAt = row.optString("last_message_at").toTimestampOrNull(),
+            createdAt = row.optString("created_at").toTimestampOrNull(),
+            updatedAt = row.optString("updated_at").toTimestampOrNull()
+        )
     }
     suspend fun markNotificationRead(notifId: String): Result<Unit> {
         val uid = requireUserId()
