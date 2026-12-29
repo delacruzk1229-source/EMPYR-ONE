@@ -672,9 +672,6 @@ fun ChatDetailScreen(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val deletingInProgress by isDeletingMessage.collectAsStateWithLifecycle(initialValue = false)
     val addingMembersInProgress by isAddingGroupMembers.collectAsStateWithLifecycle(initialValue = false)
-    LaunchedEffect(addingMembersInProgress) {
-        if (!addingMembersInProgress && showAddMembers) showAddMembers = false
-    }
     var draft by remember { mutableStateOf("") }
     var selectedMentions by remember(conversation.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val activeMentionQuery = remember(draft) {
@@ -725,6 +722,9 @@ fun ChatDetailScreen(
     var showEditGroup by remember { mutableStateOf(false) }
     var conversationMenuExpanded by remember { mutableStateOf(false) }
     var showAddMembers by remember { mutableStateOf(false) }
+    LaunchedEffect(addingMembersInProgress) {
+        if (!addingMembersInProgress && showAddMembers) showAddMembers = false
+    }
     var showManageMembers by remember { mutableStateOf(false) }
     var selectedMemberRemovalUids by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkMemberRemoval by remember { mutableStateOf(false) }
