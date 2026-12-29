@@ -31,9 +31,19 @@ async function main() {
     userCountSnapshot,
     tokenCountSnapshot,
   ] = await Promise.all([
-    db.collection("conversations").select("isGroup", "participantUids").get(),
+    db.collection("conversations").select(
+      "isGroup", "participantUids", "participantNames", "participantInitials",
+      "participantPhotos", "groupName", "groupPhotoData", "createdByUid",
+      "lastMessage", "lastMessageAt", "lastSenderUid", "lastMessageByUid",
+      "unreadCounts", "readAtByUid", "lastSystemEventId",
+      "archivedFor", "pinnedFor", "deletedFor", "historyVisibleFrom"
+    ).get(),
     db.collectionGroup("messages")
-      .select("participantUids", "reactions", "imageBase64", "messageType", "type", "systemEventType")
+      .select(
+        "participantUids", "reactions", "imageBase64", "imageUrl", "photoUrl",
+        "attachmentUrl", "fileUrl", "audioUrl", "videoUrl", "attachments",
+        "messageType", "type", "systemEventType"
+      )
       .get(),
     db.collection("notifications")
       .select("category", "type", "notificationType", "targetRoute", "payload")
@@ -54,7 +64,9 @@ async function main() {
     total: messageDocs.length,
     withParticipantSnapshots: 0,
     withReactions: 0,
-    withPhotoData: 0,
+    withBase64PhotoData: 0,
+    withRemoteAttachmentUrls: 0,
+    withAttachmentsArray: 0,
     systemEvents: 0,
   };
   for (const doc of messageDocs) {
@@ -67,12 +79,45 @@ async function main() {
       messageFeatures.withReactions += 1;
     }
     if (typeof data.imageBase64 === "string" && data.imageBase64.length > 0) {
-      messageFeatures.withPhotoData += 1;
+      messageFeatures.withBase64PhotoData += 1;
+    }
+    const remoteFields = ["imageUrl", "photoUrl", "attachmentUrl", "fileUrl", "audioUrl", "videoUrl"];
+    if (remoteFields.some((field) => typeof data[field] === "string" && data[field].length > 0)) {
+      messageFeatures.withRemoteAttachmentUrls += 1;
+    }
+    if (Array.isArray(data.attachments) && data.attachments.length > 0) {
+      messageFeatures.withAttachmentsArray += 1;
     }
     const type = String(data.messageType || data.type || "").toUpperCase();
     if (type === "SYSTEM" || data.systemEventType) {
       messageFeatures.systemEvents += 1;
     }
+  }
+
+  const conversationMetadata = {
+    withLastMessage: 0,
+    withLastMessageAt: 0,
+    withLastSenderUid: 0,
+    withUnreadCounts: 0,
+    withReadReceipts: 0,
+    withLastMessageByUid: 0,
+    withArchiveSettings: 0,
+    withPinSettings: 0,
+    withDeleteSettings: 0,
+    withHistoryCutoffs: 0,
+  };
+  for (const doc of conversationDocs) {
+    const data = doc.data();
+    if (typeof data.lastMessage === "string" && data.lastMessage.length > 0) conversationMetadata.withLastMessage += 1;
+    if (data.lastMessageAt) conversationMetadata.withLastMessageAt += 1;
+    if (typeof data.lastSenderUid === "string" && data.lastSenderUid.length > 0) conversationMetadata.withLastSenderUid += 1;
+    if (data.unreadCounts && typeof data.unreadCounts === "object") conversationMetadata.withUnreadCounts += 1;
+    if (data.readAtByUid && typeof data.readAtByUid === "object") conversationMetadata.withReadReceipts += 1;
+    if (data.lastMessageByUid && typeof data.lastMessageByUid === "object") conversationMetadata.withLastMessageByUid += 1;
+    if (Array.isArray(data.archivedFor) && data.archivedFor.length > 0) conversationMetadata.withArchiveSettings += 1;
+    if (Array.isArray(data.pinnedFor) && data.pinnedFor.length > 0) conversationMetadata.withPinSettings += 1;
+    if (Array.isArray(data.deletedFor) && data.deletedFor.length > 0) conversationMetadata.withDeleteSettings += 1;
+    if (data.historyVisibleFrom && typeof data.historyVisibleFrom === "object") conversationMetadata.withHistoryCutoffs += 1;
   }
 
   const notificationKinds = {};
@@ -113,6 +158,7 @@ async function main() {
         return data.isGroup === true || doc.id.startsWith("grp_");
       }).length,
       messages: messageFeatures,
+      conversationMetadata,
       notifications: {
         total: notificationSnapshot.size,
         messageNotificationCandidates,
