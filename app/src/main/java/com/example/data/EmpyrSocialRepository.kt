@@ -1560,18 +1560,13 @@ class EmpyrSocialRepository(
         }
     }
     suspend fun hideConversationForSelf(conv: Conversation): Result<Unit> {
-        val uid = requireUserId()
+        requireUserId()
         return try {
-            // Reset only this member's visible history. Shared message rows remain intact
-            // for every other participant; future messages are visible after this cutoff.
-            val updated = SupabaseRestClient(auth).update(
-                "conversation_participants",
-                mapOf("conversation_id" to "eq.${conv.id}", "user_id" to "eq.$uid"),
-                JSONObject()
-                    .put("deleted_for", true)
-                    .put("history_visible_from", java.time.Instant.now().toString())
+            val result = SupabaseRestClient(auth).rpc(
+                "hide_empyr_conversation_for_self",
+                JSONObject().put("p_conversation_id", conv.id)
             )
-            if (updated.length() == 0) {
+            if (!result.optBoolean("ok", false)) {
                 throw IllegalStateException("Conversation could not be hidden for your account.")
             }
             Result.success(Unit)
