@@ -996,7 +996,7 @@ fun ChatDetailScreen(
             val pinnedByName = if (pinned.pinnedByUid == currentUserId) {
                 "You"
             } else {
-                receiptConversation.participantNames[pinned.pinnedByUid].orEmpty().ifBlank { "A member" }
+                pinned.pinnedByUid?.let { receiptConversation.participantNames[it] }.orEmpty().ifBlank { "A member" }
             }
             Row(
                 modifier = Modifier
