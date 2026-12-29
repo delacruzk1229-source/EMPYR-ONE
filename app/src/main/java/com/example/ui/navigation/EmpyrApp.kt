@@ -57,6 +57,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -308,6 +309,7 @@ private fun AuthenticatedEmpyrShell(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val shellScope = rememberCoroutineScope()
+    val currentRouteRef by rememberUpdatedState(currentRoute)
 
     var askedNotificationPermission by remember(currentUserId) { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
