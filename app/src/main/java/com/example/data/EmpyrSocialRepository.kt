@@ -1285,7 +1285,9 @@ class EmpyrSocialRepository(
             limit = 30
         )
         val latestMessages = parseChatMessageRows(latestRows, participantNames)
-        val latest = latestMessages.firstOrNull()
+        // parseChatMessageRows restores the DESC query into chronological ASC order.
+        // The newest message is therefore the last item, not the first.
+        val latest = latestMessages.lastOrNull()
         val latestAt = latest?.createdAt?.toDate()?.toInstant()?.toString()
         val latestImageGroupId = latest?.imageGroupId
         val latestImageCount = if (!latestImageGroupId.isNullOrBlank()) {
