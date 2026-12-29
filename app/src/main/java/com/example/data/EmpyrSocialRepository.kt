@@ -1589,48 +1589,78 @@ class EmpyrSocialRepository(
         }
     }
     suspend fun fetchConversation(convId: String): Conversation? {
-        return try {
-            val uid = requireUserId()
-            val client = SupabaseRestClient(auth)
-            val row = client.select("conversations", mapOf("id" to "eq.$convId"), limit = 1).optJSONObject(0) ?: return null
-            val participant = client.select("conversation_participants",
-                mapOf("conversation_id" to "eq.$convId", "user_id" to "eq.$uid"), limit = 1).optJSONObject(0)
-                ?: return null
-            if (participant.optBoolean("deleted_for")) return null
-            val p = row.optJSONObject("payload") ?: JSONObject()
-            fun stringList(key: String): List<String> {
-                val a = p.optJSONArray(key) ?: org.json.JSONArray()
-                return buildList { for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let(::add) }
+        val uid = requireUserId()
+        val client = SupabaseRestClient(auth)
+        val row = client.select("conversations", mapOf("id" to "eq.$convId"), limit = 1).optJSONObject(0)
+            ?: return null
+        val participant = client.select(
+            "conversation_participants",
+            mapOf("conversation_id" to "eq.$convId", "user_id" to "eq.$uid"),
+            limit = 1
+        ).optJSONObject(0) ?: return null
+        if (participant.optBoolean("deleted_for")) return null
+
+        val p = row.optJSONObject("payload") ?: JSONObject()
+        fun stringList(key: String): List<String> {
+            val a = p.optJSONArray(key) ?: org.json.JSONArray()
+            return buildList {
+                for (i in 0 until a.length()) {
+                    a.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                }
             }
-            fun stringMap(key: String): Map<String, String> {
-                val o = p.optJSONObject(key) ?: JSONObject()
-                return buildMap { val keys=o.keys(); while(keys.hasNext()){val k=keys.next();put(k,o.optString(k))} }
+        }
+        fun stringMap(key: String): Map<String, String> {
+            val o = p.optJSONObject(key) ?: JSONObject()
+            return buildMap {
+                val keys = o.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    put(k, o.optString(k))
+                }
             }
-            fun longMap(key: String): Map<String, Long> {
-                val o=p.optJSONObject(key)?:JSONObject()
-                return buildMap { val keys=o.keys();while(keys.hasNext()){val k=keys.next();put(k,o.optLong(k))} }
+        }
+        fun longMap(key: String): Map<String, Long> {
+            val o = p.optJSONObject(key) ?: JSONObject()
+            return buildMap {
+                val keys = o.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    put(k, o.optLong(k))
+                }
             }
-            // Ignore legacy shared deletion arrays; deletion belongs to the current participant row only.
-            val deleted=mutableSetOf<String>()
-            val archived=stringList("archivedFor").toMutableSet()
-            val pinned=stringList("pinnedFor").toMutableSet()
-            if(participant?.optBoolean("deleted_for")==true) deleted.add(uid)
-            if(participant?.optBoolean("archived")==true) archived.add(uid)
-            if(participant?.optBoolean("pinned")==true) pinned.add(uid)
-            val unread=longMap("unreadCounts").toMutableMap()
-            if(!unread.containsKey(uid)) unread[uid]=participant?.optLong("unread_count",0L)?:0L
-            Conversation(
-                id=row.optString("id"),isGroup=row.optBoolean("is_group",p.optBoolean("isGroup",false)),
-                groupName=p.optString("groupName").takeIf{it.isNotBlank()},groupPhotoData=p.optString("groupPhotoData").takeIf{it.isNotBlank()},
-                createdByUid=row.optString("created_by_uid").takeIf{it.isNotBlank()},
-                participantUids=stringList("participantUids"),participantNames=stringMap("participantNames"),
-                participantInitials=stringMap("participantInitials"),participantPhotos=stringMap("participantPhotos"),
-                lastMessage=p.optString("lastMessage"),lastSenderUid=p.optString("lastSenderUid"),unreadCounts=unread,readAtByUid=stringMap("readAtByUid"),
-                deletedFor=deleted.toList(),archivedFor=archived.toList(),pinnedFor=pinned.toList(),
-                lastMessageAt=row.optString("last_message_at").toTimestampOrNull(),
-                createdAt=row.optString("created_at").toTimestampOrNull(),updatedAt=row.optString("updated_at").toTimestampOrNull()
-            )
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        }
+
+        // Ignore legacy shared deletion arrays; deletion belongs to the current participant row only.
+        val deleted = mutableSetOf<String>()
+        val archived = stringList("archivedFor").toMutableSet()
+        val pinned = stringList("pinnedFor").toMutableSet()
+        if (participant.optBoolean("deleted_for")) deleted.add(uid)
+        if (participant.optBoolean("archived")) archived.add(uid)
+        if (participant.optBoolean("pinned")) pinned.add(uid)
+        val unread = longMap("unreadCounts").toMutableMap()
+        if (!unread.containsKey(uid)) unread[uid] = participant.optLong("unread_count", 0L)
+
+        return Conversation(
+            id = row.optString("id"),
+            isGroup = row.optBoolean("is_group", p.optBoolean("isGroup", false)),
+            groupName = p.optString("groupName").takeIf { it.isNotBlank() },
+            groupPhotoData = p.optString("groupPhotoData").takeIf { it.isNotBlank() },
+            createdByUid = row.optString("created_by_uid").takeIf { it.isNotBlank() },
+            participantUids = stringList("participantUids"),
+            participantNames = stringMap("participantNames"),
+            participantInitials = stringMap("participantInitials"),
+            participantPhotos = stringMap("participantPhotos"),
+            lastMessage = p.optString("lastMessage"),
+            lastSenderUid = p.optString("lastSenderUid"),
+            unreadCounts = unread,
+            readAtByUid = stringMap("readAtByUid"),
+            deletedFor = deleted.toList(),
+            archivedFor = archived.toList(),
+            pinnedFor = pinned.toList(),
+            lastMessageAt = row.optString("last_message_at").toTimestampOrNull(),
+            createdAt = row.optString("created_at").toTimestampOrNull(),
+            updatedAt = row.optString("updated_at").toTimestampOrNull()
+        )
     }
     suspend fun markNotificationRead(notifId: String): Result<Unit> {
         val uid = requireUserId()
