@@ -330,7 +330,7 @@ jobs:
       - name: Verify published in-app update manifest
         if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
         env:
-          EXPECTED_VERSION_CODE: ${{ github.run_number }}
+          EXPECTED_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
           EXPECTED_SHA256: ${{ steps.apk.outputs.sha256 }}
         run: |
           PUBLISHED_MANIFEST=$(curl --fail --silent --show-error --location \
