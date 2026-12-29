@@ -734,7 +734,6 @@ fun ChatDetailScreen(
     val messageScope = androidx.compose.runtime.rememberCoroutineScope()
     fun chooseMessageReaction(message: ChatMessage, emoji: String, removeIfSame: Boolean = false) {
         val current = optimisticReactionOverrides[message.id] ?: message.reactions
-        if (current[currentUserId] == emoji && !removeIfSame) return
         val next = current.toMutableMap()
         if (next[currentUserId] == emoji) next.remove(currentUserId) else next[currentUserId] = emoji
         optimisticReactionOverrides = optimisticReactionOverrides + (message.id to next)
@@ -1296,9 +1295,6 @@ fun ChatDetailScreen(
                                             modifier = Modifier.padding(end = 4.dp).combinedClickable(
                                                 onClick = { chooseMessageReaction(msg, emoji) },
                                                 onLongClick = { reactionPeopleMessage = emoji to users },
-                                                onDoubleClick = {
-                                                    if (reactedByMe) chooseMessageReaction(msg, emoji, removeIfSame = true)
-                                                }
                                             ),
                                             shape = RoundedCornerShape(50),
                                             color = if (reactedByMe) EmpyrGold.copy(alpha = 0.22f) else cs.surfaceVariant,
