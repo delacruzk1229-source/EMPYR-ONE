@@ -161,6 +161,7 @@ fun CommunityFeedScreen(
     var reactingTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var reactionPickerTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var reactionPickerComment by remember { mutableStateOf<CommunityComment?>(null) }
+    var reactionPeople by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     val feedListState = rememberLazyListState()
 
     var editingPost by remember { mutableStateOf<CommunityPost?>(null) }
@@ -527,6 +528,7 @@ fun CommunityFeedScreen(
                             currentUserId = currentUserId,
                             showQuickReactions = isApprovedMember && reactingTarget == ("post" to post.id),
                             onLongPressReaction = { if (isApprovedMember) reactingTarget = "post" to post.id },
+                            onShowReactionPeople = { emoji, userIds -> reactionPeople = emoji to userIds },
                             onDismissQuickReactions = { if (reactingTarget == ("post" to post.id)) reactingTarget = null },
                             onReact = { emoji -> togglePostReaction(post, emoji); reactingTarget = null },
                             onOpenReactionPicker = { reactionPickerTarget = "post" to post.id },
@@ -747,7 +749,15 @@ fun CommunityFeedScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("Comments (${visibleComments.size})", style = MaterialTheme.typography.titleMedium)
-                visibleComments.forEach { c ->
+                visibleComments.forEachIndexed { commentIndex, c ->
+                    val commentDate = c.createdAt?.toDate()
+                    val commentDateKey = commentDate?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) }
+                    val previousCommentDateKey = visibleComments.getOrNull(commentIndex - 1)?.createdAt?.toDate()?.let { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(it) }
+                    if (commentDate != null && commentDateKey != previousCommentDateKey) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                            Text(SimpleDateFormat("MMMM d, yyyy", Locale.getDefault()).format(commentDate), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = cs.onSurfaceVariant)
+                        }
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -767,7 +777,7 @@ fun CommunityFeedScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(c.authorScreenName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = empyrGoldTextColor(), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 val commentTime = c.createdAt?.toDate()?.let {
-                                    SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault()).format(it)
+                                    SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
                                 }.orEmpty()
                                 if (commentTime.isNotBlank()) Text(commentTime, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                             }
@@ -784,7 +794,7 @@ fun CommunityFeedScreen(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(18.dp))
                                                 .background(if (c.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
-                                                .clickable(enabled = isApprovedMember) { toggleCommentReaction(c, emoji) }
+                                                .combinedClickable(enabled = isApprovedMember, onClick = { toggleCommentReaction(c, emoji) }, onLongClick = { reactionPeople = emoji to c.reactions.filterValues { it == emoji }.keys.toList() })
                                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
                                             color = cs.onSurface
@@ -1034,6 +1044,10 @@ fun CommunityFeedScreen(
         }
     }
 
+    reactionPeople?.let { (emoji, userIds) ->
+        CommunityReactionPeopleDialog(emoji, userIds, directoryMembers) { reactionPeople = null }
+    }
+
     if (fullScreenBitmaps.isNotEmpty()) {
         val bmp = fullScreenBitmaps.getOrNull(fullScreenImageIndex)
         Dialog(onDismissRequest = { fullScreenBitmaps = emptyList() }) {
@@ -1116,6 +1130,7 @@ private fun CommunityPostCard(
     currentUserId: String,
     showQuickReactions: Boolean,
     onLongPressReaction: () -> Unit,
+    onShowReactionPeople: (String, List<String>) -> Unit,
     onDismissQuickReactions: () -> Unit,
     onReact: (String) -> Unit,
     onOpenReactionPicker: () -> Unit,
@@ -1233,7 +1248,7 @@ private fun CommunityPostCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(if (post.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
-                                .clickable(enabled = canInteract) { onDismissQuickReactions(); onReact(emoji) }
+                                .combinedClickable(enabled = canInteract, onClick = { onDismissQuickReactions(); onReact(emoji) }, onLongClick = { onShowReactionPeople(emoji, post.reactions.filterValues { it == emoji }.keys.toList()) })
                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
                             color = cs.onSurface
@@ -1285,6 +1300,7 @@ private fun CommunityPostCard(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         "${post.reactions.values.count { it == "❤️" }}",
+                        modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { onShowReactionPeople("❤️", post.reactions.filterValues { it == "❤️" }.keys.toList()) }),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurface
                     )
@@ -1305,6 +1321,29 @@ private fun CommunityPostCard(
                     Spacer(Modifier.width(6.dp))
                     Text("${post.commentsCount}", style = MaterialTheme.typography.bodySmall, color = cs.onSurface)
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun CommunityReactionPeopleDialog(emoji: String, userIds: List<String>, directoryMembers: List<DirectoryMember>, onDismiss: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val people = userIds.distinct().map { uid -> uid to directoryMembers.firstOrNull { it.ownerUid == uid } }.sortedBy { it.second?.publicScreenName?.lowercase(Locale.getDefault()) ?: "" }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = cs.surface, tonalElevation = 8.dp) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("$emoji  Reactions", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                if (people.isEmpty()) Text("No reactions to show yet.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                people.forEach { (_, member) ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MemberAvatarBadge(initials = member?.avatarInitials ?: "EM", photoData = member?.photoData, size = 38.dp)
+                        Text(member?.publicScreenName?.takeIf { it.isNotBlank() } ?: "EMPYR Member", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                        Text(emoji, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Close") }
             }
         }
     }
