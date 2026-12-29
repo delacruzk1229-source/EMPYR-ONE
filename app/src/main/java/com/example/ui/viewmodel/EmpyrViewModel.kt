@@ -193,6 +193,7 @@ class EmpyrViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DownloadPortalConfig())
 
     private val optimisticConversationPreviews = MutableStateFlow<Map<String, Conversation>>(emptyMap())
+    private val optimisticDeletedConversationIds = MutableStateFlow<Set<String>>(emptySet())
     private val _isDeletingChatMessage = MutableStateFlow(false)
     val isDeletingChatMessage: StateFlow<Boolean> = _isDeletingChatMessage.asStateFlow()
     private val optimisticDeletedChatMessages = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -225,10 +226,12 @@ class EmpyrViewModel(
         .asUiState("Failed to load messages")
 
     val conversations: StateFlow<UiState<List<Conversation>>> =
-        combine(baseConversations, optimisticConversationPreviews) { state, previews ->
+        combine(baseConversations, optimisticConversationPreviews, optimisticDeletedConversationIds) { state, previews, deletedIds ->
             when (state) {
                 is UiState.Success -> UiState.Success(
-                    state.data.map { conversation -> previews[conversation.id] ?: conversation }
+                    state.data
+                        .filterNot { it.id in deletedIds }
+                        .map { conversation -> previews[conversation.id] ?: conversation }
                 )
                 else -> state
             }
@@ -1127,8 +1130,24 @@ class EmpyrViewModel(
     }
 
     fun hideConversationForSelf(conv: Conversation) {
-        runAction("Conversation removed from your inbox.") {
-            socialRepository.hideConversationForSelf(conv)
+        // Hide immediately in this account while the participant-only tombstone is saved.
+        optimisticDeletedConversationIds.value = optimisticDeletedConversationIds.value + conv.id
+        viewModelScope.launch {
+            try {
+                socialRepository.hideConversationForSelf(conv).fold(
+                    onSuccess = { _statusMessage.tryEmit("Conversation deleted from your account.") },
+                    onFailure = {
+                        optimisticDeletedConversationIds.value = optimisticDeletedConversationIds.value - conv.id
+                        _statusMessage.tryEmit(friendlyDataSourceMessage(it))
+                    }
+                )
+            } catch (e: CancellationException) {
+                optimisticDeletedConversationIds.value = optimisticDeletedConversationIds.value - conv.id
+                throw e
+            } catch (e: Exception) {
+                optimisticDeletedConversationIds.value = optimisticDeletedConversationIds.value - conv.id
+                _statusMessage.tryEmit(friendlyDataSourceMessage(e))
+            }
         }
     }
 
@@ -1161,8 +1180,37 @@ class EmpyrViewModel(
     }
 
     fun setConversationArchived(conv: Conversation, archived: Boolean) {
-        runAction(if (archived) "Conversation archived." else "Conversation restored to inbox.") {
-            socialRepository.setConversationArchived(conv, archived)
+        val uid = currentUserId
+        val previous = optimisticConversationPreviews.value[conv.id]
+        val updatedArchivedFor = (conv.archivedFor.toMutableSet().apply {
+            if (archived) add(uid) else remove(uid)
+        }).toList()
+        optimisticConversationPreviews.value = optimisticConversationPreviews.value +
+            (conv.id to conv.copy(archivedFor = updatedArchivedFor, updatedAt = Timestamp.now()))
+        viewModelScope.launch {
+            try {
+                socialRepository.setConversationArchived(conv, archived).fold(
+                    onSuccess = {
+                        _statusMessage.tryEmit(if (archived) "Conversation archived." else "Conversation restored to inbox.")
+                    },
+                    onFailure = {
+                        optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                            if (previous == null) remove(conv.id) else put(conv.id, previous)
+                        }
+                        _statusMessage.tryEmit(friendlyDataSourceMessage(it))
+                    }
+                )
+            } catch (e: CancellationException) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previous == null) remove(conv.id) else put(conv.id, previous)
+                }
+                throw e
+            } catch (e: Exception) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previous == null) remove(conv.id) else put(conv.id, previous)
+                }
+                _statusMessage.tryEmit(friendlyDataSourceMessage(e))
+            }
         }
     }
 
