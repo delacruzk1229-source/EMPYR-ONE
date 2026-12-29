@@ -72,10 +72,6 @@ fun QrVerificationScreen(
         loading = false
     }
 
-    LaunchedEffect(initialToken) {
-        if (initialToken.isNotBlank()) runCheck(initialToken)
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
