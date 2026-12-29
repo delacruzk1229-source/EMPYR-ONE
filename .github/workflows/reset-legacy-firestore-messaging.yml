@@ -1,0 +1,52 @@
+name: Reset legacy Firestore messaging
+
+on:
+  push:
+    branches:
+      - messaging-rebuild-audit
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Apply the messaging-only reset (otherwise run a dry-run)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install Firebase Admin dependencies
+        run: npm install --prefix functions --omit=dev
+
+      - name: Run messaging-only Firestore reset
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: gen-lang-client-0921431379
+          FIRESTORE_DATABASE_ID: ai-studio-android-empyrone-08c01561-9dae-4159-aa14-039c64ac41da
+          APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply == true || (github.event_name == 'push' && contains(github.event.head_commit.message, '[apply-firestore-reset]')) }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ] && [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
+            echo "Firebase service-account JSON is required." >&2
+            exit 1
+          fi
+          export FIREBASE_SERVICE_ACCOUNT_JSON="${FIREBASE_SERVICE_ACCOUNT_JSON:-$FIREBASE_SERVICE_ACCOUNT}"
+          if [ "$APPLY" = "true" ]; then
+            node functions/scripts/reset-legacy-firestore-messaging.js --apply
+          else
+            node functions/scripts/reset-legacy-firestore-messaging.js
+          fi
