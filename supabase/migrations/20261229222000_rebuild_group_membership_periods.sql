@@ -528,6 +528,15 @@ BEGIN
   IF v_definition IS NULL THEN
     RAISE EXCEPTION 'delete_empyr_message function signature not found';
   END IF;
+  -- Deleting a regular message returns the Inbox to the shared latest-message preview.
+  v_definition := replace(
+    v_definition,
+    'SET payload = COALESCE(v_conversation.payload, ''{}''::jsonb)' || chr(10) ||
+    '           || jsonb_build_object(',
+    'SET payload = (COALESCE(v_conversation.payload, ''{}''::jsonb) - ''lastMessageByUid'')' || chr(10) ||
+    '           || jsonb_build_object('
+  );
+
   IF position('systemEventType' IN v_definition) = 0 THEN
     v_definition := replace(
       v_definition,
