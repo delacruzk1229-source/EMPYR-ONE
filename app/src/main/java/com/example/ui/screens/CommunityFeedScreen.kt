@@ -732,7 +732,13 @@ fun CommunityFeedScreen(
                 Text("Comments (${visibleComments.size})", style = MaterialTheme.typography.titleMedium)
                 visibleComments.forEach { c ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .combinedClickable(
+                                onClick = { if (reactingTarget == ("comment" to c.id)) reactingTarget = null },
+                                onLongClick = { if (isApprovedMember) reactingTarget = "comment" to c.id }
+                            ),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.Top
                     ) {
