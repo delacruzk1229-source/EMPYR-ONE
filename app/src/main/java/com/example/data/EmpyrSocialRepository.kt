@@ -1440,61 +1440,14 @@ class EmpyrSocialRepository(
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
     private suspend fun refreshConversationPreview(convId: String) {
-        val uid = requireUserId()
-        val client = SupabaseRestClient(auth)
-        val conversationRow = client.select(
-            "conversations", mapOf("id" to "eq.$convId"), select = "id,payload", limit = 1
-        ).optJSONObject(0) ?: return
-        val payload = conversationRow.optJSONObject("payload") ?: JSONObject()
-        val participantNames = payload.optJSONObject("participantNames") ?: JSONObject()
-        val latestRows = client.select(
-            "chat_messages",
-            mapOf("conversation_id" to "eq.$convId"),
-            order = "created_at.desc",
-            limit = 30
+        requireUserId()
+        val result = SupabaseRestClient(auth).rpc(
+            "refresh_empyr_conversation_preview",
+            JSONObject().put("p_conversation_id", convId)
         )
-        val latestMessages = parseChatMessageRows(latestRows, participantNames, uid)
-        // parseChatMessageRows restores the DESC query into chronological ASC order.
-        // The newest message is therefore the last item, not the first.
-        val latest = latestMessages.lastOrNull()
-        val latestRow = latestRows.optJSONObject(0)
-        val latestPayload = latestRow?.optJSONObject("payload") ?: JSONObject()
-        val latestAt = latest?.createdAt?.toDate()?.toInstant()?.toString()
-        val latestImageGroupId = latest?.imageGroupId
-        val latestImageCount = if (!latestImageGroupId.isNullOrBlank()) {
-            latestMessages.count { it.imageGroupId == latestImageGroupId }
-        } else 0
-        val previewBody = if (latest?.imageBase64 != null && latestImageCount > 1) "Photos" else latest?.body ?: ""
-        // Keep historical per-user event previews for members who are currently removed.
-        // A normal message updates only the current participant set; a system event updates
-        // only the participants captured in that event's immutable snapshot.
-        val lastMessageByUid = payload.optJSONObject("lastMessageByUid")
-            ?.let { JSONObject(it.toString()) } ?: JSONObject()
-        if (latestPayload.optString("messageType").equals("SYSTEM", ignoreCase = true)) {
-            val displayTextByUid = latestPayload.optJSONObject("displayTextByUid")
-            if (displayTextByUid != null) {
-                val keys = displayTextByUid.keys()
-                while (keys.hasNext()) {
-                    val uid = keys.next()
-                    lastMessageByUid.put(uid, displayTextByUid.optString(uid))
-                }
-            }
-            payload.put("lastMessage", latestRow?.optString("body").orEmpty())
-        } else {
-            val currentParticipantUids = payload.optJSONArray("participantUids") ?: org.json.JSONArray()
-            for (index in 0 until currentParticipantUids.length()) {
-                val uid = currentParticipantUids.optString(index)
-                if (uid.isNotBlank()) lastMessageByUid.put(uid, previewBody)
-            }
-            payload.put("lastMessage", previewBody)
+        if (!result.optBoolean("ok", false)) {
+            throw IllegalStateException("Conversation preview could not be refreshed.")
         }
-        payload.put("lastMessageByUid", lastMessageByUid)
-        payload.put("lastSenderUid", latest?.senderUid ?: "")
-        val update = JSONObject()
-            .put("payload", payload)
-            .put("last_message_at", latestAt ?: JSONObject.NULL)
-            .put("updated_at", java.time.Instant.now().toString())
-        client.update("conversations", mapOf("id" to "eq.$convId"), update)
     }
     suspend fun sendImageMessages(
         conv: Conversation,
