@@ -1319,7 +1319,7 @@ fun ChatDetailScreen(
                                         Surface(
                                             modifier = Modifier.combinedClickable(
                                                 onClick = { revealSeenOnTap() },
-                                                onLongClick = { reactingMessage = msg; showAllReactionEmoji = false }
+                                                onLongClick = { if (isCurrentConversationMember && !msg.isSystemEvent) { reactingMessage = msg; showAllReactionEmoji = false } }
                                             ),
                                             shape = RoundedCornerShape(14.dp),
                                             color = if (mine) EmpyrGold else cs.surface,
@@ -1500,7 +1500,7 @@ fun ChatDetailScreen(
             }
         }
 
-        if (showAllReactionEmoji) {
+        if (isCurrentConversationMember && showAllReactionEmoji) {
             val message = reactingMessage
             if (message != null) {
                 Dialog(onDismissRequest = { showAllReactionEmoji = false; reactingMessage = null }) {
