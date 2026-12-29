@@ -738,6 +738,22 @@ fun ChatDetailScreen(
     var showManageMembers by remember { mutableStateOf(false) }
     var selectedMemberRemovalUids by remember { mutableStateOf(setOf<String>()) }
     var confirmBulkMemberRemoval by remember { mutableStateOf(false) }
+    LaunchedEffect(isCurrentConversationMember) {
+        if (!isCurrentConversationMember) {
+            reactingMessage = null
+            reactionPeopleMessage = null
+            showAllReactionEmoji = false
+            replyingTo = null
+            showEditGroup = false
+            conversationMenuExpanded = false
+            showAddMembers = false
+            showManageMembers = false
+            selectedMemberRemovalUids = emptySet()
+            confirmBulkMemberRemoval = false
+            editingMessage = null
+            deletingMessage = null
+        }
+    }
     val listState = rememberLazyListState()
     var highlightedMessageId by remember { mutableStateOf<String?>(null) }
     var revealedSeenMessageId by remember(conversation.id) { mutableStateOf<String?>(null) }
