@@ -605,6 +605,7 @@ fun ChatDetailScreen(
     onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     onToggleReaction: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
     isDeletingMessage: Flow<Boolean> = flowOf(false),
+    isAddingGroupMembers: Flow<Boolean> = flowOf(false),
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
     onRemoveGroupMember: (convId: String, memberUid: String) -> Unit = { _, _ -> },
@@ -670,6 +671,10 @@ fun ChatDetailScreen(
     val messages by observeMessages(conversation.id)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val deletingInProgress by isDeletingMessage.collectAsStateWithLifecycle(initialValue = false)
+    val addingMembersInProgress by isAddingGroupMembers.collectAsStateWithLifecycle(initialValue = false)
+    LaunchedEffect(addingMembersInProgress) {
+        if (!addingMembersInProgress && showAddMembers) showAddMembers = false
+    }
     var draft by remember { mutableStateOf("") }
     var selectedMentions by remember(conversation.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val activeMentionQuery = remember(draft) {
@@ -1557,7 +1562,7 @@ fun ChatDetailScreen(
         if (showAddMembers && isGroupConversation) {
             var memberQuery by remember { mutableStateOf("") }
             var selectedUids by remember { mutableStateOf(setOf<String>()) }
-            val existingUids = conversation.participantUids.toSet()
+            val existingUids = receiptConversation.participantUids.toSet()
             val candidates = directoryMembers.filter { member ->
                 member.ownerUid.isNotBlank() &&
                     member.ownerUid !in existingUids &&
@@ -1632,24 +1637,30 @@ fun ChatDetailScreen(
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = selectedUids.isNotEmpty(),
+                        enabled = selectedUids.isNotEmpty() && !addingMembersInProgress,
                         onClick = {
                             val selected = directoryMembers.filter { it.ownerUid in selectedUids }
-                            showAddMembers = false
                             onAddGroupMembers(conversation.id, selected)
                         }
                     ) {
-                        Text("Add ${selectedUids.size} Member${if (selectedUids.size == 1) "" else "s"}")
+                        if (addingMembersInProgress) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text("Adding members...")
+                            }
+                        } else {
+                            Text("Add ${selectedUids.size} Member${if (selectedUids.size == 1) "" else "s"}")
+                        }
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showAddMembers = false }) { Text("Cancel") }
+                    TextButton(onClick = { if (!addingMembersInProgress) showAddMembers = false }, enabled = !addingMembersInProgress) { Text("Cancel") }
                 }
             )
         }
 
         if (showManageMembers && isGroupConversation) {
-            val currentMembers = conversation.participantUids
+            val currentMembers = receiptConversation.participantUids
                 .filter { it != currentUserId }
                 .map { uid ->
                     directoryMembers.firstOrNull { it.ownerUid == uid }
