@@ -833,7 +833,9 @@ class EmpyrSocialRepository(
                             }
                         }
                     }
-                    val deleted = stringList("deletedFor").toMutableSet()
+                    // The participant row is the sole source of truth for this account's deletion state.
+                    // Ignore legacy shared payload.deletedFor values so one member cannot hide a chat for another.
+                    val deleted = mutableSetOf<String>()
                     val archived = stringList("archivedFor").toMutableSet()
                     val pinned = stringList("pinnedFor").toMutableSet()
                     if (participant.optBoolean("deleted_for")) deleted.add(uid) else deleted.remove(uid)
@@ -1076,13 +1078,18 @@ class EmpyrSocialRepository(
                 order = "last_message_at.desc",
                 limit = 20
             )
+            val myParticipantRows = client.select("conversation_participants", mapOf("user_id" to "eq.$myUid"), limit = 1000)
+            val deletedConversationIds = buildSet {
+                for (i in 0 until myParticipantRows.length()) {
+                    val participant = myParticipantRows.optJSONObject(i) ?: continue
+                    if (participant.optBoolean("deleted_for")) add(participant.optString("conversation_id"))
+                }
+            }
             val existing = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.firstOrNull { row ->
                 val p = row.optJSONObject("payload") ?: JSONObject()
                 val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray()
                 val participantSet = (0 until participants.length()).map { participants.optString(it) }.toSet()
-                val deleted = p.optJSONArray("deletedFor") ?: org.json.JSONArray()
-                val isDeleted = (0 until deleted.length()).any { deleted.optString(it) == myUid }
-                !row.optBoolean("is_group") && participantSet == uids.toSet() && !isDeleted &&
+                !row.optBoolean("is_group") && participantSet == uids.toSet() && row.optString("id") !in deletedConversationIds &&
                     p.optString("lastMessage").isNotBlank() && p.optString("lastSenderUid").isNotBlank()
             }
             if (existing != null) {
@@ -1092,10 +1099,13 @@ class EmpyrSocialRepository(
                 val p = draft?.optJSONObject("payload") ?: JSONObject()
                 val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray()
                 val participantSet = (0 until participants.length()).map { participants.optString(it) }.toSet()
-                val deleted = p.optJSONArray("deletedFor") ?: org.json.JSONArray()
-                val isDeleted = (0 until deleted.length()).any { deleted.optString(it) == myUid }
+                val draftParticipant = if (draft == null) null else client.select(
+                    "conversation_participants",
+                    mapOf("conversation_id" to "eq.$baseId", "user_id" to "eq.$myUid"),
+                    limit = 1
+                ).optJSONObject(0)
                 val reusable = draft != null && participantSet == uids.toSet() &&
-                    p.optString("lastMessage").isBlank() && !isDeleted
+                    p.optString("lastMessage").isBlank() && draftParticipant?.optBoolean("deleted_for") != true
                 Result.success(if (draft == null || reusable) baseId else "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}")
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
@@ -1462,7 +1472,8 @@ class EmpyrSocialRepository(
                 val o=p.optJSONObject(key)?:JSONObject()
                 return buildMap { val keys=o.keys();while(keys.hasNext()){val k=keys.next();put(k,o.optLong(k))} }
             }
-            val deleted=stringList("deletedFor").toMutableSet()
+            // Ignore legacy shared deletion arrays; deletion belongs to the current participant row only.
+            val deleted=mutableSetOf<String>()
             val archived=stringList("archivedFor").toMutableSet()
             val pinned=stringList("pinnedFor").toMutableSet()
             if(participant?.optBoolean("deleted_for")==true) deleted.add(uid)
