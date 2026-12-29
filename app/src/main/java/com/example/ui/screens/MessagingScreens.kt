@@ -57,6 +57,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -1980,7 +1982,7 @@ fun ChatDetailScreen(
                                     modifier = Modifier.size(38.dp).clickable { showAllReactionEmoji = true },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("＋", fontSize = 25.sp, color = cs.primary, maxLines = 1, softWrap = false)
+                                    Icon(Icons.Default.Add, contentDescription = "More reactions", tint = cs.primary, modifier = Modifier.size(25.dp))
                                 }
                             }
                             Box(
@@ -1988,38 +1990,56 @@ fun ChatDetailScreen(
                             )
                             // Row 2: all four actions remain visible and in one horizontal line.
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TextButton(
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { reactingMessage = null }
-                                ) { Text("Cancel", maxLines = 1, softWrap = false) }
-                                TextButton(
-                                    modifier = Modifier.weight(1f),
-                                    enabled = ownsMessage && actionMessage.imageBase64.isNullOrBlank(),
-                                    onClick = {
-                                        editingMessage = actionMessage
-                                        editMessageText = actionMessage.body
-                                        reactingMessage = null
-                                    }
-                                ) { Text("Edit", maxLines = 1, softWrap = false) }
-                                TextButton(
-                                    modifier = Modifier.weight(1.2f),
-                                    onClick = {
+                                Column(
+                                    modifier = Modifier.weight(1f).heightIn(min = 58.dp).clickable { reactingMessage = null }.padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                                    Text("Cancel", style = MaterialTheme.typography.labelSmall, color = cs.onSurface, maxLines = 1, softWrap = false)
+                                }
+                                Box(Modifier.width(1.dp).height(34.dp).background(cs.outlineVariant.copy(alpha = 0.65f)))
+                                Column(
+                                    modifier = Modifier.weight(1f).heightIn(min = 58.dp)
+                                        .clickable(enabled = ownsMessage && actionMessage.imageBase64.isNullOrBlank()) {
+                                            editingMessage = actionMessage
+                                            editMessageText = actionMessage.body
+                                            reactingMessage = null
+                                        }.padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, tint = if (ownsMessage && actionMessage.imageBase64.isNullOrBlank()) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.35f), modifier = Modifier.size(19.dp))
+                                    Text("Edit", style = MaterialTheme.typography.labelSmall, color = cs.onSurface, maxLines = 1, softWrap = false)
+                                }
+                                Box(Modifier.width(1.dp).height(34.dp).background(cs.outlineVariant.copy(alpha = 0.65f)))
+                                Column(
+                                    modifier = Modifier.weight(1f).heightIn(min = 58.dp).clickable {
                                         onTogglePin(conversation, actionMessage)
                                         reactingMessage = null
-                                    }
-                                ) { Text(if (actionMessage.isPinned) "Unpin" else "Pin", maxLines = 1, softWrap = false) }
-                                TextButton(
-                                    modifier = Modifier.weight(1f),
-                                    enabled = ownsMessage,
-                                    onClick = {
-                                        deletingMessage = actionMessage
-                                        reactingMessage = null
-                                    }
-                                ) { Text("Delete", color = cs.error, maxLines = 1, softWrap = false) }
+                                    }.padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Default.PushPin, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                                    Text(if (actionMessage.isPinned) "Unpin" else "Pin", style = MaterialTheme.typography.labelSmall, color = cs.onSurface, maxLines = 1, softWrap = false)
+                                }
+                                Box(Modifier.width(1.dp).height(34.dp).background(cs.outlineVariant.copy(alpha = 0.65f)))
+                                Column(
+                                    modifier = Modifier.weight(1f).heightIn(min = 58.dp)
+                                        .clickable(enabled = ownsMessage) {
+                                            deletingMessage = actionMessage
+                                            reactingMessage = null
+                                        }.padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = if (ownsMessage) cs.error else cs.error.copy(alpha = 0.35f), modifier = Modifier.size(19.dp))
+                                    Text("Delete", style = MaterialTheme.typography.labelSmall, color = cs.error, maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
