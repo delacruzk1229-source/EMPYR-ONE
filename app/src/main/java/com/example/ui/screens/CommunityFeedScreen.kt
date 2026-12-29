@@ -505,7 +505,7 @@ fun CommunityFeedScreen(
                             canManage = post.authorUid == currentUserId,
                             canInteract = isApprovedMember,
                             isLikePending = post.id in pendingLikeIds,
-                            onLike = { togglePostLike(post) },
+                            onLike = { togglePostReaction(post, "❤️") },
                             onComment = { commentPost = post },
                             currentUserId = currentUserId,
                             showQuickReactions = isApprovedMember && reactingTarget == ("post" to post.id),
@@ -751,11 +751,7 @@ fun CommunityFeedScreen(
                             Text(
                                 c.body,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
-                                modifier = Modifier.combinedClickable(
-                                    onClick = {},
-                                    onLongClick = { reactingTarget = "comment" to c.id }
-                                )
+                                color = cs.onSurface
                             )
                             if (c.reactions.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1251,14 +1247,23 @@ private fun CommunityPostCard(
                         )
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    Icon(
-                        imageVector = if (post.isLikedByCurrentUser) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = if (post.isLikedByCurrentUser) "Unlike post" else "Like post",
-                        tint = if (post.isLikedByCurrentUser) EmpyrGoldBright else cs.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                    Text(
+                        "❤️",
+                        fontSize = 20.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (post.reactions[currentUserId] == "❤️") cs.primary.copy(alpha = 0.18f)
+                                else Color.Transparent
+                            )
+                            .padding(1.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("${post.likesCount}", style = MaterialTheme.typography.bodySmall, color = cs.onSurface)
+                    Text(
+                        "${post.reactions.values.count { it == "❤️" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurface
+                    )
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
