@@ -1078,36 +1078,27 @@ class EmpyrSocialRepository(
                 order = "last_message_at.desc",
                 limit = 20
             )
-            val myParticipantRows = client.select("conversation_participants", mapOf("user_id" to "eq.$myUid"), limit = 1000)
-            val deletedConversationIds = buildSet {
-                for (i in 0 until myParticipantRows.length()) {
-                    val participant = myParticipantRows.optJSONObject(i) ?: continue
-                    if (participant.optBoolean("deleted_for")) add(participant.optString("conversation_id"))
-                }
-            }
             val existing = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.firstOrNull { row ->
                 val p = row.optJSONObject("payload") ?: JSONObject()
                 val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray()
                 val participantSet = (0 until participants.length()).map { participants.optString(it) }.toSet()
-                !row.optBoolean("is_group") && participantSet == uids.toSet() && row.optString("id") !in deletedConversationIds &&
-                    p.optString("lastMessage").isNotBlank() && p.optString("lastSenderUid").isNotBlank()
+                // A hidden conversation is still the same shared direct conversation.
+                // Reuse its ID so the sender can resume it without creating a duplicate.
+                !row.optBoolean("is_group") && participantSet == uids.toSet()
             }
-            if (existing != null) {
-                Result.success(existing.optString("id"))
+            val conversationId = if (existing != null) {
+                existing.optString("id")
             } else {
                 val draft = client.select("conversations", mapOf("id" to "eq.$baseId"), limit = 1).optJSONObject(0)
                 val p = draft?.optJSONObject("payload") ?: JSONObject()
                 val participants = p.optJSONArray("participantUids") ?: org.json.JSONArray()
                 val participantSet = (0 until participants.length()).map { participants.optString(it) }.toSet()
-                val draftParticipant = if (draft == null) null else client.select(
-                    "conversation_participants",
-                    mapOf("conversation_id" to "eq.$baseId", "user_id" to "eq.$myUid"),
-                    limit = 1
-                ).optJSONObject(0)
-                val reusable = draft != null && participantSet == uids.toSet() &&
-                    p.optString("lastMessage").isBlank() && draftParticipant?.optBoolean("deleted_for") != true
-                Result.success(if (draft == null || reusable) baseId else "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}")
+                val reusable = draft != null && participantSet == uids.toSet()
+                if (draft == null || reusable) baseId else "conv_${uids[0].take(12)}_${uids[1].take(12)}_${shortId()}"
             }
+            // Restore only this user's inbox visibility while keeping the shared chat ID/history.
+            SupabaseProfileSync.ensureDirectConversation(auth, conversationId, uids).getOrThrow()
+            Result.success(conversationId)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
     private suspend fun ensureConversationDocument(conv: Conversation) {

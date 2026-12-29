@@ -752,8 +752,16 @@ fun ChatDetailScreen(
             .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
     }
     val visibleMessages = remember(allMessages) {
-        allMessages.filterIndexed { index, message ->
-            message.imageGroupId.isNullOrBlank() || index == 0 || allMessages[index - 1].imageGroupId != message.imageGroupId
+        val firstVisibleImageByGroup = allMessages
+            .filter { !it.imageGroupId.isNullOrBlank() && !it.imageBase64.isNullOrBlank() }
+            .groupBy { it.imageGroupId }
+            .mapValues { (_, group) -> group.first().id }
+        val seenImageGroups = mutableSetOf<String>()
+        allMessages.filter { message ->
+            val groupId = message.imageGroupId
+            if (groupId.isNullOrBlank()) true
+            else if (firstVisibleImageByGroup[groupId] == message.id) seenImageGroups.add(groupId)
+            else false
         }
     }
     val readerReadAtMillis = remember(receiptConversation.readAtByUid) {
@@ -1166,8 +1174,9 @@ fun ChatDetailScreen(
                                             }
                                         }
                                     }
-                                    if (!msg.imageBase64.isNullOrBlank()) {
-                                        imageGroup.chunked(2).forEachIndexed { rowIndex, rowImages ->
+                                    val displayImages = imageGroup.filter { !it.imageBase64.isNullOrBlank() }
+                                    if (displayImages.isNotEmpty()) {
+                                        displayImages.chunked(2).forEachIndexed { rowIndex, rowImages ->
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 rowImages.forEach { imageMessage ->
                                                     val encoded = imageMessage.imageBase64.orEmpty()
