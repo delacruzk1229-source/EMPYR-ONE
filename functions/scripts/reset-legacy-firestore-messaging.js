@@ -176,6 +176,7 @@ async function main() {
   let remainingMessages = 0;
   let membershipPreserved = true;
   let settingsPreserved = true;
+  let previewMetadataCleared = true;
   for (const before of conversations) {
     const after = await before.ref.get();
     const beforeData = before.data();
@@ -198,6 +199,18 @@ async function main() {
       sameJson(beforeData.archivedFor, afterData.archivedFor) &&
       sameJson(beforeData.deletedFor, afterData.deletedFor) &&
       sameJson(beforeData.historyVisibleFrom, afterData.historyVisibleFrom);
+
+    const unreadCounts = afterData.unreadCounts && typeof afterData.unreadCounts === "object"
+      ? Object.values(afterData.unreadCounts)
+      : [];
+    previewMetadataCleared = previewMetadataCleared &&
+      afterData.lastMessage === "" &&
+      afterData.lastMessageAt === null &&
+      afterData.lastSenderUid === "" &&
+      Object.keys(afterData.readAtByUid || {}).length === 0 &&
+      Object.keys(afterData.lastMessageByUid || {}).length === 0 &&
+      unreadCounts.every((count) => Number(count) === 0) &&
+      !Object.prototype.hasOwnProperty.call(afterData, "lastSystemEventId");
   }
 
   const verification = {
@@ -208,8 +221,10 @@ async function main() {
     conversationsPreserved: afterConversations.size === conversations.length,
     membershipPreserved,
     personalConversationSettingsPreserved: settingsPreserved,
+    previewMetadataCleared,
     usersPreserved: afterUsers.data().count === userCountSnapshot.data().count,
     fcmTokensPreserved: afterTokens.data().count === tokenCountSnapshot.data().count,
+    nonMessageNotificationsPreserved: afterNotifications.size === nonMessageNotifications,
     remainingNotifications: afterNotifications.size,
   };
 
@@ -221,8 +236,10 @@ async function main() {
     !verification.conversationsPreserved ||
     !membershipPreserved ||
     !settingsPreserved ||
+    !previewMetadataCleared ||
     !verification.usersPreserved ||
-    !verification.fcmTokensPreserved
+    !verification.fcmTokensPreserved ||
+    !verification.nonMessageNotificationsPreserved
   ) {
     throw new Error("Post-reset verification failed. Review the report before proceeding.");
   }
