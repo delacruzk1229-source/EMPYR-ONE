@@ -795,13 +795,29 @@ fun CommunityFeedScreen(
                                 c.isSaving -> Text("Saving...", style = MaterialTheme.typography.labelSmall, color = empyrGoldTextColor())
                                 c.isDeleting -> Text("Deleting...", style = MaterialTheme.typography.labelSmall, color = cs.error)
                             }
-                            if (c.authorUid == currentUserId && !c.isSending && !c.isSaving && !c.isDeleting) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TextButton(onClick = { editingComment = c; editCommentBody = c.body }) {
-                                        Text("Edit", color = empyrGoldTextColor(), style = MaterialTheme.typography.labelSmall)
+                            if (reactingTarget == ("comment" to c.id) && !c.isSending && !c.isSaving && !c.isDeleting) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(onClick = { reactingTarget = null }) {
+                                        Text("Cancel")
                                     }
-                                    TextButton(onClick = { deletingComment = c }) {
-                                        Text("Delete", color = cs.error, style = MaterialTheme.typography.labelSmall)
+                                    if (c.authorUid == currentUserId) {
+                                        TextButton(onClick = {
+                                            editingComment = c
+                                            editCommentBody = c.body
+                                            reactingTarget = null
+                                        }) {
+                                            Text("Edit")
+                                        }
+                                        TextButton(onClick = {
+                                            deletingComment = c
+                                            reactingTarget = null
+                                        }) {
+                                            Text("Delete", color = cs.error)
+                                        }
                                     }
                                 }
                             }
