@@ -777,7 +777,8 @@ private fun AuthenticatedEmpyrShell(
                                     onPin = viewModel::setConversationPinned,
                                     onMarkRead = viewModel::markConversationRead,
                                             onBack = { navigateToTab(0) },
-                                            showBackButton = false
+                                            showBackButton = false,
+                                            canCreateGroup = isAdmin
                                         )
                                     } else {
                                         EmpyrEmptyState(
