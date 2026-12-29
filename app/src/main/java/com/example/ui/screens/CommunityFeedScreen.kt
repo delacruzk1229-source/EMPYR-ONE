@@ -291,6 +291,7 @@ fun CommunityFeedScreen(
         }
     }
 
+    // Single taps apply/copy a reaction; only an explicit double tap removes the user's matching reaction.
     fun togglePostReaction(post: CommunityPost, emoji: String, removeIfSame: Boolean = false) {
         val before = optimisticPostReactions[post.id] ?: post.reactions[currentUserId]
         if (before == emoji && !removeIfSame) return
