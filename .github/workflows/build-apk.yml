@@ -21,7 +21,6 @@ on:
       - release-candidate
       - messaging-rebuild-audit
     paths-ignore:
-      - "supabase/migrations/**"
       - "functions/scripts/**"
       - ".github/workflows/audit-legacy-firestore-messaging.yml"
       - ".github/workflows/reset-legacy-firestore-messaging.yml"
