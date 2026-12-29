@@ -305,8 +305,6 @@ data class CommunityComment(
     val authorPhotoData: String? = null,
     val body: String = "",
     val reactions: Map<String, String> = emptyMap(),
-    val isPinned: Boolean = false,
-    val pinnedByUid: String? = null,
     val createdAt: Timestamp? = null,
     val isSending: Boolean = false,
     val isSaving: Boolean = false,
@@ -361,6 +359,8 @@ data class ChatMessage(
     val replyToBody: String? = null,
     val mentionedNames: Map<String, String> = emptyMap(),
     val reactions: Map<String, String> = emptyMap(),
+    val isPinned: Boolean = false,
+    val pinnedByUid: String? = null,
     val createdAt: Timestamp? = null,
     val editedAt: Timestamp? = null,
     // Local-only UI state; never serialized to Supabase.
