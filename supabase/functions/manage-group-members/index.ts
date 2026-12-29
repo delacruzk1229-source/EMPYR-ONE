@@ -21,7 +21,7 @@ Deno.serve(async(req:Request)=>{
   if(!url||!key)return json({error:"Server credentials are not configured"},500);
   const conversationUrl=new URL(`${url}/rest/v1/conversations`);
   conversationUrl.searchParams.set("id",`eq.${conversationId}`);
-  conversationUrl.searchParams.set("select","id,is_group,payload");
+  conversationUrl.searchParams.set("select","id,is_group,created_by_uid,payload");
   const conversationResponse=await fetch(conversationUrl,{
    headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}
   });
@@ -32,6 +32,28 @@ Deno.serve(async(req:Request)=>{
   const hasGroupName=typeof conversationPayload.groupName==="string"&&conversationPayload.groupName.trim().length>0;
   if(conversation.is_group!==true&&!conversationId.startsWith("grp_")&&!hasGroupName)
    return json({error:"Members can only be changed in group conversations"},400);
+
+  // Membership management is restricted to the group creator or an EMPYR administrator.
+  // The actor identity comes only from the verified Firebase token, never from request JSON.
+  const isCreator=conversation.created_by_uid===actor;
+  let isAdmin=false;
+  if(!isCreator){
+   const adminUrl=new URL(`${url}/rest/v1/admins`);
+   adminUrl.searchParams.set("user_id",`eq.${actor}`);
+   adminUrl.searchParams.set("select","user_id");
+   adminUrl.searchParams.set("limit","1");
+   const adminResponse=await fetch(adminUrl,{
+    headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}
+   });
+   if(!adminResponse.ok)return json({error:"Group permissions could not be verified"},502);
+   const adminRows=await adminResponse.json().catch(()=>[]);
+   isAdmin=Array.isArray(adminRows)&&adminRows.some((row:unknown)=>
+    typeof row==="object"&&row!==null&&(row as {user_id?:unknown}).user_id===actor
+   );
+  }
+  if(!isCreator&&!isAdmin)
+   return json({error:"Only the group creator or an administrator may manage members"},403);
+
   const rpc=await fetch(`${url}/rest/v1/rpc/manage_empyr_group_members`,{
    method:"POST",headers:{apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json","Content-Profile":"public","Accept-Profile":"public"},
    body:JSON.stringify({p_conversation_id:conversationId,p_actor_uid:actor,p_action:action,p_target_uids:targetUids})
