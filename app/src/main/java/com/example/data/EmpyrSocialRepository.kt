@@ -1070,8 +1070,13 @@ class EmpyrSocialRepository(
             return parseChatMessageRows(rows, participantNames)
         }
 
-        suspend fun loadMessagesWithTimeout(): List<ChatMessage> =
-            kotlinx.coroutines.withTimeout(90_000L) { loadMessages() }
+        // Keep chat loading responsive: opening a thread gets 15 seconds;
+        // realtime and fallback refreshes get 10 seconds each.
+        suspend fun loadInitialMessagesWithTimeout(): List<ChatMessage> =
+            kotlinx.coroutines.withTimeout(15_000L) { loadMessages() }
+
+        suspend fun refreshMessagesWithTimeout(): List<ChatMessage> =
+            kotlinx.coroutines.withTimeout(10_000L) { loadMessages() }
 
         var pendingReload: kotlinx.coroutines.Job? = null
         fun scheduleMessageReload() {
@@ -1079,7 +1084,7 @@ class EmpyrSocialRepository(
             pendingReload = launch {
                 kotlinx.coroutines.delay(50L)
                 try {
-                    val messages = loadMessagesWithTimeout()
+                    val messages = refreshMessagesWithTimeout()
                     setMessageLoadError(convId, null)
                     send(messages)
                 } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
@@ -1125,11 +1130,11 @@ class EmpyrSocialRepository(
             try {
                 require(requireUserId() == uid) { "Please sign in to view messages." }
                 require(convId.matches(Regex("^[a-zA-Z0-9_-]{1,128}$"))) { "Conversation not found." }
-                val messages = loadMessagesWithTimeout()
+                val messages = loadInitialMessagesWithTimeout()
                 setMessageLoadError(convId, null)
                 send(messages)
             } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
-                setMessageLoadError(convId, IllegalStateException("Loading messages timed out. Please pull to refresh and try again."))
+                setMessageLoadError(convId, IllegalStateException("Messages took too long to load. Please retry."))
                 Log.w("EmpyrMessaging", "Initial message load timed out", timeout)
                 send(emptyList())
             } catch (cancelled: CancellationException) {
@@ -1149,7 +1154,7 @@ class EmpyrSocialRepository(
                 kotlinx.coroutines.delay(15_000L)
                 if (!realtimeConnected.value) {
                     try {
-                        val messages = loadMessagesWithTimeout()
+                        val messages = refreshMessagesWithTimeout()
                         setMessageLoadError(convId, null)
                         send(messages)
                     } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
