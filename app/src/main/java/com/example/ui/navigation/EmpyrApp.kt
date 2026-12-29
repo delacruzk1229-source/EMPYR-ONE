@@ -29,16 +29,11 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.DynamicFeed
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.PeopleAlt
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -174,11 +169,11 @@ private data class PrimaryTab(
 
 
 private val primaryTabs = listOf(
-    PrimaryTab(0, "HOME", Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
-    PrimaryTab(1, "MEMBERS", Icons.Filled.Groups, Icons.Outlined.Groups, "nav_directory"),
-    PrimaryTab(2, "MESSAGES", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_messages"),
-    PrimaryTab(3, "FEEDS", Icons.Filled.PhotoLibrary, Icons.Outlined.PhotoLibrary, "nav_community"),
-    PrimaryTab(4, "PROFILE", Icons.Filled.Badge, Icons.Outlined.Badge, "nav_profile")
+    PrimaryTab(0, "HOME", Icons.Outlined.Home, Icons.Outlined.Home, "nav_home"),
+    PrimaryTab(1, "MEMBERS", Icons.Outlined.PeopleAlt, Icons.Outlined.PeopleAlt, "nav_directory"),
+    PrimaryTab(2, "MESSAGES", Icons.Outlined.Forum, Icons.Outlined.Forum, "nav_messages"),
+    PrimaryTab(3, "FEEDS", Icons.Outlined.DynamicFeed, Icons.Outlined.DynamicFeed, "nav_community"),
+    PrimaryTab(4, "PROFILE", Icons.Outlined.AccountCircle, Icons.Outlined.AccountCircle, "nav_profile")
 )
 
 @Composable
@@ -607,7 +602,7 @@ private fun AuthenticatedEmpyrShell(
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = if (dark) EmpyrGoldBright else cs.primary,
                                         selectedTextColor = if (dark) EmpyrGoldBright else cs.primary,
-                                        indicatorColor = if (dark) EmpyrGoldContainer else cs.primaryContainer,
+                                        indicatorColor = Color.Transparent,
                                         unselectedIconColor = cs.onSurfaceVariant,
                                         unselectedTextColor = cs.onSurfaceVariant
                                     ),
