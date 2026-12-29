@@ -59,6 +59,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -1016,7 +1017,7 @@ fun ChatDetailScreen(
                     Text("Pinned message", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGoldBright else cs.primary)
                     Text("$pinnedByName pinned a message", style = MaterialTheme.typography.bodySmall, color = cs.onSurface, maxLines = 1)
                 }
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Go to pinned message", tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.ChevronRight, contentDescription = "Go to pinned message", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
 
