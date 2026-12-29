@@ -866,6 +866,12 @@ class EmpyrSocialRepository(
                     val unread = longMap("unreadCounts").toMutableMap()
                     if (!unread.containsKey(uid)) unread[uid] = participant.optLong("unread_count", 0L)
                     val lastMessageAtRaw = row.optString("last_message_at")
+                    val perUserPreviews = p.optJSONObject("lastMessageByUid")
+                    val lastMessageForUser = if (perUserPreviews?.has(uid) == true) {
+                        perUserPreviews.optString(uid).takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+                    } else {
+                        p.optString("lastMessage")
+                    }
                     val historyVisibleFromRaw = participant.optString("history_visible_from")
                         .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
                     val lastMessageIsBeforeReset = historyVisibleFromRaw != null &&
@@ -881,12 +887,7 @@ class EmpyrSocialRepository(
                         createdByUid = row.optString("created_by_uid").takeIf { it.isNotBlank() },
                         participantUids = stringList("participantUids"), participantNames = stringMap("participantNames"),
                         participantInitials = stringMap("participantInitials"), participantPhotos = stringMap("participantPhotos"),
-                        lastMessage = if (lastMessageIsBeforeReset) "" else (
-                            p.optJSONObject("lastMessageByUid")
-                                ?.optString(uid)
-                                ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                                ?: p.optString("lastMessage")
-                        ),
+                        lastMessage = if (lastMessageIsBeforeReset) "" else lastMessageForUser,
                         lastSenderUid = if (lastMessageIsBeforeReset) "" else p.optString("lastSenderUid"),
                         unreadCounts = unread, readAtByUid = stringMap("readAtByUid"), deletedFor = deleted.toList(), archivedFor = archived.toList(), pinnedFor = pinned.toList(),
                         lastMessageAt = if (lastMessageIsBeforeReset) null else lastMessageAtRaw.toTimestampOrNull(),
@@ -1661,6 +1662,13 @@ class EmpyrSocialRepository(
         val unread = longMap("unreadCounts").toMutableMap()
         if (!unread.containsKey(uid)) unread[uid] = participant.optLong("unread_count", 0L)
 
+        val perUserPreviews = p.optJSONObject("lastMessageByUid")
+        val lastMessageForUser = if (perUserPreviews?.has(uid) == true) {
+            perUserPreviews.optString(uid).takeUnless { it.equals("null", ignoreCase = true) }.orEmpty()
+        } else {
+            p.optString("lastMessage")
+        }
+
         return Conversation(
             id = row.optString("id"),
             isGroup = row.optBoolean("is_group", p.optBoolean("isGroup", false)),
@@ -1671,10 +1679,7 @@ class EmpyrSocialRepository(
             participantNames = stringMap("participantNames"),
             participantInitials = stringMap("participantInitials"),
             participantPhotos = stringMap("participantPhotos"),
-            lastMessage = p.optJSONObject("lastMessageByUid")
-                ?.optString(uid)
-                ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                ?: p.optString("lastMessage"),
+            lastMessage = lastMessageForUser,
             lastSenderUid = p.optString("lastSenderUid"),
             unreadCounts = unread,
             readAtByUid = stringMap("readAtByUid"),
