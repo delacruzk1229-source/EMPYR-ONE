@@ -89,8 +89,7 @@ class SharedMessagingRepository(
             emit(
                 conversations.filter { conversation ->
                     uid !in conversation.deletedFor &&
-                        (conversation.lastMessage.isNotBlank() ||
-                            participantStateByConversation[conversation.id]?.string("history_visible_from") != null)
+                        (conversation.lastMessage.isNotBlank() && conversation.lastSenderUid.isNotBlank())
                 }
                     .sortedBy { it.createdAtEpochMillis ?: Long.MAX_VALUE }
                     .distinctBy { conversation ->
