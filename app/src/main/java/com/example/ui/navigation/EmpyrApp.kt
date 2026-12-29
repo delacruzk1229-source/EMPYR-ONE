@@ -309,9 +309,6 @@ private fun AuthenticatedEmpyrShell(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val shellScope = rememberCoroutineScope()
-    val currentRouteRef by rememberUpdatedState(currentRoute)
-    val activeChatConvIdRef by rememberUpdatedState(navBackStackEntry?.arguments?.getString("convId"))
-    val preferencesRef by rememberUpdatedState(preferences)
 
     var askedNotificationPermission by remember(currentUserId) { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -336,68 +333,8 @@ private fun AuthenticatedEmpyrShell(
         }
     }
 
-    val seenUnreadByConv = remember(currentUserId) { mutableMapOf<String, Long>() }
-    var initializedConvAlerts by remember(currentUserId) { mutableStateOf(false) }
-    LaunchedEffect(conversationsState, currentUserId) {
-        val list = (conversationsState as? UiState.Success)?.data ?: return@LaunchedEffect
-        if (!initializedConvAlerts) {
-            list.forEach { conv ->
-                seenUnreadByConv[conv.id] = (conv.unreadCounts[currentUserId] ?: 0L).coerceAtLeast(0L)
-            }
-            initializedConvAlerts = true
-            return@LaunchedEffect
-        }
-        val prefs = preferencesRef
-        list.forEach { conv ->
-            val unread = (conv.unreadCounts[currentUserId] ?: 0L).coerceAtLeast(0L)
-            val prevUnread = seenUnreadByConv[conv.id] ?: 0L
-            seenUnreadByConv[conv.id] = unread
-            val isViewingThisChat = currentRouteRef == EmpyrRoutes.CHAT && activeChatConvIdRef == conv.id
-            if (prefs.notificationsEnabled &&
-                prefs.messageNotifications &&
-                !isViewingThisChat &&
-                unread > prevUnread &&
-                conv.lastSenderUid != currentUserId &&
-                conv.lastMessage.isNotBlank()
-            ) {
-                val title = if (conv.isGroup) {
-                    conv.groupName?.takeIf { it.isNotBlank() } ?: "Group Chat"
-                } else {
-                    conv.participantNames[conv.lastSenderUid]?.takeIf { it.isNotBlank() } ?: "New Message"
-                }
-                EmpyrNotificationHelper.showSystemNotification(
-                    context = context,
-                    title = title,
-                    body = conv.lastMessage,
-                    channelId = EmpyrNotificationHelper.CHANNEL_MESSAGES,
-                    notificationId = conv.id.hashCode() and 0x7FFFFFFF
-                )
-            }
-        }
-    }
-
-    val seenNotifIds = remember(currentUserId) { mutableSetOf<String>() }
-    var initializedNotifAlerts by remember(currentUserId) { mutableStateOf(false) }
-    LaunchedEffect(notificationsState, currentUserId) {
-        val list = (notificationsState as? UiState.Success)?.data ?: return@LaunchedEffect
-        if (!initializedNotifAlerts) {
-            seenNotifIds.addAll(list.map { it.id })
-            initializedNotifAlerts = true
-            return@LaunchedEffect
-        }
-        val prefs = preferencesRef
-        list.forEach { notif ->
-            if (seenNotifIds.add(notif.id) && !notif.read && prefs.notificationsEnabled) {
-                EmpyrNotificationHelper.showSystemNotification(
-                    context = context,
-                    title = notif.title.ifBlank { "EMPYR CONNECT" },
-                    body = notif.body.ifBlank { "You have a new update." },
-                    channelId = EmpyrNotificationHelper.CHANNEL_GENERAL,
-                    notificationId = notif.id.hashCode() and 0x7FFFFFFF
-                )
-            }
-        }
-    }
+    // System notifications are delivered exclusively by the Firebase messaging service.
+    // Do not emit a second local notification from realtime state observers.
 
     LaunchedEffect(viewModel) {
         viewModel.statusMessage.collect { msg ->
