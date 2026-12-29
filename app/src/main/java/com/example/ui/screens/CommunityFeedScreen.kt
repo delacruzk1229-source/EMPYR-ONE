@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -289,8 +291,9 @@ fun CommunityFeedScreen(
         }
     }
 
-    fun togglePostReaction(post: CommunityPost, emoji: String) {
+    fun togglePostReaction(post: CommunityPost, emoji: String, removeIfSame: Boolean = false) {
         val before = optimisticPostReactions[post.id] ?: post.reactions[currentUserId]
+        if (before == emoji && !removeIfSame) return
         val next = if (before == emoji) null else emoji
         optimisticPostReactions = optimisticPostReactions + (post.id to next)
         onTogglePostReaction(post, emoji) { result ->
@@ -524,6 +527,7 @@ fun CommunityFeedScreen(
                             canInteract = isApprovedMember,
                             isLikePending = post.id in pendingLikeIds,
                             onLike = { togglePostReaction(post, "❤️") },
+                             onRemoveReaction = { emoji -> togglePostReaction(post, emoji, removeIfSame = true) },
                             onComment = { commentPost = post },
                             currentUserId = currentUserId,
                             showQuickReactions = isApprovedMember && reactingTarget == ("post" to post.id),
@@ -723,8 +727,11 @@ fun CommunityFeedScreen(
         var isSavingComment by remember { mutableStateOf(false) }
         var editCommentError by remember { mutableStateOf<String?>(null) }
         var deletingComment by remember { mutableStateOf<CommunityComment?>(null) }
-        fun toggleCommentReaction(comment: CommunityComment, emoji: String) {
+        var commentManageTarget by remember { mutableStateOf<String?>(null) }
+        var showPostReactionDetails by remember { mutableStateOf(false) }
+        fun toggleCommentReaction(comment: CommunityComment, emoji: String, removeIfSame: Boolean = false) {
             val before = optimisticCommentReactions[comment.id] ?: comment.reactions[currentUserId]
+            if (before == emoji && !removeIfSame) return
             val next = if (before == emoji) null else emoji
             optimisticCommentReactions = optimisticCommentReactions + (comment.id to next)
             onToggleCommentReaction(comment, emoji) { result ->
@@ -748,6 +755,35 @@ fun CommunityFeedScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { showPostReactionDetails = true },
+                    color = cs.surfaceVariant.copy(alpha = 0.45f), shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("People Who Reacted", style = MaterialTheme.typography.titleSmall, color = cs.onSurface, modifier = Modifier.weight(1f))
+                            Text("View all", style = MaterialTheme.typography.labelMedium, color = empyrGoldTextColor())
+                        }
+                        if (post.reactions.isEmpty()) Text("No reactions yet.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                post.reactions.values.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.forEach { (emoji, count) ->
+                                    Surface(color = cs.surface, shape = RoundedCornerShape(18.dp)) {
+                                        Text("$emoji $count", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium, color = cs.onSurface)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy((-7).dp), verticalAlignment = Alignment.CenterVertically) {
+                                post.reactions.keys.distinct().take(7).forEach { uid ->
+                                    val member = directoryMembers.firstOrNull { it.ownerUid == uid }
+                                    MemberAvatarBadge(initials = member?.avatarInitials ?: "EM", photoData = member?.photoData, size = 28.dp)
+                                }
+                                if (post.reactions.size > 7) Text("+${post.reactions.size - 7}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
                 Text("Comments (${visibleComments.size})", style = MaterialTheme.typography.titleMedium)
                 visibleComments.forEachIndexed { commentIndex, c ->
                     val commentDate = c.createdAt?.toDate()
@@ -763,10 +799,14 @@ fun CommunityFeedScreen(
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                             .combinedClickable(
-                                onClick = { if (reactingTarget == ("comment" to c.id)) reactingTarget = null },
+                                onClick = {
+                                    if (reactingTarget == ("comment" to c.id)) reactingTarget = null
+                                    if (commentManageTarget == c.id) commentManageTarget = null
+                                },
                                 onLongClick = {
                                     if (isApprovedMember || (currentUserId.isNotBlank() && c.authorUid == currentUserId)) {
                                         reactingTarget = "comment" to c.id
+                                        commentManageTarget = c.id
                                     }
                                 }
                             ),
@@ -790,21 +830,8 @@ fun CommunityFeedScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurface
                             )
-                            Row(
-                                modifier = Modifier.combinedClickable(
-                                    enabled = isApprovedMember,
-                                    onClick = { toggleCommentReaction(c, "❤️") },
-                                    onLongClick = { reactingTarget = "comment" to c.id },
-                                    onDoubleClick = {
-                                        c.reactions[currentUserId]?.let { toggleCommentReaction(c, it) }
-                                    }
-                                ),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (c.reactions.isEmpty()) {
-                                    Text("❤️ 0", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                                } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (c.reactions.isNotEmpty()) {
                                     c.reactions.values.groupingBy { it }.eachCount().forEach { (emoji, count) ->
                                         Text(
                                             "$emoji  $count",
@@ -814,9 +841,9 @@ fun CommunityFeedScreen(
                                                 .combinedClickable(
                                                     enabled = isApprovedMember,
                                                     onClick = { toggleCommentReaction(c, emoji) },
-                                                    onLongClick = { reactingTarget = "comment" to c.id },
+                                                    onLongClick = { reactingTarget = "comment" to c.id; commentManageTarget = null },
                                                     onDoubleClick = {
-                                                        if (c.reactions[currentUserId] == emoji) toggleCommentReaction(c, emoji)
+                                                        if (c.reactions[currentUserId] == emoji) toggleCommentReaction(c, emoji, removeIfSame = true)
                                                     }
                                                 )
                                                 .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -834,11 +861,11 @@ fun CommunityFeedScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     listOf("❤️", "😂", "😮", "😢", "👍", "🔥").forEach { emoji ->
-                                        Box(Modifier.size(34.dp).clickable { toggleCommentReaction(c, emoji); reactingTarget = null }, contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(34.dp).clickable { toggleCommentReaction(c, emoji); reactingTarget = null; commentManageTarget = null }, contentAlignment = Alignment.Center) {
                                             Text(emoji, fontSize = 23.sp)
                                         }
                                     }
-                                    Box(Modifier.size(36.dp).clickable { reactionPickerComment = c; reactionPickerTarget = "comment" to c.id }, contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(36.dp).clickable { reactionPickerComment = c; reactionPickerTarget = "comment" to c.id; commentManageTarget = null }, contentAlignment = Alignment.Center) {
                                         Text("＋", fontSize = 25.sp, color = cs.primary, maxLines = 1, softWrap = false)
                                     }
                                 }
@@ -848,13 +875,13 @@ fun CommunityFeedScreen(
                                 c.isSaving -> Text("Saving...", style = MaterialTheme.typography.labelSmall, color = empyrGoldTextColor())
                                 c.isDeleting -> Text("Deleting...", style = MaterialTheme.typography.labelSmall, color = cs.error)
                             }
-                            if (reactingTarget == ("comment" to c.id) && !c.isSending && !c.isSaving && !c.isDeleting) {
+                            if (commentManageTarget == c.id && !c.isSending && !c.isSaving && !c.isDeleting) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceEvenly,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    TextButton(onClick = { reactingTarget = null }) {
+                                    TextButton(onClick = { reactingTarget = null; commentManageTarget = null }) {
                                         Text("Cancel")
                                     }
                                     if (c.authorUid == currentUserId) {
@@ -923,6 +950,9 @@ fun CommunityFeedScreen(
                 }
                 Spacer(Modifier.height(24.dp))
             }
+        }
+        if (showPostReactionDetails) {
+            CommunityPostReactionDetailsDialog(reactions = post.reactions, directoryMembers = directoryMembers, onDismiss = { showPostReactionDetails = false })
         }
 
         editingComment?.let { target ->
@@ -1151,6 +1181,7 @@ private fun CommunityPostCard(
     canManage: Boolean,
     canInteract: Boolean,
     onLike: () -> Unit,
+    onRemoveReaction: (String) -> Unit,
     currentUserId: String,
     showQuickReactions: Boolean,
     onLongPressReaction: () -> Unit,
@@ -1277,7 +1308,7 @@ private fun CommunityPostCard(
                                     onClick = { onDismissQuickReactions(); onReact(emoji) },
                                     onLongClick = onLongPressReaction,
                                     onDoubleClick = {
-                                        if (post.reactions[currentUserId] == emoji) onReact(emoji)
+                                        if (post.reactions[currentUserId] == emoji) onRemoveReaction(emoji)
                                     }
                                 )
                                 .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -1315,7 +1346,7 @@ private fun CommunityPostCard(
                             onClick = { onLike() },
                             onLongClick = onLongPressReaction,
                             onDoubleClick = {
-                                if (post.reactions[currentUserId] == "❤️") onLike()
+                                if (post.reactions[currentUserId] == "❤️") onRemoveReaction("❤️")
                             }
                         )
                         .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -1338,7 +1369,7 @@ private fun CommunityPostCard(
                             onClick = { onLike() },
                             onLongClick = onLongPressReaction,
                             onDoubleClick = {
-                                if (post.reactions[currentUserId] == "❤️") onLike()
+                                if (post.reactions[currentUserId] == "❤️") onRemoveReaction("❤️")
                             }
                         ),
                         style = MaterialTheme.typography.bodySmall,
@@ -1381,6 +1412,38 @@ private fun CommunityReactionPeopleDialog(emoji: String, userIds: List<String>, 
                         MemberAvatarBadge(initials = member?.avatarInitials ?: "EM", photoData = member?.photoData, size = 38.dp)
                         Text(member?.publicScreenName?.takeIf { it.isNotBlank() } ?: "EMPYR Member", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
                         Text(emoji, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Close") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommunityPostReactionDetailsDialog(reactions: Map<String, String>, directoryMembers: List<DirectoryMember>, onDismiss: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val grouped = reactions.entries.groupBy({ it.value }, { it.key }).toSortedMap()
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = cs.surface, tonalElevation = 8.dp) {
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("People Who Reacted", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+                if (grouped.isEmpty()) Text("No reactions yet.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                grouped.forEach { (emoji, userIds) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(emoji, style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.width(8.dp))
+                            Text("${userIds.size} ${if (userIds.size == 1) "person" else "people"}", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                        }
+                        userIds.distinct().map { uid -> uid to directoryMembers.firstOrNull { it.ownerUid == uid } }
+                            .sortedBy { (_, member) -> member?.publicScreenName?.lowercase(Locale.getDefault()) ?: "" }
+                            .forEach { (_, member) ->
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    MemberAvatarBadge(initials = member?.avatarInitials ?: "EM", photoData = member?.photoData, size = 36.dp)
+                                    Text(member?.publicScreenName?.takeIf { it.isNotBlank() } ?: "EMPYR Member", style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                                }
+                            }
                     }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Close") }

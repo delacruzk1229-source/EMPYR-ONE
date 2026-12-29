@@ -732,8 +732,9 @@ fun ChatDetailScreen(
     var initialScrollDone by remember(conversation.id) { mutableStateOf(false) }
     var pendingReplyScrollTarget by remember(conversation.id) { mutableStateOf<String?>(null) }
     val messageScope = androidx.compose.runtime.rememberCoroutineScope()
-    fun chooseMessageReaction(message: ChatMessage, emoji: String) {
+    fun chooseMessageReaction(message: ChatMessage, emoji: String, removeIfSame: Boolean = false) {
         val current = optimisticReactionOverrides[message.id] ?: message.reactions
+        if (current[currentUserId] == emoji && !removeIfSame) return
         val next = current.toMutableMap()
         if (next[currentUserId] == emoji) next.remove(currentUserId) else next[currentUserId] = emoji
         optimisticReactionOverrides = optimisticReactionOverrides + (message.id to next)
@@ -1302,7 +1303,7 @@ fun ChatDetailScreen(
                                                 onClick = { chooseMessageReaction(msg, emoji) },
                                                 onLongClick = { reactingMessage = msg; showAllReactionEmoji = false },
                                                 onDoubleClick = {
-                                                    if (reactedByMe) chooseMessageReaction(msg, emoji)
+                                                    if (reactedByMe) chooseMessageReaction(msg, emoji, removeIfSame = true)
                                                 }
                                             ),
                                             shape = RoundedCornerShape(50),
