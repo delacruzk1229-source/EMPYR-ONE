@@ -38,21 +38,30 @@ Deno.serve(async(req:Request)=>{
   const isCreator=conversation.created_by_uid===actor;
   let isAdmin=false;
   if(!isCreator){
-   const adminUrl=new URL(`${url}/rest/v1/admins`);
-   adminUrl.searchParams.set("user_id",`eq.${actor}`);
-   adminUrl.searchParams.set("select","user_id");
-   adminUrl.searchParams.set("limit","1");
-   const adminResponse=await fetch(adminUrl,{
-    headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}
-   });
-   if(!adminResponse.ok)return json({error:"Group permissions could not be verified"},502);
+   const [adminResponse,profileResponse]=await Promise.all([
+    fetch(`${url}/rest/v1/admins?user_id=eq.${encodeURIComponent(actor)}&select=user_id&limit=1`,{
+     headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}
+    }),
+    fetch(`${url}/rest/v1/member_profiles?user_id=eq.${encodeURIComponent(actor)}&select=role,tier,payload&limit=1`,{
+     headers:{apikey:key,Authorization:`Bearer ${key}`,"Accept-Profile":"empyr_app"}
+    })
+   ]);
+   if(!adminResponse.ok||!profileResponse.ok)
+    return json({error:"Group permissions could not be verified"},502);
    const adminRows=await adminResponse.json().catch(()=>[]);
-   isAdmin=Array.isArray(adminRows)&&adminRows.some((row:unknown)=>
+   const profileRows=await profileResponse.json().catch(()=>[]);
+   const profile=Array.isArray(profileRows)?profileRows[0]:null;
+   const profilePayload=profile?.payload&&typeof profile.payload==="object"?profile.payload:{};
+   const leadership=new Set(["FOUNDER","CO-FOUNDER","COMMANDER"]);
+   const role=String(profile?.role||"").trim().toUpperCase();
+   const tier=String(profile?.tier||profilePayload.tier||"").trim().toUpperCase();
+   const position=String(profilePayload.position||"").trim().toUpperCase();
+   isAdmin=(Array.isArray(adminRows)&&adminRows.some((row:unknown)=>
     typeof row==="object"&&row!==null&&(row as {user_id?:unknown}).user_id===actor
-   );
+   ))||role==="ADMIN"||leadership.has(tier)||leadership.has(position);
   }
   if(!isCreator&&!isAdmin)
-   return json({error:"Only the group creator or an administrator may manage members"},403);
+   return json({error:"Only the group creator or an authorized admin may manage members"},403);
 
   const rpc=await fetch(`${url}/rest/v1/rpc/manage_empyr_group_members`,{
    method:"POST",headers:{apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json","Content-Profile":"public","Accept-Profile":"public"},
