@@ -153,7 +153,7 @@ fun CommunityFeedScreen(
     var optimisticLikeStates by remember { mutableStateOf<Map<String, CommunityPost>>(emptyMap()) }
     var pendingLikeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var optimisticCommentCounts by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
-    var optimisticPostReactions by remember { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
+    var optimisticPostReactions by remember { mutableStateOf<Map<String, String?>>(emptyMap()) }
     var reactingTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var reactionPickerTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var reactionPickerComment by remember { mutableStateOf<CommunityComment?>(null) }
@@ -219,7 +219,11 @@ fun CommunityFeedScreen(
         optimisticPosts.filterNot { it.id in serverPostIds } +
             serverPosts.map { post ->
                 val likedPost = optimisticLikeStates[post.id] ?: post
-                val reactedPost = likedPost.copy(reactions = optimisticPostReactions[post.id] ?: likedPost.reactions)
+                val ownReactionOverride = optimisticPostReactions[post.id]
+                val mergedReactions = if (optimisticPostReactions.containsKey(post.id)) {
+                    if (ownReactionOverride == null) likedPost.reactions - currentUserId else likedPost.reactions + (currentUserId to ownReactionOverride)
+                } else likedPost.reactions
+                val reactedPost = likedPost.copy(reactions = mergedReactions)
                 val commentCount = optimisticCommentCounts[post.id]
                 if (commentCount != null && commentCount != reactedPost.commentsCount) {
                     reactedPost.copy(commentsCount = commentCount.coerceAtLeast(0L))
@@ -266,11 +270,11 @@ fun CommunityFeedScreen(
     }
 
     fun togglePostReaction(post: CommunityPost, emoji: String) {
-        val before = optimisticPostReactions[post.id] ?: post.reactions
-        val next = if (before[currentUserId] == emoji) before - currentUserId else before + (currentUserId to emoji)
+        val before = optimisticPostReactions[post.id] ?: post.reactions[currentUserId]
+        val next = if (before == emoji) null else emoji
         optimisticPostReactions = optimisticPostReactions + (post.id to next)
         onTogglePostReaction(post, emoji) { result ->
-            if (result.isFailure) optimisticPostReactions = optimisticPostReactions + (post.id to before)
+            if (result.isFailure) optimisticPostReactions = optimisticPostReactions - post.id
         }
     }
 
@@ -482,8 +486,8 @@ fun CommunityFeedScreen(
                             onLike = { togglePostLike(post) },
                             onComment = { commentPost = post },
                             currentUserId = currentUserId,
-                            showQuickReactions = reactingTarget == ("post" to post.id),
-                            onLongPressReaction = { reactingTarget = "post" to post.id },
+                            showQuickReactions = isApprovedMember && reactingTarget == ("post" to post.id),
+                            onLongPressReaction = { if (isApprovedMember) reactingTarget = "post" to post.id },
                             onReact = { emoji -> togglePostReaction(post, emoji); reactingTarget = null },
                             onOpenReactionPicker = { reactionPickerTarget = "post" to post.id },
                             onEdit = {
@@ -670,7 +674,7 @@ fun CommunityFeedScreen(
         val comments by observeComments(post.id).collectAsStateWithLifecycle(initialValue = emptyList())
         var newComment by remember { mutableStateOf("") }
         var optimisticComments by remember(post.id) { mutableStateOf<List<CommunityComment>>(emptyList()) }
-        var optimisticCommentReactions by remember(post.id) { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
+        var optimisticCommentReactions by remember(post.id) { mutableStateOf<Map<String, String?>>(emptyMap()) }
         var hiddenCommentIds by remember(post.id) { mutableStateOf<Set<String>>(emptySet()) }
         var editingComment by remember { mutableStateOf<CommunityComment?>(null) }
         var editCommentBody by remember { mutableStateOf("") }
@@ -678,15 +682,21 @@ fun CommunityFeedScreen(
         var editCommentError by remember { mutableStateOf<String?>(null) }
         var deletingComment by remember { mutableStateOf<CommunityComment?>(null) }
         fun toggleCommentReaction(comment: CommunityComment, emoji: String) {
-            val before = optimisticCommentReactions[comment.id] ?: comment.reactions
-            val next = if (before[currentUserId] == emoji) before - currentUserId else before + (currentUserId to emoji)
+            val before = optimisticCommentReactions[comment.id] ?: comment.reactions[currentUserId]
+            val next = if (before == emoji) null else emoji
             optimisticCommentReactions = optimisticCommentReactions + (comment.id to next)
             onToggleCommentReaction(comment, emoji) { result ->
-                if (result.isFailure) optimisticCommentReactions = optimisticCommentReactions + (comment.id to before)
+                if (result.isFailure) optimisticCommentReactions = optimisticCommentReactions - comment.id
             }
         }
         val visibleComments = (comments.associateBy { it.id } + optimisticComments.associateBy { it.id })
-            .values.map { it.copy(reactions = optimisticCommentReactions[it.id] ?: it.reactions) }
+            .values.map { comment ->
+                val ownOverride = optimisticCommentReactions[comment.id]
+                val merged = if (optimisticCommentReactions.containsKey(comment.id)) {
+                    if (ownOverride == null) comment.reactions - currentUserId else comment.reactions + (currentUserId to ownOverride)
+                } else comment.reactions
+                comment.copy(reactions = merged)
+            }
             .filterNot { it.id in hiddenCommentIds }
             .sortedBy { it.createdAt?.toDate()?.time ?: Long.MAX_VALUE }
         ModalBottomSheet(onDismissRequest = { commentPost = null }) {
@@ -732,7 +742,7 @@ fun CommunityFeedScreen(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(18.dp))
                                                 .background(if (c.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
-                                                .clickable { toggleCommentReaction(c, emoji) }
+                                                .clickable(enabled = isApprovedMember) { toggleCommentReaction(c, emoji) }
                                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
                                             color = cs.onSurface
@@ -740,7 +750,7 @@ fun CommunityFeedScreen(
                                     }
                                 }
                             }
-                            if (reactingTarget == ("comment" to c.id)) {
+                            if (isApprovedMember && reactingTarget == ("comment" to c.id)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                                         .background(cs.surfaceVariant.copy(alpha = 0.55f)).padding(horizontal = 5.dp, vertical = 5.dp),
