@@ -793,7 +793,7 @@ fun CommunityFeedScreen(
                             Row(
                                 modifier = Modifier.combinedClickable(
                                     enabled = isApprovedMember,
-                                    onClick = { reactionPeople = "❤️" to c.reactions.filterValues { it == "❤️" }.keys.toList() },
+                                    onClick = { toggleCommentReaction(c, "❤️") },
                                     onLongClick = { reactingTarget = "comment" to c.id },
                                     onDoubleClick = {
                                         c.reactions[currentUserId]?.let { toggleCommentReaction(c, it) }
@@ -813,7 +813,7 @@ fun CommunityFeedScreen(
                                                 .background(if (c.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
                                                 .combinedClickable(
                                                     enabled = isApprovedMember,
-                                                    onClick = { reactionPeople = emoji to c.reactions.filterValues { it == emoji }.keys.toList() },
+                                                    onClick = { toggleCommentReaction(c, emoji) },
                                                     onLongClick = { reactingTarget = "comment" to c.id },
                                                     onDoubleClick = {
                                                         if (c.reactions[currentUserId] == emoji) toggleCommentReaction(c, emoji)
@@ -1274,8 +1274,8 @@ private fun CommunityPostCard(
                                 .background(if (post.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
                                 .combinedClickable(
                                     enabled = canInteract,
-                                    onClick = { onDismissQuickReactions(); onShowReactionPeople(emoji, post.reactions.filterValues { it == emoji }.keys.toList()) },
-                                    onLongClick = onOpenReactionPicker,
+                                    onClick = { onDismissQuickReactions(); onReact(emoji) },
+                                    onLongClick = onLongPressReaction,
                                     onDoubleClick = {
                                         if (post.reactions[currentUserId] == emoji) onReact(emoji)
                                     }
@@ -1312,7 +1312,7 @@ private fun CommunityPostCard(
                         .clip(RoundedCornerShape(8.dp))
                         .combinedClickable(
                             enabled = canInteract && !isLikePending,
-                            onClick = { onShowReactionPeople("❤️", post.reactions.filterValues { it == "❤️" }.keys.toList()) },
+                            onClick = { onLike() },
                             onLongClick = onLongPressReaction,
                             onDoubleClick = {
                                 if (post.reactions[currentUserId] == "❤️") onLike()

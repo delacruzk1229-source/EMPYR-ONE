@@ -1299,7 +1299,7 @@ fun ChatDetailScreen(
                                         val reactedByMe = currentUserId in users
                                         Surface(
                                             modifier = Modifier.padding(end = 4.dp).combinedClickable(
-                                                onClick = { reactionPeopleMessage = emoji to users },
+                                                onClick = { chooseMessageReaction(msg, emoji) },
                                                 onLongClick = { reactingMessage = msg; showAllReactionEmoji = false },
                                                 onDoubleClick = {
                                                     if (reactedByMe) chooseMessageReaction(msg, emoji)
