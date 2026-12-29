@@ -222,6 +222,7 @@ class EmpyrViewModel(
                     val matchesPreview = server.lastMessage == preview.lastMessage &&
                         server.lastSenderUid == preview.lastSenderUid &&
                         server.lastMessageAt == preview.lastMessageAt &&
+                        server.participantUids.toSet() == preview.participantUids.toSet() &&
                         (currentUserId !in server.pinnedFor) == (currentUserId !in preview.pinnedFor) &&
                         (currentUserId in server.archivedFor) == (currentUserId in preview.archivedFor)
                     val previewUpdatedAt = preview.updatedAt?.toDate()
@@ -811,14 +812,39 @@ class EmpyrViewModel(
             _statusMessage.tryEmit("Only Admin, Founder, Co-Founder, and Commander can manage group members.")
             return
         }
+        val previousOverride = optimisticConversationPreviews.value[convId]
+        val current = previousOverride ?: (conversations.value as? UiState.Success)?.data?.firstOrNull { it.id == convId }
+        val additions = members.map { it.ownerUid }.filter { it.isNotBlank() && it != currentUserId }.distinct()
+        if (current != null && additions.isNotEmpty()) {
+            optimisticConversationPreviews.value = optimisticConversationPreviews.value +
+                (convId to current.copy(participantUids = (current.participantUids + additions).distinct()))
+        }
         viewModelScope.launch {
             _isBusy.value = true
-            val result = socialRepository.addGroupMembers(convId, members)
-            _isBusy.value = false
-            result.fold(
-                onSuccess = { _statusMessage.tryEmit("New members added to the group chat.") },
-                onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
-            )
+            try {
+                val result = socialRepository.addGroupMembers(convId, members)
+                result.fold(
+                    onSuccess = { _statusMessage.tryEmit("New members added to the group chat.") },
+                    onFailure = {
+                        optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                            if (previousOverride == null) remove(convId) else put(convId, previousOverride)
+                        }
+                        _statusMessage.tryEmit(friendlyDataSourceMessage(it))
+                    }
+                )
+            } catch (e: CancellationException) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previousOverride == null) remove(convId) else put(convId, previousOverride)
+                }
+                throw e
+            } catch (e: Exception) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previousOverride == null) remove(convId) else put(convId, previousOverride)
+                }
+                _statusMessage.tryEmit(friendlyDataSourceMessage(e))
+            } finally {
+                _isBusy.value = false
+            }
         }
     }
 
@@ -827,14 +853,38 @@ class EmpyrViewModel(
             _statusMessage.tryEmit("Only Admin, Founder, Co-Founder, and Commander can manage group members.")
             return
         }
+        val previousOverride = optimisticConversationPreviews.value[convId]
+        val current = previousOverride ?: (conversations.value as? UiState.Success)?.data?.firstOrNull { it.id == convId }
+        if (current != null && memberUid in current.participantUids) {
+            optimisticConversationPreviews.value = optimisticConversationPreviews.value +
+                (convId to current.copy(participantUids = current.participantUids.filterNot { it == memberUid }))
+        }
         viewModelScope.launch {
             _isBusy.value = true
-            val result = socialRepository.removeGroupMember(convId, memberUid)
-            _isBusy.value = false
-            result.fold(
-                onSuccess = { _statusMessage.tryEmit("Member removed from the group chat.") },
-                onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
-            )
+            try {
+                val result = socialRepository.removeGroupMember(convId, memberUid)
+                result.fold(
+                    onSuccess = { _statusMessage.tryEmit("Member removed from the group chat.") },
+                    onFailure = {
+                        optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                            if (previousOverride == null) remove(convId) else put(convId, previousOverride)
+                        }
+                        _statusMessage.tryEmit(friendlyDataSourceMessage(it))
+                    }
+                )
+            } catch (e: CancellationException) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previousOverride == null) remove(convId) else put(convId, previousOverride)
+                }
+                throw e
+            } catch (e: Exception) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previousOverride == null) remove(convId) else put(convId, previousOverride)
+                }
+                _statusMessage.tryEmit(friendlyDataSourceMessage(e))
+            } finally {
+                _isBusy.value = false
+            }
         }
     }
 
@@ -843,28 +893,48 @@ class EmpyrViewModel(
             _statusMessage.tryEmit("Only Admin, Founder, Co-Founder, and Commander can manage group members.")
             return
         }
-        val uniqueUids = memberUids.filter { it.isNotBlank() }.distinct()
+        val uniqueUids = memberUids.filter { it.isNotBlank() && it != currentUserId }.distinct()
         if (uniqueUids.isEmpty()) return
+        val previousOverride = optimisticConversationPreviews.value[convId]
+        val current = previousOverride ?: (conversations.value as? UiState.Success)?.data?.firstOrNull { it.id == convId }
+        if (current != null) {
+            optimisticConversationPreviews.value = optimisticConversationPreviews.value +
+                (convId to current.copy(participantUids = current.participantUids.filterNot { it in uniqueUids }))
+        }
         viewModelScope.launch {
             _isBusy.value = true
-            var removedCount = 0
+            var removedUids = emptySet<String>()
             var lastError: Throwable? = null
             try {
                 uniqueUids.forEach { uid ->
                     socialRepository.removeGroupMember(convId, uid).fold(
-                        onSuccess = { removedCount++ },
+                        onSuccess = { removedUids = removedUids + uid },
                         onFailure = { lastError = it }
                     )
                 }
+            } catch (e: CancellationException) {
+                if (current != null) optimisticConversationPreviews.value = optimisticConversationPreviews.value +
+                    (convId to current.copy(participantUids = current.participantUids.filterNot { it in removedUids }))
+                throw e
             } finally {
                 _isBusy.value = false
+                if (current != null) {
+                    if (removedUids.isEmpty()) {
+                        optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                            if (previousOverride == null) remove(convId) else put(convId, previousOverride)
+                        }
+                    } else {
+                        optimisticConversationPreviews.value = optimisticConversationPreviews.value +
+                            (convId to current.copy(participantUids = current.participantUids.filterNot { it in removedUids }))
+                    }
+                }
             }
-            if (removedCount == uniqueUids.size) {
-                _statusMessage.tryEmit("Removed $removedCount members from the group chat.")
-            } else if (removedCount == 0 && lastError != null) {
+            if (removedUids.size == uniqueUids.size) {
+                _statusMessage.tryEmit("Removed ${removedUids.size} members from the group chat.")
+            } else if (removedUids.isEmpty() && lastError != null) {
                 _statusMessage.tryEmit(friendlyDataSourceMessage(lastError!!))
             } else {
-                _statusMessage.tryEmit("Removed $removedCount of ${uniqueUids.size} selected members. Please review the group and retry any remaining removals.")
+                _statusMessage.tryEmit("Removed ${removedUids.size} of ${uniqueUids.size} selected members. Please review the group and retry any remaining removals.")
             }
         }
     }
@@ -886,7 +956,9 @@ class EmpyrViewModel(
 
     fun observeConversation(convId: String): Flow<Conversation?> =
         socialRepository.observeConversations(currentUserId)
-            .map { conversations -> conversations.firstOrNull { it.id == convId } }
+            .combine(optimisticConversationPreviews) { serverConversations, previews ->
+                previews[convId] ?: serverConversations.firstOrNull { it.id == convId }
+            }
 
     fun observeMessages(convId: String): Flow<List<ChatMessage>> =
         socialRepository.observeMessages(currentUserId, convId)
