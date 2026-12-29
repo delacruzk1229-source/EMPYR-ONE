@@ -45,6 +45,10 @@ BEGIN
     RAISE EXCEPTION 'Message not found or unavailable';
   END IF;
 
+  IF COALESCE(v_message_payload ->> 'messageType', '') = 'SYSTEM' THEN
+    RAISE EXCEPTION 'System messages cannot be pinned';
+  END IF;
+
   v_is_pinned := COALESCE((v_message_payload ->> 'isPinned')::boolean, false);
 
   IF v_is_pinned THEN
