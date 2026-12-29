@@ -781,7 +781,7 @@ private fun AuthenticatedEmpyrShell(
                                         )
                                     } else {
                                         EmpyrEmptyState(
-                                            icon = Icons.Outlined.ChatBubbleOutline,
+                                            icon = Icons.Outlined.Forum,
                                             title = "Messages Locked",
                                             description = "Private messaging and group chats unlock once an Administrator approves your membership."
                                         )
