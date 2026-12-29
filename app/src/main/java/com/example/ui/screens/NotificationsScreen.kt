@@ -72,7 +72,7 @@ fun NotificationsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Notification Preferences", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                             Text(
-                                "Note: Background push notifications (FCM) require Firebase Cloud Messaging setup in Firebase Console. All alerts remain saved here.",
+                                "Choose which EMPYR alerts you want to receive. You can change these preferences anytime.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant
                             )
