@@ -1248,7 +1248,7 @@ class EmpyrSocialRepository(
         if (emoji.isBlank() || emoji.length > 64 || emoji.any { it.isWhitespace() }) {
             return Result.failure(IllegalArgumentException("Please choose a valid emoji reaction."))
         }
-        if (message.conversationId != convId || uid !in message.participantUids) {
+        if (message.conversationId != convId) {
             return Result.failure(IllegalArgumentException("Message not found in this conversation."))
         }
         return try {
