@@ -171,7 +171,8 @@ class EmpyrViewModel(
         .asUiState("Failed to load resources")
 
     // Social, Birthdays, Preferences & Notifications
-    val preferences: StateFlow<UserPreferences> = socialRepository.observePreferences(currentUserId)
+    private val optimisticPreferences = MutableStateFlow<UserPreferences?>(null)
+    private val serverPreferences: StateFlow<UserPreferences> = socialRepository.observePreferences(currentUserId)
         .map { it ?: UserPreferences(userId = currentUserId, timeZoneId = TimeZone.getDefault().id) }
         .catch { emit(UserPreferences(userId = currentUserId, timeZoneId = TimeZone.getDefault().id)) }
         .stateIn(
@@ -179,6 +180,13 @@ class EmpyrViewModel(
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             UserPreferences(userId = currentUserId, timeZoneId = TimeZone.getDefault().id)
         )
+    val preferences: StateFlow<UserPreferences> = combine(serverPreferences, optimisticPreferences) { server, optimistic ->
+        optimistic ?: server
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+        UserPreferences(userId = currentUserId, timeZoneId = TimeZone.getDefault().id)
+    )
 
     val birthdays: StateFlow<UiState<List<BirthdayRecord>>> = socialRepository.observeBirthdays(currentUserId)
         .asUiState("Failed to load birthdays")
@@ -486,9 +494,22 @@ class EmpyrViewModel(
         }
     }
 
+    private var preferencesSaveRevision = 0L
+
     fun savePreferences(prefs: UserPreferences) {
-        runAction("Preferences saved.") {
-            socialRepository.savePreferences(prefs)
+        val revision = ++preferencesSaveRevision
+        optimisticPreferences.value = prefs
+        viewModelScope.launch {
+            val result = socialRepository.savePreferences(prefs)
+            if (revision == preferencesSaveRevision) {
+                optimisticPreferences.value = null
+                result.fold(
+                    onSuccess = { _statusMessage.tryEmit("Preferences saved.") },
+                    onFailure = { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+                )
+            } else if (result.isFailure) {
+                _statusMessage.tryEmit(friendlyDataSourceMessage(result.exceptionOrNull()!!))
+            }
         }
     }
 
