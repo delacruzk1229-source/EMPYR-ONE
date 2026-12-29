@@ -219,16 +219,17 @@ class EmpyrViewModel(
                 val remaining = overrides.filter { (conversationId, preview) ->
                     val server = serverConversations.firstOrNull { it.id == conversationId }
                         ?: return@filter true
+                    val membershipMatches = server.participantUids.toSet() == preview.participantUids.toSet()
                     val matchesPreview = server.lastMessage == preview.lastMessage &&
                         server.lastSenderUid == preview.lastSenderUid &&
                         server.lastMessageAt == preview.lastMessageAt &&
-                        server.participantUids.toSet() == preview.participantUids.toSet() &&
+                        membershipMatches &&
                         (currentUserId !in server.pinnedFor) == (currentUserId !in preview.pinnedFor) &&
                         (currentUserId in server.archivedFor) == (currentUserId in preview.archivedFor)
                     val previewUpdatedAt = preview.updatedAt?.toDate()
                     val serverHasNewerUpdate = previewUpdatedAt != null &&
                         server.updatedAt?.toDate()?.after(previewUpdatedAt) == true
-                    !matchesPreview && !serverHasNewerUpdate
+                    !matchesPreview && (!serverHasNewerUpdate || !membershipMatches)
                 }
                 if (remaining != overrides) optimisticConversationPreviews.value = remaining
             }
