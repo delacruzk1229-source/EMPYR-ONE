@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -26,8 +27,8 @@ import com.google.firebase.messaging.FirebaseMessaging
 import java.security.MessageDigest
 
 object EmpyrNotificationHelper {
-    const val CHANNEL_GENERAL = "empyr_general"
-    const val CHANNEL_MESSAGES = "empyr_messages"
+    const val CHANNEL_GENERAL = "empyr_general_v2"
+    const val CHANNEL_MESSAGES = "empyr_messages_v2"
     private const val TAG = "EmpyrNotifications"
 
     fun ensureChannels(context: Context) {
@@ -80,7 +81,8 @@ object EmpyrNotificationHelper {
         val pendingIntent = PendingIntent.getActivity(context, notificationId, launchIntent, pendingFlags)
 
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(if (channelId == CHANNEL_MESSAGES) R.drawable.ic_notification_message else R.drawable.ic_notification_event)
+            .setColor(Color.rgb(198, 154, 43))
             .setContentTitle(title.ifBlank { "EMPYR CONNECT" })
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
