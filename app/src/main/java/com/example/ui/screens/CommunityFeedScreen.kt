@@ -1175,7 +1175,7 @@ private fun CommunityPostCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(if (post.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
-                                .clickable { onReact(emoji) }
+                                .clickable(enabled = canInteract) { onReact(emoji) }
                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
                             color = cs.onSurface
