@@ -53,7 +53,7 @@ class SharedMessagingRepository(
             val deletedConversationIds = requestJson(
                 path = "conversation_participants",
                 query = mapOf(
-                    "select" to "conversation_id,deleted_for",
+                    "select" to "conversation_id,deleted_for,history_visible_from",
                     "user_id" to "eq.$uid",
                 ),
             ).asArray().mapNotNull { item ->
@@ -69,14 +69,39 @@ class SharedMessagingRepository(
                     "order" to "updated_at.desc",
                 ),
             ).asArray().mapNotNull { item ->
-                item.asObjectOrNull()?.let(::toConversation)?.let { conversation ->
-                    conversation.copy(
-                        deletedFor = if (conversation.id in deletedConversationIds) listOf(uid) else emptyList()
-                    )
+                item.asObjectOrNull()?.let { row ->
+                    row.let(::toConversation).let { conversation ->
+                        val participant = requestJson(
+                            path = "conversation_participants",
+                            query = mapOf(
+                                "select" to "history_visible_from",
+                                "conversation_id" to "eq.${conversation.id}",
+                                "user_id" to "eq.$uid",
+                                "limit" to "1",
+                            ),
+                        ).asArray().firstOrNull()?.asObjectOrNull()
+                        val cutoff = participant?.string("history_visible_from")
+                        val lastMessageIsBeforeReset = cutoff != null &&
+                            conversation.lastMessageAtEpochMillis != null &&
+                            runCatching {
+                                java.time.Instant.parse(cutoff).toEpochMilli() > conversation.lastMessageAtEpochMillis
+                            }.getOrDefault(false)
+                        conversation.copy(
+                            lastMessage = if (lastMessageIsBeforeReset) "" else conversation.lastMessage,
+                            lastSenderUid = if (lastMessageIsBeforeReset) "" else conversation.lastSenderUid,
+                            deletedFor = if (conversation.id in deletedConversationIds) listOf(uid) else emptyList()
+                        )
+                    }
                 }
             }
             emit(
-                conversations.filter { uid !in it.deletedFor }
+                conversations.filter { uid !in it.deletedFor && it.lastMessage.isNotBlank() }
+                    .sortedBy { it.createdAtEpochMillis ?: Long.MAX_VALUE }
+                    .distinctBy { conversation ->
+                        if (!conversation.isGroup && conversation.participantUids.size == 2) {
+                            conversation.participantUids.sorted().joinToString("|")
+                        } else conversation.id
+                    }
                     .sortedByDescending { it.lastMessageAtEpochMillis ?: it.updatedAtEpochMillis ?: it.createdAtEpochMillis ?: 0L }
             )
             delay(POLL_INTERVAL_MS)
@@ -87,15 +112,25 @@ class SharedMessagingRepository(
         require(uid.isNotBlank()) { "A signed-in member is required." }
         require(conversationId.isNotBlank()) { "Conversation ID is required." }
         while (true) {
+            val participant = requestJson(
+                path = "conversation_participants",
+                query = mapOf(
+                    "select" to "history_visible_from",
+                    "conversation_id" to "eq.$conversationId",
+                    "user_id" to "eq.$uid",
+                    "limit" to "1",
+                ),
+            ).asArray().firstOrNull()?.asObjectOrNull()
+            val cutoff = participant?.string("history_visible_from")
+            val filters = buildMap {
+                put("select", "*")
+                put("conversation_id", "eq.$conversationId")
+                put("order", "created_at.asc")
+                cutoff?.takeIf { it.isNotBlank() }?.let { put("created_at", "gte.$it") }
+            }
             emit(
-                requestJson(
-                    path = "chat_messages",
-                    query = mapOf(
-                        "select" to "*",
-                        "conversation_id" to "eq.$conversationId",
-                        "order" to "created_at.asc",
-                    ),
-                ).asArray().mapNotNull { it.asObjectOrNull()?.let(::toChatMessage) }
+                requestJson(path = "chat_messages", query = filters)
+                    .asArray().mapNotNull { it.asObjectOrNull()?.let(::toChatMessage) }
             )
             delay(POLL_INTERVAL_MS)
         }
