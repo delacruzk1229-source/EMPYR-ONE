@@ -534,8 +534,17 @@ class EmpyrViewModel(
 
     fun sendBirthdayWish(recipient: BirthdayRecord, message: String) {
         val year = java.util.Calendar.getInstance(TimeZone.getTimeZone(_timeZoneId.value)).get(java.util.Calendar.YEAR).toLong()
-        runAction("Birthday wish sent to ${recipient.empyrScreenName}.") {
-            socialRepository.sendBirthdayGreeting(recipient.userId, currentMemberName(), message, year)
+        val senderPhoto = (userProfile.value as? UiState.Success)?.data?.photoData
+        runAction("Birthday wish posted to Feeds for ${recipient.empyrScreenName}.") {
+            socialRepository.sendBirthdayGreeting(
+                recipientUid = recipient.userId,
+                recipientScreenName = recipient.empyrScreenName,
+                senderScreenName = currentMemberName(),
+                senderInitials = currentMemberInitials(),
+                senderPhotoData = senderPhoto,
+                message = message,
+                year = year
+            )
         }
     }
 
