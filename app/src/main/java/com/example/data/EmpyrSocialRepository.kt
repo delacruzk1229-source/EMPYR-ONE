@@ -1465,18 +1465,30 @@ class EmpyrSocialRepository(
             latestMessages.count { it.imageGroupId == latestImageGroupId }
         } else 0
         val previewBody = if (latest?.imageBase64 != null && latestImageCount > 1) "Photos" else latest?.body ?: ""
+        // Keep historical per-user event previews for members who are currently removed.
+        // A normal message updates only the current participant set; a system event updates
+        // only the participants captured in that event's immutable snapshot.
+        val lastMessageByUid = payload.optJSONObject("lastMessageByUid")
+            ?.let { JSONObject(it.toString()) } ?: JSONObject()
         if (latestPayload.optString("messageType").equals("SYSTEM", ignoreCase = true)) {
             val displayTextByUid = latestPayload.optJSONObject("displayTextByUid")
             if (displayTextByUid != null) {
-                payload.put("lastMessageByUid", displayTextByUid)
-            } else {
-                payload.remove("lastMessageByUid")
+                val keys = displayTextByUid.keys()
+                while (keys.hasNext()) {
+                    val uid = keys.next()
+                    lastMessageByUid.put(uid, displayTextByUid.optString(uid))
+                }
             }
             payload.put("lastMessage", latestRow?.optString("body").orEmpty())
         } else {
-            payload.remove("lastMessageByUid")
+            val currentParticipantUids = payload.optJSONArray("participantUids") ?: org.json.JSONArray()
+            for (index in 0 until currentParticipantUids.length()) {
+                val uid = currentParticipantUids.optString(index)
+                if (uid.isNotBlank()) lastMessageByUid.put(uid, previewBody)
+            }
             payload.put("lastMessage", previewBody)
         }
+        payload.put("lastMessageByUid", lastMessageByUid)
         payload.put("lastSenderUid", latest?.senderUid ?: "")
         val update = JSONObject()
             .put("payload", payload)
