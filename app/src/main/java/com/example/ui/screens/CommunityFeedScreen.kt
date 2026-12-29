@@ -243,6 +243,10 @@ fun CommunityFeedScreen(
         }
     }
 
+    LaunchedEffect(openPostId) {
+        if (!openPostId.isNullOrBlank()) filter = "LATEST"
+    }
+
     LaunchedEffect(openPostId, filteredPosts) {
         val targetId = openPostId
         if (!targetId.isNullOrBlank()) {
