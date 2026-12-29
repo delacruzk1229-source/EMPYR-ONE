@@ -963,7 +963,26 @@ class EmpyrViewModel(
     fun observeConversation(convId: String): Flow<Conversation?> =
         socialRepository.observeConversations(currentUserId)
             .combine(optimisticConversationPreviews) { serverConversations, previews ->
-                previews[convId] ?: serverConversations.firstOrNull { it.id == convId }
+                val server = serverConversations.firstOrNull { it.id == convId }
+                val preview = previews[convId]
+                if (server == null) {
+                    preview
+                } else if (preview == null) {
+                    server
+                } else {
+                    // Keep optimistic message/receipt previews, but never let an
+                    // optimistic snapshot override server-authoritative membership.
+                    // Otherwise a removed/re-added member can keep a stale composer
+                    // state until the screen or app is recreated.
+                    server.copy(
+                        lastMessage = preview.lastMessage,
+                        lastSenderUid = preview.lastSenderUid,
+                        lastMessageAt = preview.lastMessageAt,
+                        updatedAt = preview.updatedAt,
+                        unreadCounts = preview.unreadCounts,
+                        readAtByUid = preview.readAtByUid
+                    )
+                }
             }
 
     fun observeMessages(convId: String): Flow<List<ChatMessage>> =
