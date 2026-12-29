@@ -118,7 +118,7 @@ async function resolveNavigation(item: Record<string, unknown>): Promise<{ route
     const payload = row?.payload && typeof row.payload === "object"
       ? row.payload as Record<string, unknown>
       : {};
-    const rawRoute = String(payload.targetRoute || "").trim().replace(/^\\/+|\\/+$/g, "");
+    const rawRoute = String(payload.targetRoute || "").trim().replace(/^\/+|\/+$/g, "");
     const payloadTarget = String(payload.targetId || "").trim();
     const routeParts = rawRoute.split("/", 2);
     const routeName = String(routeParts[0] || "").toLowerCase();
