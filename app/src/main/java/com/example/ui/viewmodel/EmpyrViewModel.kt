@@ -203,6 +203,8 @@ class EmpyrViewModel(
     private val optimisticConversationPreviews = MutableStateFlow<Map<String, Conversation>>(emptyMap())
     private val optimisticDeletedConversationIds = MutableStateFlow<Set<String>>(emptySet())
     private val _isDeletingChatMessage = MutableStateFlow(false)
+    private val _addingGroupMembers = MutableStateFlow<Set<String>>(emptySet())
+    val addingGroupMembers: StateFlow<Set<String>> = _addingGroupMembers.asStateFlow()
     val isDeletingChatMessage: StateFlow<Boolean> = _isDeletingChatMessage.asStateFlow()
     private val optimisticDeletedChatMessages = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 
@@ -820,6 +822,8 @@ class EmpyrViewModel(
             optimisticConversationPreviews.value = optimisticConversationPreviews.value +
                 (convId to current.copy(participantUids = (current.participantUids + additions).distinct()))
         }
+        if (additions.isEmpty()) return
+        _addingGroupMembers.value = _addingGroupMembers.value + convId
         viewModelScope.launch {
             _isBusy.value = true
             try {
@@ -845,6 +849,7 @@ class EmpyrViewModel(
                 _statusMessage.tryEmit(friendlyDataSourceMessage(e))
             } finally {
                 _isBusy.value = false
+                _addingGroupMembers.value = _addingGroupMembers.value - convId
             }
         }
     }
