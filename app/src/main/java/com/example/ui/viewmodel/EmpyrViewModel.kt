@@ -296,10 +296,13 @@ class EmpyrViewModel(
                     if (!postLoginInitialized && profile != null) {
                         postLoginInitialized = true
                         delay(1100L)
-                        _postLoginStep.value = if (profile.profileCompleted == false && !isBootstrappedAdmin) {
+                        _postLoginStep.value = if (profile.profileCompleted != true && !isBootstrappedAdmin) {
                             PostLoginStep.COMPLETE_REGISTRATION
                         } else {
-                            if (isDailyCheckInDue()) PostLoginStep.MOOD_CHECK else PostLoginStep.READY
+                            // Returning members go straight to the app. Daily check-ins and
+                            // first-run announcements/birthday/feed introductions are not replayed
+                            // after sign-out or app restart.
+                            PostLoginStep.READY
                         }
                     }
                 } else if (state is UiState.Error && !postLoginInitialized) {
