@@ -206,11 +206,19 @@ class EmpyrSocialRepository(
         val uid = profile.userId.ifBlank { requireUserId() }
         return SupabaseProfileSync.syncVerificationToken(auth, uid)
     }
+    private fun String.toInstantOrNull(): java.time.Instant? {
+        val raw = trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?: return null
+        val normalized = raw
+            .replaceFirst(Regex("^(\\d{4}-\\d{2}-\\d{2}) "), "$1T")
+            .replace(Regex("([+-]\\d{2})$"), "$1:00")
+        return runCatching { java.time.Instant.parse(normalized) }.getOrNull()
+            ?: runCatching { java.time.OffsetDateTime.parse(normalized).toInstant() }.getOrNull()
+    }
+
     private fun String.toTimestampOrNull(): com.google.firebase.Timestamp? =
-        takeIf { it.isNotBlank() }?.let {
-            runCatching {
-                com.google.firebase.Timestamp(java.util.Date.from(java.time.Instant.parse(it)))
-            }.getOrNull()
+        toInstantOrNull()?.let {
+            com.google.firebase.Timestamp(java.util.Date.from(it))
         }
 
     // --- BIRTHDAYS ---
@@ -860,12 +868,12 @@ class EmpyrSocialRepository(
                     val lastMessageAtRaw = row.optString("last_message_at")
                     val historyVisibleFromRaw = participant.optString("history_visible_from")
                         .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                    val lastMessageIsBeforeReset = historyVisibleFromRaw != null && (
-                        lastMessageAtRaw.isBlank() || lastMessageAtRaw.equals("null", ignoreCase = true) ||
-                            runCatching {
-                                !java.time.Instant.parse(lastMessageAtRaw).isAfter(java.time.Instant.parse(historyVisibleFromRaw))
-                            }.getOrDefault(true)
-                        )
+                    val lastMessageIsBeforeReset = historyVisibleFromRaw != null &&
+                        lastMessageAtRaw.toInstantOrNull()?.let { lastMessageInstant ->
+                            historyVisibleFromRaw.toInstantOrNull()?.let { historyCutoff ->
+                                !lastMessageInstant.isAfter(historyCutoff)
+                            }
+                        } == true
                     add(Conversation(
                         id = row.optString("id"), isGroup = row.optBoolean("is_group", p.optBoolean("isGroup", false)),
                         groupName = p.optString("groupName").takeIf { it.isNotBlank() },
