@@ -74,11 +74,12 @@ class SharedMessagingRepository(
                     val conversation = toConversation(row)
                     val participant = participantStateByConversation[conversation.id]
                     val cutoff = participant?.string("history_visible_from")
-                    val lastMessageIsBeforeReset = cutoff != null &&
-                        conversation.lastMessageAtEpochMillis != null &&
-                        runCatching {
-                            java.time.Instant.parse(cutoff).toEpochMilli() > conversation.lastMessageAtEpochMillis
-                        }.getOrDefault(false)
+                    val lastMessageIsBeforeReset = cutoff != null && (
+                        conversation.lastMessageAtEpochMillis == null ||
+                            runCatching {
+                                conversation.lastMessageAtEpochMillis <= java.time.Instant.parse(cutoff).toEpochMilli()
+                            }.getOrDefault(true)
+                        )
                     conversation.copy(
                         lastMessage = if (lastMessageIsBeforeReset) "" else conversation.lastMessage,
                         lastSenderUid = if (lastMessageIsBeforeReset) "" else conversation.lastSenderUid,
@@ -120,12 +121,14 @@ class SharedMessagingRepository(
             val filters = buildMap {
                 put("select", "*")
                 put("conversation_id", "eq.$conversationId")
-                put("order", "created_at.asc")
+                put("order", "created_at.desc")
+                put("limit", "40")
                 cutoff?.takeIf { it.isNotBlank() }?.let { put("created_at", "gte.$it") }
             }
             emit(
                 requestJson(path = "chat_messages", query = filters)
                     .asArray().mapNotNull { it.asObjectOrNull()?.let(::toChatMessage) }
+                    .asReversed()
             )
             delay(POLL_INTERVAL_MS)
         }

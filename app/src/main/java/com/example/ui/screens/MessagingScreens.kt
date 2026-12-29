@@ -598,6 +598,7 @@ fun ChatDetailScreen(
     directoryMembers: List<DirectoryMember> = emptyList(),
     observeMessages: (String) -> Flow<List<ChatMessage>>,
     observeMessagesLoaded: (String) -> Flow<Boolean>,
+    observeMessageLoadError: (String) -> Flow<String?> = { flowOf(null) },
     observeConversation: (String) -> Flow<Conversation?>,
     onMarkRead: (Conversation) -> Unit,
     onSendContent: (Conversation, String, List<String>, ChatMessage?, Map<String, String>) -> Unit,
@@ -669,6 +670,8 @@ fun ChatDetailScreen(
     }
     val messagesLoaded by observeMessagesLoaded(conversation.id)
         .collectAsStateWithLifecycle(initialValue = false)
+    val messageLoadError by observeMessageLoadError(conversation.id)
+        .collectAsStateWithLifecycle(initialValue = null)
     val messages by observeMessages(conversation.id)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val deletingInProgress by isDeletingMessage.collectAsStateWithLifecycle(initialValue = false)
@@ -977,6 +980,8 @@ fun ChatDetailScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = if (dark) EmpyrGoldBright else cs.primary)
                 }
+            } else if (messageLoadError != null && visibleMessages.isEmpty()) {
+                EmpyrErrorBanner(messageLoadError ?: "Messages couldn't be loaded. Pull to refresh to try again.", Modifier.padding(16.dp))
             } else if (visibleMessages.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     EmpyrEmptyState(

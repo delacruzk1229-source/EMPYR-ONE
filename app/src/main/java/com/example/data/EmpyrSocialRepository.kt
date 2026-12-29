@@ -23,6 +23,18 @@ class EmpyrSocialRepository(
     private val auth: FirebaseAuth = Firebase.auth
 ) {
     private val realtimeClient = SupabaseRealtimeClient(auth)
+    private val messageLoadErrors = kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>(emptyMap())
+
+    fun observeMessageLoadError(convId: String): Flow<String?> =
+        messageLoadErrors.map { it[convId] }.distinctUntilChanged()
+
+    private fun setMessageLoadError(convId: String, error: Throwable?) {
+        messageLoadErrors.value = messageLoadErrors.value.toMutableMap().apply {
+            if (error == null) remove(convId)
+            else put(convId, error.message?.takeIf { it.isNotBlank() }?.take(240)
+                ?: "Messages couldn't be loaded. Please try again.")
+        }
+    }
 
     private fun requireUserId(): String =
         auth.currentUser?.uid
@@ -845,11 +857,13 @@ class EmpyrSocialRepository(
                     if (!unread.containsKey(uid)) unread[uid] = participant.optLong("unread_count", 0L)
                     val lastMessageAtRaw = row.optString("last_message_at")
                     val historyVisibleFromRaw = participant.optString("history_visible_from")
-                    val lastMessageIsBeforeReset = historyVisibleFromRaw.isNotBlank() &&
-                        lastMessageAtRaw.isNotBlank() &&
-                        runCatching {
-                            java.time.Instant.parse(lastMessageAtRaw).isBefore(java.time.Instant.parse(historyVisibleFromRaw))
-                        }.getOrDefault(false)
+                        .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                    val lastMessageIsBeforeReset = historyVisibleFromRaw != null && (
+                        lastMessageAtRaw.isBlank() || lastMessageAtRaw.equals("null", ignoreCase = true) ||
+                            runCatching {
+                                !java.time.Instant.parse(lastMessageAtRaw).isAfter(java.time.Instant.parse(historyVisibleFromRaw))
+                            }.getOrDefault(true)
+                        )
                     add(Conversation(
                         id = row.optString("id"), isGroup = row.optBoolean("is_group", p.optBoolean("isGroup", false)),
                         groupName = p.optString("groupName").takeIf { it.isNotBlank() },
@@ -1034,7 +1048,8 @@ class EmpyrSocialRepository(
                 select = "history_visible_from",
                 limit = 1
             ).optJSONObject(0)
-            val historyVisibleFrom = participant?.optString("history_visible_from")?.takeIf { it.isNotBlank() }
+            val historyVisibleFrom = participant?.optString("history_visible_from")
+                ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
             val rows = client.select(
                 "chat_messages",
                 buildMap {
@@ -1042,7 +1057,7 @@ class EmpyrSocialRepository(
                     historyVisibleFrom?.let { put("created_at", "gte.$it") }
                 },
                 order = "created_at.desc",
-                limit = 100
+                limit = 40
             )
             return parseChatMessageRows(rows, participantNames)
         }
@@ -1052,7 +1067,16 @@ class EmpyrSocialRepository(
             pendingReload?.cancel()
             pendingReload = launch {
                 kotlinx.coroutines.delay(50L)
-                send(loadMessages())
+                try {
+                    val messages = loadMessages()
+                    setMessageLoadError(convId, null)
+                    send(messages)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    setMessageLoadError(convId, error)
+                    Log.w("EmpyrMessaging", "Realtime message reload failed", error)
+                }
             }
         }
         // Start the realtime subscription immediately so incoming events are not missed
@@ -1075,17 +1099,32 @@ class EmpyrSocialRepository(
             }
         }
         val initialLoadJob = launch {
-            runCatching { loadMessages() }
-                .onSuccess { send(it) }
-                .onFailure { Log.w("EmpyrMessaging", "Initial message load failed", it) }
+            try {
+                val messages = loadMessages()
+                setMessageLoadError(convId, null)
+                send(messages)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                setMessageLoadError(convId, error)
+                Log.w("EmpyrMessaging", "Initial message load failed", error)
+                send(emptyList())
+            }
         }
         val fallbackJob = launch {
             while (isActive) {
                 kotlinx.coroutines.delay(15_000L)
                 if (!realtimeConnected.value) {
-                    runCatching { loadMessages() }
-                        .onSuccess { send(it) }
-                        .onFailure { Log.w("EmpyrMessaging", "Message refresh failed", it) }
+                    try {
+                        val messages = loadMessages()
+                        setMessageLoadError(convId, null)
+                        send(messages)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        setMessageLoadError(convId, error)
+                        Log.w("EmpyrMessaging", "Message refresh failed", error)
+                    }
                 }
             }
         }

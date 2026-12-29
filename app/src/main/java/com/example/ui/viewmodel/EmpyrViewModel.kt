@@ -1010,6 +1010,9 @@ class EmpyrViewModel(
     fun observeMessagesLoaded(convId: String): Flow<Boolean> =
         loadedChatConversations.map { convId in it }
 
+    fun observeMessageLoadError(convId: String): Flow<String?> =
+        socialRepository.observeMessageLoadError(convId)
+
     suspend fun loadOlderMessages(conversationId: String, beforeCreatedAt: String): List<ChatMessage> =
         socialRepository.fetchOlderMessages(currentUserId, conversationId, beforeCreatedAt)
 

@@ -1010,6 +1010,7 @@ private fun AuthenticatedEmpyrShell(
                                         directoryMembers = (directoryState as? UiState.Success)?.data.orEmpty(),
                                         observeMessages = viewModel::observeMessages,
                                         observeMessagesLoaded = viewModel::observeMessagesLoaded,
+                                        observeMessageLoadError = viewModel::observeMessageLoadError,
                                         observeConversation = viewModel::observeConversation,
                                         onMarkRead = viewModel::markConversationRead,
                                         onSendContent = viewModel::sendChatContent,
