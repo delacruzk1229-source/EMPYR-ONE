@@ -131,7 +131,7 @@ async function sendFcmToken(
           android: {
             priority: "HIGH",
             notification: {
-              channel_id: type === "message" ? "empyr_messages" : "empyr_general",
+              channel_id: type === "message" ? "empyr_messages_v2" : "empyr_general_v2",
             },
           },
         },
