@@ -1305,15 +1305,37 @@ class EmpyrSocialRepository(
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
     }
-    suspend fun markConversationRead(conv: Conversation): Result<Unit> {
-        requireUserId()
+    private val locallyReadThroughMillis = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val readRequestsInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    suspend fun markConversationRead(
+        conv: Conversation,
+        latestMessageAt: Timestamp? = conv.lastMessageAt
+    ): Result<Unit> {
+        val uid = requireUserId()
+        val latestMessageMillis = latestMessageAt?.toDate()?.time ?: conv.lastMessageAt?.toDate()?.time
+        val serverReadMillis = conv.readAtByUid[uid]?.let { raw ->
+            runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrNull()
+        }
+        if (latestMessageMillis != null) {
+            if ((serverReadMillis ?: Long.MIN_VALUE) >= latestMessageMillis ||
+                (locallyReadThroughMillis[conv.id] ?: Long.MIN_VALUE) >= latestMessageMillis
+            ) return Result.success(Unit)
+        }
+        val requestKey = if (latestMessageMillis != null) "${conv.id}:${latestMessageMillis}" else conv.id
+        if (!readRequestsInFlight.add(requestKey)) return Result.success(Unit)
         return try {
             SupabaseProfileSync.markEmpyrConversationRead(auth, conv.id).getOrThrow()
+            if (latestMessageMillis != null) {
+                locallyReadThroughMillis.merge(conv.id, latestMessageMillis, ::maxOf)
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Result.failure(e)
+        } finally {
+            readRequestsInFlight.remove(requestKey)
         }
     }
     suspend fun hideConversationForSelf(conv: Conversation): Result<Unit> {
