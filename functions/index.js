@@ -70,30 +70,8 @@ exports.ensureSupabaseAuthenticatedRole = onCall(
   }
 );
 
-// 1. Direct Messages & Group Chats
-exports.onNewChatMessage = onDocumentCreated(
-  {
-    document: "conversations/{convId}/messages/{msgId}",
-    database: DATABASE_ID,
-  },
-  async (event) => {
-    const msg = event.data?.data();
-    if (!msg) return;
-    const convSnap = await db.collection("conversations").doc(event.params.convId).get();
-    const conv = convSnap.data() || {};
-    const recipients = (msg.participantUids || []).filter((uid) => uid !== msg.senderUid);
-    const title = conv.isGroup
-      ? `${conv.groupName || "Group Chat"}`
-      : (msg.senderScreenName || "New Message");
-    const body = conv.isGroup
-      ? `${msg.senderScreenName || "Member"}: ${msg.body || ""}`.slice(0, 180)
-      : (msg.body || "").slice(0, 180);
-
-    await Promise.all(
-      recipients.map((uid) => sendToUserTokens(uid, { title, body, type: "message" }))
-    );
-  }
-);
+// Legacy Firestore message push triggers were retired with the Firestore messaging rules.
+// All new direct/group messaging notifications are dispatched by Supabase.
 
 // 2. Targeted In-App Notifications
 exports.onNewUserNotification = onDocumentCreated(
