@@ -193,7 +193,6 @@ Deno.serve(async (req: Request) => {
     }
 
     const rpc = await fetch(`${supabaseUrl}/rest/v1/rpc/sync_empyr_profile`, {
-const rpc = await fetch(`${supabaseUrl}/rest/v1/rpc/sync_empyr_profile`, {
       method: "POST",
       headers: {
         "apikey": serviceKey,
