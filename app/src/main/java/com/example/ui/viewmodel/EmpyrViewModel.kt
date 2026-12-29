@@ -1199,10 +1199,11 @@ class EmpyrViewModel(
 
     fun setConversationPinned(conv: Conversation, pinned: Boolean) {
         val uid = currentUserId
+        val previous = optimisticConversationPreviews.value[conv.id]
         val updatedPinnedFor = (conv.pinnedFor.toMutableSet().apply {
             if (pinned) add(uid) else remove(uid)
         }).toList()
-        val optimistic = conv.copy(pinnedFor = updatedPinnedFor)
+        val optimistic = conv.copy(pinnedFor = updatedPinnedFor, updatedAt = Timestamp.now())
         optimisticConversationPreviews.value = optimisticConversationPreviews.value + (conv.id to optimistic)
         viewModelScope.launch {
             try {
@@ -1211,15 +1212,21 @@ class EmpyrViewModel(
                         _statusMessage.tryEmit(if (pinned) "Conversation pinned." else "Conversation unpinned.")
                     },
                     onFailure = {
-                        optimisticConversationPreviews.value = optimisticConversationPreviews.value - conv.id
+                        optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                            if (previous == null) remove(conv.id) else put(conv.id, previous)
+                        }
                         _statusMessage.tryEmit(friendlyDataSourceMessage(it))
                     }
                 )
             } catch (e: CancellationException) {
-                optimisticConversationPreviews.value = optimisticConversationPreviews.value - conv.id
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previous == null) remove(conv.id) else put(conv.id, previous)
+                }
                 throw e
             } catch (e: Exception) {
-                optimisticConversationPreviews.value = optimisticConversationPreviews.value - conv.id
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previous == null) remove(conv.id) else put(conv.id, previous)
+                }
                 _statusMessage.tryEmit(friendlyDataSourceMessage(e))
             }
         }
