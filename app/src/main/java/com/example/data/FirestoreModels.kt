@@ -289,6 +289,7 @@ data class CommunityPost(
     val isLikedByCurrentUser: Boolean = false,
     val commentsCount: Long = 0L,
     val viewsCount: Long = 0L,
+    val reactions: Map<String, String> = emptyMap(),
     val status: String = "PUBLISHED",
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
@@ -303,6 +304,7 @@ data class CommunityComment(
     val authorInitials: String = "EM",
     val authorPhotoData: String? = null,
     val body: String = "",
+    val reactions: Map<String, String> = emptyMap(),
     val createdAt: Timestamp? = null,
     val isSending: Boolean = false,
     val isSaving: Boolean = false,
