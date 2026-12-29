@@ -361,6 +361,7 @@ data class ChatMessage(
     val reactions: Map<String, String> = emptyMap(),
     val isPinned: Boolean = false,
     val pinnedByUid: String? = null,
+    val pinnedAt: Timestamp? = null,
     val isSystemEvent: Boolean = false,
     val systemEventType: String? = null,
     val createdAt: Timestamp? = null,
