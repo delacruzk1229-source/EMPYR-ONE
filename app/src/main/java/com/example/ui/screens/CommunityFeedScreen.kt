@@ -1335,7 +1335,7 @@ private fun CommunityPostCard(
                     Text(
                         "${post.reactions.values.count { it == "❤️" }}",
                         modifier = Modifier.combinedClickable(
-                            onClick = { onShowReactionPeople("❤️", post.reactions.filterValues { it == "❤️" }.keys.toList()) },
+                            onClick = { onLike() },
                             onLongClick = onLongPressReaction,
                             onDoubleClick = {
                                 if (post.reactions[currentUserId] == "❤️") onLike()
