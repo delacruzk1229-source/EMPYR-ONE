@@ -213,9 +213,9 @@ jobs:
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
-            ./gradlew :app:testDebugUnitTest --no-daemon
+            ./gradlew :app:testDebugUnitTest --no-daemon --no-configuration-cache
           else
-            gradle :app:testDebugUnitTest --no-daemon
+            gradle :app:testDebugUnitTest --no-daemon --no-configuration-cache
           fi
 
       - name: Build EMPYR CONNECT APK
@@ -225,9 +225,9 @@ jobs:
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon
+            ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache
           else
-            gradle :app:assembleDebug --no-daemon
+            gradle :app:assembleDebug --no-daemon --no-configuration-cache
           fi
 
       - name: Rename APK
