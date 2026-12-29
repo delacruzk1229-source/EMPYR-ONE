@@ -1013,10 +1013,15 @@ private fun AuthenticatedEmpyrShell(
                                         isFetchingConversation = true
                                         fetchError = null
                                         try {
-                                            value = viewModel.fetchConversation(convId)
+                                            value = kotlinx.coroutines.withTimeout(12_000L) {
+                                                viewModel.fetchConversation(convId)
+                                            }
                                             if (value == null) {
                                                 fetchError = "This conversation isn't available to your account."
                                             }
+                                        } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                                            value = null
+                                            fetchError = "Opening this conversation timed out. Please try again."
                                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                             throw cancelled
                                         } catch (error: Exception) {
