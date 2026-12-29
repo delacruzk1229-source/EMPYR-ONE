@@ -16,6 +16,7 @@ DECLARE
   v_payload jsonb;
   v_reactions jsonb;
   v_current_emoji text;
+  v_post_id text;
 BEGIN
   IF v_uid IS NULL OR v_uid = ''
      OR NOT (SELECT empyr_private.is_firebase_approved_member()) THEN
@@ -76,7 +77,7 @@ BEGIN
     RAISE EXCEPTION 'A valid emoji reaction is required';
   END IF;
 
-  SELECT c.payload INTO v_payload
+  SELECT c.payload, c.post_id INTO v_payload, v_post_id
     FROM empyr_app.community_post_comments AS c
     JOIN empyr_app.community_posts AS p ON p.id = c.post_id
    WHERE c.id = p_comment_id
@@ -94,7 +95,7 @@ BEGIN
 
   UPDATE empyr_app.community_post_comments
      SET payload = jsonb_set(COALESCE(v_payload, '{}'::jsonb), '{reactions}', v_reactions, true)
-   WHERE id = p_comment_id;
+   WHERE id = p_comment_id AND post_id = v_post_id;
   RETURN jsonb_build_object('emoji', CASE WHEN v_current_emoji = p_emoji THEN NULL ELSE p_emoji END,
                             'removed', v_current_emoji = p_emoji);
 END;
