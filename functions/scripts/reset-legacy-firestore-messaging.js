@@ -26,8 +26,19 @@ function isMessageNotification(data) {
   return category.includes("MESSAGE") || route.startsWith("chat");
 }
 
+function canonicalize(value) {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value).sort().map((key) => [key, canonicalize(value[key])])
+    );
+  }
+  return value;
+}
+
 function sameJson(left, right) {
-  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+  return JSON.stringify(canonicalize(left ?? null)) ===
+    JSON.stringify(canonicalize(right ?? null));
 }
 
 async function main() {
