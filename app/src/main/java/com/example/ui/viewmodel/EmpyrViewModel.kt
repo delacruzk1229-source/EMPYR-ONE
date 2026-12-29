@@ -1159,9 +1159,16 @@ class EmpyrViewModel(
         _isDeletingChatMessage.value = true
         val originalMessages = cachedChatMessages.value[conv.id].orEmpty()
         val remainingMessages = originalMessages.filterNot { it.id == message.id }
-        val isLatestMessage = originalMessages.lastOrNull()?.id == message.id ||
-            (originalMessages.isEmpty() && conv.lastMessage == message.body &&
-                conv.lastSenderUid == message.senderUid)
+        val latestCachedMessage = originalMessages.lastOrNull()
+        val isLatestPhotoGroupMessage = message.imageBase64 != null &&
+            conv.lastSenderUid == message.senderUid &&
+            conv.lastMessage in setOf("Photo", "Photos") &&
+            (latestCachedMessage == null ||
+                (!message.imageGroupId.isNullOrBlank() &&
+                    latestCachedMessage.imageGroupId == message.imageGroupId))
+        val isLatestMessage = latestCachedMessage?.id == message.id ||
+            (conv.lastSenderUid == message.senderUid &&
+                (conv.lastMessage == message.body || isLatestPhotoGroupMessage))
 
         // Keep the conversation and inbox preview consistent while the server confirms deletion.
         cachedChatMessages.value = cachedChatMessages.value.toMutableMap().apply {
@@ -1173,11 +1180,20 @@ class EmpyrViewModel(
 
         if (isLatestMessage) {
             val latest = remainingMessages.lastOrNull()
+            val latestImageGroupId = latest?.imageGroupId
+            val latestImageGroupCount = if (!latestImageGroupId.isNullOrBlank()) {
+                remainingMessages.count { it.imageGroupId == latestImageGroupId }
+            } else 0
+            val latestPreview = if (latest?.imageBase64 != null && latestImageGroupCount > 1) {
+                "Photos"
+            } else {
+                latest?.body.orEmpty()
+            }
             optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
                 put(
                     conv.id,
                     conv.copy(
-                        lastMessage = latest?.body.orEmpty(),
+                        lastMessage = latestPreview,
                         lastSenderUid = latest?.senderUid.orEmpty(),
                         lastMessageAt = latest?.createdAt,
                         updatedAt = Timestamp.now()
