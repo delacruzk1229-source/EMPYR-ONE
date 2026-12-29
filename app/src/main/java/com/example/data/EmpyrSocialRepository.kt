@@ -998,6 +998,8 @@ class EmpyrSocialRepository(
                             }
                         }
                     },
+                    isPinned = p.optBoolean("isPinned", false),
+                    pinnedByUid = cleanOptional(p.optString("pinnedByUid")),
                     createdAt = row.optString("created_at").toTimestampOrNull(),
                     editedAt = row.optString("edited_at").toTimestampOrNull()
                 ))
@@ -1380,6 +1382,26 @@ class EmpyrSocialRepository(
             )
             Result.success(Unit)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+    }
+
+    suspend fun toggleMessagePin(convId: String, message: ChatMessage): Result<Unit> {
+        requireUserId()
+        if (message.conversationId != convId) {
+            return Result.failure(IllegalArgumentException("Message not found in this conversation."))
+        }
+        return try {
+            SupabaseRestClient(auth).rpc(
+                "toggle_empyr_message_pin",
+                JSONObject()
+                    .put("p_conversation_id", convId)
+                    .put("p_message_id", message.id)
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     suspend fun deleteOwnMessage(convId: String, message: ChatMessage): Result<Unit> {
