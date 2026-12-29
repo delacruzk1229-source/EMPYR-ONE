@@ -75,9 +75,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -328,11 +325,22 @@ fun CommunityFeedScreen(
             .fillMaxSize()
             .background(cs.background)
             .pointerInput(reactingTarget) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(pass = PointerEventPass.Initial)
-                    val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
-                    if (up != null && up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
-                        reactingTarget = null
+                awaitPointerEventScope {
+                    var downTime: Long? = null
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull() ?: continue
+                        if (change.pressed && !change.previousPressed) {
+                            downTime = change.uptimeMillis
+                        } else if (!change.pressed && change.previousPressed) {
+                            val startedAt = downTime
+                            if (startedAt != null &&
+                                change.uptimeMillis - startedAt < viewConfiguration.longPressTimeoutMillis
+                            ) {
+                                reactingTarget = null
+                            }
+                            downTime = null
+                        }
                     }
                 }
             }
