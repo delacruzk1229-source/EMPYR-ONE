@@ -101,7 +101,8 @@ fun BirthdayPopupOverlay(
     val cs = MaterialTheme.colorScheme
     var wishTarget by remember { mutableStateOf<BirthdayRecord?>(null) }
     var showAllBirthdays by remember { mutableStateOf(false) }
-    var wishText by remember { mutableStateOf("Wishing you a wonderful birthday from EMPYR INTERNATIONAL!") }
+    var wishDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val defaultWish = "Wishing you a wonderful birthday from EMPYR INTERNATIONAL!"
 
     Column(
         modifier = Modifier
@@ -252,15 +253,15 @@ fun BirthdayPopupOverlay(
             title = { Text("Send Birthday Wishes to ${target.empyrScreenName}") },
             text = {
                 OutlinedTextField(
-                    value = wishText,
-                    onValueChange = { wishText = it },
+                    value = wishDrafts[target.userId] ?: defaultWish,
+                    onValueChange = { wishDrafts = wishDrafts + (target.userId to it) },
                     label = { Text("Message") },
                     modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    onSendWish(target, wishText)
+                    onSendWish(target, wishDrafts[target.userId] ?: defaultWish)
                     wishTarget = null
                 }) { Text("Send", color = empyrGoldTextColor()) }
             },
@@ -284,7 +285,8 @@ fun BirthdayCenterScreen(
     val cs = MaterialTheme.colorScheme
     var tab by remember { mutableStateOf("UPCOMING") }
     var wishTarget by remember { mutableStateOf<BirthdayRecord?>(null) }
-    var wishText by remember { mutableStateOf("Happy Birthday from EMPYR INTERNATIONAL!") }
+    var wishDrafts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val defaultWish = "Happy Birthday from EMPYR INTERNATIONAL!"
 
     val all = (birthdaysState as? UiState.Success)?.data.orEmpty()
         .filter { !it.hidden }
@@ -381,15 +383,15 @@ fun BirthdayCenterScreen(
             title = { Text("Send Birthday Wishes") },
             text = {
                 OutlinedTextField(
-                    value = wishText,
-                    onValueChange = { wishText = it },
+                    value = wishDrafts[target.userId] ?: defaultWish,
+                    onValueChange = { wishDrafts = wishDrafts + (target.userId to it) },
                     label = { Text("Message for ${target.empyrScreenName}") },
                     modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    onSendWish(target, wishText)
+                    onSendWish(target, wishDrafts[target.userId] ?: defaultWish)
                     wishTarget = null
                 }) { Text("Send", color = empyrGoldTextColor()) }
             },
