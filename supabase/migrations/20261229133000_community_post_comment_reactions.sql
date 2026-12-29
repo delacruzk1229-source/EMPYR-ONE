@@ -16,7 +16,6 @@ DECLARE
   v_payload jsonb;
   v_reactions jsonb;
   v_current_emoji text;
-  v_post_id text;
 BEGIN
   IF v_uid IS NULL OR v_uid = ''
      OR NOT (SELECT empyr_private.is_firebase_approved_member()) THEN
@@ -66,6 +65,7 @@ DECLARE
   v_payload jsonb;
   v_reactions jsonb;
   v_current_emoji text;
+  v_post_id text;
 BEGIN
   IF v_uid IS NULL OR v_uid = ''
      OR NOT (SELECT empyr_private.is_firebase_approved_member()) THEN
