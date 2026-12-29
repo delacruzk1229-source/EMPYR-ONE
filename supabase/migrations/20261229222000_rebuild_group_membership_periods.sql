@@ -435,15 +435,6 @@ BEGIN
       v_now
     )
     ON CONFLICT (id) DO NOTHING;
-
-    PERFORM empyr_private.enqueue_user_push(
-      v_event_uid,
-      COALESCE(NULLIF(v_payload ->> 'groupName', ''), 'Group chat update'),
-      v_display_texts ->> v_event_uid,
-      'message',
-      'group_membership',
-      v_notification_id
-    );
   END LOOP;
 
   RETURN jsonb_build_object(
