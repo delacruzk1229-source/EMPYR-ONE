@@ -917,38 +917,30 @@ class EmpyrViewModel(
         }
         viewModelScope.launch {
             _isBusy.value = true
-            var removedUids = emptySet<String>()
-            var lastError: Throwable? = null
             try {
-                uniqueUids.forEach { uid ->
-                    socialRepository.removeGroupMember(convId, uid).fold(
-                        onSuccess = { removedUids = removedUids + uid },
-                        onFailure = { lastError = it }
-                    )
-                }
-            } catch (e: CancellationException) {
-                if (current != null) optimisticConversationPreviews.value = optimisticConversationPreviews.value +
-                    (convId to current.copy(participantUids = current.participantUids.filterNot { it in removedUids }))
-                throw e
-            } finally {
-                _isBusy.value = false
-                if (current != null) {
-                    if (removedUids.isEmpty()) {
+                socialRepository.removeGroupMembers(convId, uniqueUids).fold(
+                    onSuccess = {
+                        _statusMessage.tryEmit("Removed ${uniqueUids.size} members from the group chat.")
+                    },
+                    onFailure = { error ->
                         optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
                             if (previousOverride == null) remove(convId) else put(convId, previousOverride)
                         }
-                    } else {
-                        optimisticConversationPreviews.value = optimisticConversationPreviews.value +
-                            (convId to current.copy(participantUids = current.participantUids.filterNot { it in removedUids }))
+                        _statusMessage.tryEmit(friendlyDataSourceMessage(error))
                     }
+                )
+            } catch (e: CancellationException) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previousOverride == null) remove(convId) else put(convId, previousOverride)
                 }
-            }
-            if (removedUids.size == uniqueUids.size) {
-                _statusMessage.tryEmit("Removed ${removedUids.size} members from the group chat.")
-            } else if (removedUids.isEmpty() && lastError != null) {
-                _statusMessage.tryEmit(friendlyDataSourceMessage(lastError!!))
-            } else {
-                _statusMessage.tryEmit("Removed ${removedUids.size} of ${uniqueUids.size} selected members. Please review the group and retry any remaining removals.")
+                throw e
+            } catch (e: Exception) {
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
+                    if (previousOverride == null) remove(convId) else put(convId, previousOverride)
+                }
+                _statusMessage.tryEmit(friendlyDataSourceMessage(e))
+            } finally {
+                _isBusy.value = false
             }
         }
     }
