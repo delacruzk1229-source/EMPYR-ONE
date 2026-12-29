@@ -1157,6 +1157,24 @@ fun ChatDetailScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                     horizontalAlignment = if (mine) Alignment.End else Alignment.Start
                                 ) {
+                                    if (msg.isPinned) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.PushPin,
+                                                contentDescription = "Pinned message",
+                                                modifier = Modifier.size(12.dp),
+                                                tint = if (dark) EmpyrGoldBright else cs.primary
+                                            )
+                                            Text(
+                                                "Pinned",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                     val displayImages = imageGroup.filter { !it.imageBase64.isNullOrBlank() }
                                     if (displayImages.isNotEmpty()) {
                                         displayImages.chunked(2).forEachIndexed { rowIndex, rowImages ->
