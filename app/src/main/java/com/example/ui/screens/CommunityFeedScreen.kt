@@ -1334,7 +1334,13 @@ private fun CommunityPostCard(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         "${post.reactions.values.count { it == "❤️" }}",
-                        modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { onShowReactionPeople("❤️", post.reactions.filterValues { it == "❤️" }.keys.toList()) }),
+                        modifier = Modifier.combinedClickable(
+                            onClick = { onShowReactionPeople("❤️", post.reactions.filterValues { it == "❤️" }.keys.toList()) },
+                            onLongClick = onLongPressReaction,
+                            onDoubleClick = {
+                                if (post.reactions[currentUserId] == "❤️") onLike()
+                            }
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurface
                     )
