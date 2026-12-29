@@ -1313,6 +1313,14 @@ class EmpyrSocialRepository(
         }
         return SupabaseProfileSync.manageGroupMembers(auth, convId, "REMOVE", listOf(targetUid))
     }
+    suspend fun removeGroupMembers(convId: String, targetUids: List<String>): Result<Unit> {
+        val callerUid = requireUserId()
+        val targets = targetUids.filter { it.isNotBlank() && it != callerUid }.distinct()
+        if (targets.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Select at least one other member to remove."))
+        }
+        return SupabaseProfileSync.manageGroupMembers(auth, convId, "REMOVE", targets)
+    }
     suspend fun updateGroupDetails(convId: String, groupName: String, groupPhotoBase64: String?): Result<Unit> {
         requireUserId()
         val cleanName = groupName.trim().take(60)
