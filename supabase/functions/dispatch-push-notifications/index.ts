@@ -132,6 +132,8 @@ async function sendFcmToken(
             priority: "HIGH",
             notification: {
               channel_id: type === "message" ? "empyr_messages_v2" : "empyr_general_v2",
+              icon: type === "message" ? "ic_notification_message" : "ic_notification_event",
+              color: "#C69A2B",
             },
           },
         },
