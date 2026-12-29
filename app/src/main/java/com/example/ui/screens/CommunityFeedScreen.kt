@@ -156,6 +156,7 @@ fun CommunityFeedScreen(
     var optimisticPostReactions by remember { mutableStateOf<Map<String, Map<String, String>>>(emptyMap()) }
     var reactingTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var reactionPickerTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var reactionPickerComment by remember { mutableStateOf<CommunityComment?>(null) }
     val feedListState = rememberLazyListState()
 
     var editingPost by remember { mutableStateOf<CommunityPost?>(null) }
@@ -214,7 +215,7 @@ fun CommunityFeedScreen(
             optimisticCommentCounts = optimisticCommentCounts - confirmedCommentIds
         }
     }
-    val allPosts = remember(serverPosts, optimisticPosts, serverPostIds, optimisticLikeStates, optimisticCommentCounts) {
+    val allPosts = remember(serverPosts, optimisticPosts, serverPostIds, optimisticLikeStates, optimisticCommentCounts, optimisticPostReactions) {
         optimisticPosts.filterNot { it.id in serverPostIds } +
             serverPosts.map { post ->
                 val likedPost = optimisticLikeStates[post.id] ?: post
@@ -751,7 +752,7 @@ fun CommunityFeedScreen(
                                             Text(emoji, fontSize = 23.sp)
                                         }
                                     }
-                                    Box(Modifier.size(36.dp).clickable { reactionPickerTarget = "comment" to c.id }, contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(36.dp).clickable { reactionPickerComment = c; reactionPickerTarget = "comment" to c.id }, contentAlignment = Alignment.Center) {
                                         Text("＋", fontSize = 25.sp, color = cs.primary, maxLines = 1, softWrap = false)
                                     }
                                 }
@@ -912,7 +913,7 @@ fun CommunityFeedScreen(
     }
 
     reactionPickerTarget?.let { target ->
-        Dialog(onDismissRequest = { reactionPickerTarget = null; reactingTarget = null }) {
+        Dialog(onDismissRequest = { reactionPickerTarget = null; reactionPickerComment = null; reactingTarget = null }) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
@@ -922,7 +923,7 @@ fun CommunityFeedScreen(
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Choose an emoji", style = MaterialTheme.typography.titleMedium, color = cs.onSurface, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { reactionPickerTarget = null; reactingTarget = null }) {
+                        IconButton(onClick = { reactionPickerTarget = null; reactionPickerComment = null; reactingTarget = null }) {
                             Text("✕", color = cs.onSurfaceVariant)
                         }
                     }
@@ -935,16 +936,12 @@ fun CommunityFeedScreen(
                                     if (target.first == "post") {
                                         allPosts.firstOrNull { it.id == target.second }?.let { togglePostReaction(it, item.emoji) }
                                     } else {
-                                        val targetComment = commentPost?.let { p ->
-                                            // The currently displayed comment list is owned by the active sheet.
-                                            // The reaction callback is resolved by the sheet's latest comment object below.
-                                            null
+                                        reactionPickerComment?.let { comment ->
+                                            onToggleCommentReaction(comment, item.emoji) { }
                                         }
                                     }
-                                    if (target.first == "comment") {
-                                        onToggleCommentReactionById(target.second, item.emoji)
-                                    }
                                     reactionPickerTarget = null
+                                    reactionPickerComment = null
                                     reactingTarget = null
                                 }
                             }
@@ -954,9 +951,12 @@ fun CommunityFeedScreen(
                                 if (target.first == "post") {
                                     allPosts.firstOrNull { it.id == target.second }?.let { togglePostReaction(it, item.emoji) }
                                 } else {
-                                    onToggleCommentReactionById(target.second, item.emoji)
+                                    reactionPickerComment?.let { comment ->
+                                        onToggleCommentReaction(comment, item.emoji) { }
+                                    }
                                 }
                                 reactionPickerTarget = null
+                                reactionPickerComment = null
                                 reactingTarget = null
                             }
                         }
@@ -1112,14 +1112,17 @@ private fun CommunityPostCard(
                                         modifier = (if (imageRow.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f))
                                             .aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
                                             .clip(RoundedCornerShape(8.dp))
-                                            .clickable {
+                                            .combinedClickable(
+                                                onClick = {
                                                 val loaded = post.imageIds.mapNotNull { id ->
                                                     imageCache[id]?.imageBase64?.let(::decodeBase64ToBitmap)
                                                 }
                                                 val tappedIndex = post.imageIds.takeWhile { it != imgId }
                                                     .count { id -> imageCache[id]?.imageBase64?.let(::decodeBase64ToBitmap) != null }
                                                 onOpenImage(if (loaded.isEmpty()) listOf(bmp) else loaded, tappedIndex.coerceIn(0, (loaded.size - 1).coerceAtLeast(0)))
-                                            }
+                                                },
+                                                onLongClick = onLongPressReaction
+                                            )
                                     )
                                 } else {
                                     Box(
