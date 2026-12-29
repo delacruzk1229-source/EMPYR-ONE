@@ -1250,6 +1250,13 @@ class EmpyrViewModel(
         }
     }
 
+    fun toggleChatMessagePin(conv: Conversation, message: ChatMessage) {
+        viewModelScope.launch {
+            socialRepository.toggleMessagePin(conv.id, message)
+                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+        }
+    }
+
     fun deleteOwnChatMessage(conv: Conversation, message: ChatMessage) {
         if (_isDeletingChatMessage.value) return
         _isDeletingChatMessage.value = true
