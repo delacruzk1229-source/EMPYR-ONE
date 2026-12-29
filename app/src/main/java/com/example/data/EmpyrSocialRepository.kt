@@ -676,15 +676,23 @@ class EmpyrSocialRepository(
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Comment cannot be empty."))
         return try {
             require(comment.authorUid == uid) { "You can only edit your own comments." }
-            val payload = JSONObject()
-                .put("authorScreenName", comment.authorScreenName)
-                .put("authorInitials", comment.authorInitials)
-                .put("authorPhotoData", comment.authorPhotoData ?: JSONObject.NULL)
-                .put("body", clean)
-                .put("createdAt", comment.createdAt?.toDate()?.toInstant()?.toString() ?: java.time.Instant.now().toString())
-            val rows = SupabaseRestClient(auth).update("community_post_comments",
+            val client = SupabaseRestClient(auth)
+            val existingRows = client.select(
+                "community_post_comments",
                 mapOf("id" to "eq.${comment.id}", "author_uid" to "eq.$uid"),
-                JSONObject().put("payload", payload))
+                limit = 1
+            )
+            val existingRow = existingRows.optJSONObject(0)
+                ?: throw IllegalStateException("You can only edit your own comments.")
+            val payload = existingRow.optJSONObject("payload") ?: JSONObject()
+            // Update only the body so existing emoji reactions and any future
+            // payload fields are preserved when a comment is edited.
+            payload.put("body", clean)
+            val rows = client.update(
+                "community_post_comments",
+                mapOf("id" to "eq.${comment.id}", "author_uid" to "eq.$uid"),
+                JSONObject().put("payload", payload)
+            )
             require(rows.length() > 0) { "Comment could not be updated. Please try again." }
             Result.success(Unit)
         } catch (e: CancellationException) { throw e }
