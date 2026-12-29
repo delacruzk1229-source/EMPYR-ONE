@@ -693,7 +693,7 @@ fun ChatDetailScreen(
     val mentionSuggestions = remember(activeMentionQuery, directoryMembers, currentUserId) {
         activeMentionQuery?.let { query ->
             directoryMembers.asSequence()
-                .filter { it.ownerUid.isNotBlank() && it.ownerUid != currentUserId && it.ownerUid in conversation.participantUids }
+                .filter { it.ownerUid.isNotBlank() && it.ownerUid != currentUserId && it.ownerUid in receiptConversation.participantUids }
                 .filter { it.publicScreenName.startsWith(query, ignoreCase = true) }
                 .sortedBy { it.publicScreenName.lowercase(Locale.getDefault()) }
                 .take(6)
