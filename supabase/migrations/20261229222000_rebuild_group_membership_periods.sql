@@ -3,6 +3,7 @@
 
 ALTER TABLE empyr_app.conversation_participants
   ADD COLUMN IF NOT EXISTS removed_from_group boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS has_been_removed boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS removed_at timestamptz,
   ADD COLUMN IF NOT EXISTS readded_at timestamptz;
 
@@ -80,7 +81,16 @@ ON empyr_app.chat_messages
 FOR SELECT TO anon, authenticated
 USING (
   (SELECT empyr_private.is_firebase_approved_member())
-  AND (payload -> 'participantUids') ? ((SELECT auth.jwt()) ->> 'sub')
+  AND (
+    (payload -> 'participantUids') ? ((SELECT auth.jwt()) ->> 'sub')
+    OR EXISTS (
+      SELECT 1
+      FROM empyr_app.conversation_participants AS cp
+      WHERE cp.conversation_id = chat_messages.conversation_id
+        AND cp.user_id = ((SELECT auth.jwt()) ->> 'sub')
+        AND cp.has_been_removed = false
+    )
+  )
 );
 
 -- Prevent a user from changing the server-owned removal state through their
@@ -96,6 +106,7 @@ DECLARE
   v_creator_uid text;
 BEGIN
   IF NEW.removed_from_group IS DISTINCT FROM OLD.removed_from_group
+     OR NEW.has_been_removed IS DISTINCT FROM OLD.has_been_removed
      OR NEW.removed_at IS DISTINCT FROM OLD.removed_at
      OR NEW.readded_at IS DISTINCT FROM OLD.readded_at THEN
     SELECT c.created_by_uid
@@ -226,6 +237,7 @@ BEGIN
       v_target_texts := v_target_texts || jsonb_build_object(v_uid, v_personal_text);
       UPDATE empyr_app.conversation_participants
          SET removed_from_group = true,
+             has_been_removed = true,
              removed_at = v_now,
              deleted_for = false,
              unread_count = 0
