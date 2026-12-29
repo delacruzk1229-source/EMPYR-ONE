@@ -319,32 +319,81 @@ class EmpyrSocialRepository(
 
     suspend fun sendBirthdayGreeting(
         recipientUid: String,
+        recipientScreenName: String,
         senderScreenName: String,
+        senderInitials: String,
+        senderPhotoData: String?,
         message: String,
         year: Long
     ): Result<Unit> {
         val uid = requireUserId()
-        val id = "bg_${shortId()}"
+        val greetingId = "bg_${shortId()}"
+        val postId = "post_${shortId()}"
+        val cleanRecipientName = recipientScreenName.trim().take(100)
+        val cleanSenderName = senderScreenName.trim().take(100)
+        val cleanMessage = message.trim().ifBlank { "Happy Birthday from EMPYR INTERNATIONAL!" }.take(400)
+        val client = SupabaseRestClient(auth)
+        var postCreated = false
         return try {
             require(recipientUid.isNotBlank()) { "Birthday recipient is required." }
-            SupabaseRestClient(auth).insert(
+            require(cleanRecipientName.isNotBlank()) { "Birthday recipient name is unavailable." }
+
+            // Publish the wish as a normal feed post authored by the sender.
+            client.insert(
+                "community_posts",
+                JSONObject()
+                    .put("id", postId)
+                    .put("author_uid", uid)
+                    .put("status", "PUBLISHED")
+                    .put(
+                        "payload",
+                        JSONObject()
+                            .put("authorUid", uid)
+                            .put("authorScreenName", cleanSenderName)
+                            .put("authorInitials", senderInitials.trim().take(4).ifBlank { "EM" })
+                            .put("authorPhotoData", senderPhotoData ?: JSONObject.NULL)
+                            .put("caption", "Birthday Wish\nTo: $cleanRecipientName\n$cleanMessage")
+                            .put("postType", "BIRTHDAY_WISH")
+                            .put("recipientUid", recipientUid)
+                            .put("recipientScreenName", cleanRecipientName)
+                            .put("imageIds", org.json.JSONArray())
+                            .put("aspectRatio", 1.0)
+                            .put("likesCount", 0)
+                            .put("commentsCount", 0)
+                            .put("viewsCount", 0)
+                            .put("reactions", JSONObject())
+                    )
+            )
+            postCreated = true
+
+            // Keep the birthday greeting record so the existing recipient notification
+            // pipeline can alert the celebrant; include the exact feed post ID for routing.
+            client.insert(
                 "birthday_greetings",
                 JSONObject()
-                    .put("id", id)
+                    .put("id", greetingId)
                     .put("sender_uid", uid)
                     .put("recipient_uid", recipientUid)
                     .put(
                         "payload",
                         JSONObject()
-                            .put("senderScreenName", senderScreenName.trim().take(100))
-                            .put("message", message.trim().ifBlank { "Happy Birthday from EMPYR INTERNATIONAL!" }.take(400))
+                            .put("senderScreenName", cleanSenderName)
+                            .put("message", cleanMessage)
+                            .put("recipientScreenName", cleanRecipientName)
+                            .put("postId", postId)
                             .put("year", year)
                     )
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
+            if (postCreated) runCatching {
+                client.delete("community_posts", mapOf("id" to "eq.$postId", "author_uid" to "eq.$uid"))
+            }
             throw e
         } catch (e: Exception) {
+            if (postCreated) runCatching {
+                client.delete("community_posts", mapOf("id" to "eq.$postId", "author_uid" to "eq.$uid"))
+            }
             Result.failure(e)
         }
     }
