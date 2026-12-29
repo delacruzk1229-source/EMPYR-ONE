@@ -788,9 +788,8 @@ fun ChatDetailScreen(
         allMessages.lastOrNull { candidate ->
             val sentAt = candidate.createdAt?.toDate()?.time
             candidate.senderUid == currentUserId && sentAt != null &&
-                receiptConversation.participantUids.any { readerUid ->
+                candidate.participantUids.any { readerUid ->
                     readerUid != currentUserId &&
-                        readerUid in candidate.participantUids &&
                         (readerReadAtMillis[readerUid] ?: Long.MIN_VALUE) >= sentAt
                 }
         }?.id
@@ -1082,9 +1081,8 @@ fun ChatDetailScreen(
                         // Show one timestamp at the end of each consecutive same-minute message group.
                         val showTime = timeStr.isNotBlank() && (nextTimeStr != timeStr || nextDateKey != dateKey)
                         val seenReaderUids = if (mine && sentDate != null && !msg.isSending) {
-                            receiptConversation.participantUids.filter { readerUid ->
+                            msg.participantUids.filter { readerUid ->
                                 readerUid != currentUserId &&
-                                    readerUid in msg.participantUids &&
                                     (readerReadAtMillis[readerUid] ?: Long.MIN_VALUE) >= sentDate.time
                             }
                         } else emptyList()
