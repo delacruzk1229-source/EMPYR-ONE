@@ -629,17 +629,20 @@ fun ChatDetailScreen(
 
     val cs = MaterialTheme.colorScheme
     val dark = LocalEmpyrDarkTheme.current
-    val otherUid = conversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
     val isGroupConversation = conversation.isGroup || conversation.id.startsWith("grp_")
-    val isCurrentConversationMember = !isGroupConversation || currentUserId in conversation.participantUids
+    val liveReceiptConversation by observeConversation(conversation.id)
+        .collectAsStateWithLifecycle(initialValue = null)
+    val receiptConversation = liveReceiptConversation ?: conversation
+    val otherUid = receiptConversation.participantUids.firstOrNull { it != currentUserId }.orEmpty()
+    val isCurrentConversationMember = !isGroupConversation || currentUserId in receiptConversation.participantUids
     val canManageThisGroup = isCurrentConversationMember &&
-        (canManageGroupMembers || currentUserId == conversation.createdByUid)
-    val isSelfConversation = !isGroupConversation && conversation.participantUids.distinct().size == 1 && currentUserId in conversation.participantUids
+        (canManageGroupMembers || currentUserId == receiptConversation.createdByUid)
+    val isSelfConversation = !isGroupConversation && receiptConversation.participantUids.distinct().size == 1 && currentUserId in receiptConversation.participantUids
     val otherMemberPhoto = directoryMembers.firstOrNull { it.ownerUid == otherUid }?.photoData
     val rawHeaderTitle = when {
-        isGroupConversation -> conversation.groupName ?: "Group Chat"
+        isGroupConversation -> receiptConversation.groupName ?: "Group Chat"
         isSelfConversation -> "My Notes"
-        else -> conversation.participantNames[otherUid]
+        else -> receiptConversation.participantNames[otherUid]
             ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
             ?: directoryMembers.firstOrNull { it.ownerUid == otherUid }
                 ?.publicScreenName?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
@@ -648,9 +651,6 @@ fun ChatDetailScreen(
     val headerTitle = rawHeaderTitle.takeIf {
         it.isNotBlank() && !it.equals("null", ignoreCase = true)
     } ?: if (isGroupConversation) "Group Chat" else "Member"
-    val liveReceiptConversation by observeConversation(conversation.id)
-        .collectAsStateWithLifecycle(initialValue = null)
-    val receiptConversation = liveReceiptConversation ?: conversation
     val headerSubtitle = when {
         isGroupConversation -> "${receiptConversation.participantUids.size} members • Group chat"
         isSelfConversation -> "Your private space"
@@ -662,16 +662,16 @@ fun ChatDetailScreen(
     } else if (isSelfConversation) {
         "ME"
     } else {
-        conversation.participantInitials[otherUid] ?: "EM"
+        receiptConversation.participantInitials[otherUid] ?: "EM"
     }
     val headerPhoto = if (isGroupConversation) {
-        conversation.groupPhotoData?.takeIf { it.isNotBlank() }
-            ?: conversation.createdByUid?.let { conversation.participantPhotos[it]?.takeIf { photo -> photo.isNotBlank() } }
+        receiptConversation.groupPhotoData?.takeIf { it.isNotBlank() }
+            ?: receiptConversation.createdByUid?.let { receiptConversation.participantPhotos[it]?.takeIf { photo -> photo.isNotBlank() } }
     } else if (isSelfConversation) {
         currentUserPhotoData?.takeIf { it.isNotBlank() }
-            ?: conversation.participantPhotos[currentUserId]?.takeIf { it.isNotBlank() }
+            ?: receiptConversation.participantPhotos[currentUserId]?.takeIf { it.isNotBlank() }
     } else {
-        otherMemberPhoto?.takeIf { it.isNotBlank() } ?: conversation.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
+        otherMemberPhoto?.takeIf { it.isNotBlank() } ?: receiptConversation.participantPhotos[otherUid]?.takeIf { it.isNotBlank() }
     }
     val messagesLoaded by observeMessagesLoaded(conversation.id)
         .collectAsStateWithLifecycle(initialValue = false)
