@@ -1459,6 +1459,8 @@ class EmpyrSocialRepository(
             val row = client.select("conversations", mapOf("id" to "eq.$convId"), limit = 1).optJSONObject(0) ?: return null
             val participant = client.select("conversation_participants",
                 mapOf("conversation_id" to "eq.$convId", "user_id" to "eq.$uid"), limit = 1).optJSONObject(0)
+                ?: return null
+            if (participant.optBoolean("deleted_for")) return null
             val p = row.optJSONObject("payload") ?: JSONObject()
             fun stringList(key: String): List<String> {
                 val a = p.optJSONArray(key) ?: org.json.JSONArray()
