@@ -26,8 +26,7 @@ BEGIN
 
   UPDATE empyr_app.conversation_participants AS cp
      SET deleted_for = true,
-         history_visible_from = pg_catalog.now(),
-         updated_at = pg_catalog.now()
+         history_visible_from = pg_catalog.now()
    WHERE cp.conversation_id = p_conversation_id
      AND cp.user_id = v_actor_uid
      AND cp.removed_from_group = false;
