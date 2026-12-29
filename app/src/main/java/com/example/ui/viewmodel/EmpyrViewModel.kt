@@ -1151,10 +1151,10 @@ class EmpyrViewModel(
                     }
                 )
             } catch (e: CancellationException) {
-                optimisticConversationPreviews.update { it - conv.id }
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value - conv.id
                 throw e
             } catch (e: Exception) {
-                optimisticConversationPreviews.update { it - conv.id }
+                optimisticConversationPreviews.value = optimisticConversationPreviews.value - conv.id
                 _statusMessage.tryEmit(friendlyDataSourceMessage(e))
             }
         }
