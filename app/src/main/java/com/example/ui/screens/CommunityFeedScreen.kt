@@ -1118,6 +1118,7 @@ fun CommunityFeedScreen(
                     .background(Color.Transparent, RoundedCornerShape(12.dp))
                     .pointerInput(fullScreenImageIndex, fullScreenBitmaps.size) {
                         var swipeDistanceX = 0f
+                        var swipeTriggered = false
                         detectTransformGestures { _, panChange, zoomChange, _ ->
                             val nextScale = (zoomScale * zoomChange).coerceIn(1f, 5f)
                             zoomScale = nextScale
@@ -1126,18 +1127,25 @@ fun CommunityFeedScreen(
                                 val maxPanY = size.height * (nextScale - 1f) / 2f
                                 panX = (panX + panChange.x).coerceIn(-maxPanX, maxPanX)
                                 panY = (panY + panChange.y).coerceIn(-maxPanY, maxPanY)
+                                swipeDistanceX = 0f
                             } else {
                                 zoomScale = 1f
                                 panX = 0f
                                 panY = 0f
-                                swipeDistanceX += panChange.x
-                            }
-                        }
-                        if (zoomScale <= 1f) {
-                            if (swipeDistanceX < -55f && fullScreenImageIndex < fullScreenBitmaps.lastIndex) {
-                                fullScreenImageIndex += 1
-                            } else if (swipeDistanceX > 55f && fullScreenImageIndex > 0) {
-                                fullScreenImageIndex -= 1
+                                if (kotlin.math.abs(zoomChange - 1f) < 0.015f) {
+                                    swipeDistanceX += panChange.x
+                                    if (!swipeTriggered && swipeDistanceX < -72f &&
+                                        fullScreenImageIndex < fullScreenBitmaps.lastIndex
+                                    ) {
+                                        fullScreenImageIndex += 1
+                                        swipeTriggered = true
+                                    } else if (!swipeTriggered && swipeDistanceX > 72f &&
+                                        fullScreenImageIndex > 0
+                                    ) {
+                                        fullScreenImageIndex -= 1
+                                        swipeTriggered = true
+                                    }
+                                }
                             }
                         }
                     },
