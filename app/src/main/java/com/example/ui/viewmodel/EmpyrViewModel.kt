@@ -804,18 +804,23 @@ class EmpyrViewModel(
         }
     }
 
-    private fun canManageGroupChats(): Boolean {
-        val profile = (userProfile.value as? UiState.Success)?.data ?: return isAdmin.value
+    private fun canManageGroupChats(convId: String? = null): Boolean {
+        val conversation = convId?.let { id ->
+            optimisticConversationPreviews.value[id]
+                ?: (conversations.value as? UiState.Success)?.data?.firstOrNull { it.id == id }
+        }
+        val isCreator = conversation?.createdByUid == currentUserId
+        val profile = (userProfile.value as? UiState.Success)?.data ?: return isAdmin.value || isCreator
         val leadershipLabels = setOf("FOUNDER", "CO-FOUNDER", "COMMANDER")
-        return isAdmin.value ||
+        return isCreator || isAdmin.value ||
             profile.role.equals("ADMIN", ignoreCase = true) ||
             profile.position.trim().uppercase() in leadershipLabels ||
             profile.tier.trim().uppercase() in leadershipLabels
     }
 
     fun addGroupMembers(convId: String, members: List<DirectoryMember>) {
-        if (!canManageGroupChats()) {
-            _statusMessage.tryEmit("Only Admin, Founder, Co-Founder, and Commander can manage group members.")
+        if (!canManageGroupChats(convId)) {
+            _statusMessage.tryEmit("Only the group creator or an authorized admin can manage group members.")
             return
         }
         val previousOverride = optimisticConversationPreviews.value[convId]
