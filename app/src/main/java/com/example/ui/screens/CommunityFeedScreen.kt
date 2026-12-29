@@ -1069,7 +1069,9 @@ fun CommunityFeedScreen(
                                         allPosts.firstOrNull { it.id == target.second }?.let { togglePostReaction(it, item.emoji) }
                                     } else {
                                         reactionPickerComment?.let { comment ->
-                                            onToggleCommentReaction(comment, item.emoji) { }
+                                            if (comment.reactions[currentUserId] != item.emoji) {
+                                                onToggleCommentReaction(comment, item.emoji) { }
+                                            }
                                         }
                                     }
                                     reactionPickerTarget = null
@@ -1084,8 +1086,10 @@ fun CommunityFeedScreen(
                                     allPosts.firstOrNull { it.id == target.second }?.let { togglePostReaction(it, item.emoji) }
                                 } else {
                                     reactionPickerComment?.let { comment ->
-                                        onToggleCommentReaction(comment, item.emoji) { }
-                                    }
+                                            if (comment.reactions[currentUserId] != item.emoji) {
+                                                onToggleCommentReaction(comment, item.emoji) { }
+                                            }
+                                        }
                                 }
                                 reactionPickerTarget = null
                                 reactionPickerComment = null
