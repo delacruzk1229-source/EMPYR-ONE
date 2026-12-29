@@ -1122,17 +1122,14 @@ private fun CommunityPostCard(
                                         modifier = (if (imageRow.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f))
                                             .aspectRatio(bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
                                             .clip(RoundedCornerShape(8.dp))
-                                            .combinedClickable(
-                                                onClick = {
+                                            .clickable {
                                                 val loaded = post.imageIds.mapNotNull { id ->
                                                     imageCache[id]?.imageBase64?.let(::decodeBase64ToBitmap)
                                                 }
                                                 val tappedIndex = post.imageIds.takeWhile { it != imgId }
                                                     .count { id -> imageCache[id]?.imageBase64?.let(::decodeBase64ToBitmap) != null }
                                                 onOpenImage(if (loaded.isEmpty()) listOf(bmp) else loaded, tappedIndex.coerceIn(0, (loaded.size - 1).coerceAtLeast(0)))
-                                                },
-                                                onLongClick = onLongPressReaction
-                                            )
+                                            }
                                     )
                                 } else {
                                     Box(
@@ -1163,7 +1160,7 @@ private fun CommunityPostCard(
                     post.caption,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
-                    modifier = Modifier.combinedClickable(onClick = {}, onLongClick = onLongPressReaction)
+                    modifier = Modifier
                 )
             }
 
@@ -1206,7 +1203,11 @@ private fun CommunityPostCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = canInteract && !isLikePending, onClick = onLike)
+                        .combinedClickable(
+                            enabled = canInteract && !isLikePending,
+                            onClick = onLike,
+                            onLongClick = onLongPressReaction
+                        )
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
                     Icon(
