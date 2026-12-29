@@ -732,7 +732,6 @@ fun CommunityFeedScreen(
         var showPostReactionDetails by remember { mutableStateOf(false) }
         fun toggleCommentReaction(comment: CommunityComment, emoji: String, removeIfSame: Boolean = false) {
             val before = optimisticCommentReactions[comment.id] ?: comment.reactions[currentUserId]
-            if (before == emoji && !removeIfSame) return
             val next = if (before == emoji) null else emoji
             optimisticCommentReactions = optimisticCommentReactions + (comment.id to next)
             onToggleCommentReaction(comment, emoji) { result ->
@@ -845,9 +844,6 @@ fun CommunityFeedScreen(
                                                     onLongClick = {
                                                         reactionPeople = emoji to c.reactions.filterValues { it == emoji }.keys.toList()
                                                     },
-                                                    onDoubleClick = {
-                                                        if (c.reactions[currentUserId] == emoji) toggleCommentReaction(c, emoji, removeIfSame = true)
-                                                    }
                                                 )
                                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
