@@ -605,7 +605,7 @@ fun ChatDetailScreen(
     onDeleteMessage: (Conversation, ChatMessage) -> Unit = { _, _ -> },
     onToggleReaction: (Conversation, ChatMessage, String) -> Unit = { _, _, _ -> },
     isDeletingMessage: Flow<Boolean> = flowOf(false),
-    isAddingGroupMembers: Flow<Boolean> = flowOf(false),
+    isAddingGroupMembers: Flow<Set<String>> = flowOf(emptySet()),
     onUpdateGroupDetails: (convId: String, groupName: String, groupPhotoBase64: String?) -> Unit = { _, _, _ -> },
     onAddGroupMembers: (convId: String, members: List<DirectoryMember>) -> Unit = { _, _ -> },
     onRemoveGroupMember: (convId: String, memberUid: String) -> Unit = { _, _ -> },
@@ -671,7 +671,8 @@ fun ChatDetailScreen(
     val messages by observeMessages(conversation.id)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val deletingInProgress by isDeletingMessage.collectAsStateWithLifecycle(initialValue = false)
-    val addingMembersInProgress by isAddingGroupMembers.collectAsStateWithLifecycle(initialValue = false)
+    val addingMemberConversationIds by isAddingGroupMembers.collectAsStateWithLifecycle(initialValue = emptySet())
+    val addingMembersInProgress = conversation.id in addingMemberConversationIds
     var draft by remember { mutableStateOf("") }
     var selectedMentions by remember(conversation.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val activeMentionQuery = remember(draft) {
