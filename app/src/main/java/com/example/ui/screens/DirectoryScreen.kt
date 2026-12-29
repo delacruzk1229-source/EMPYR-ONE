@@ -470,7 +470,11 @@ fun MemberProfilePopup(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Awards", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                Text("\${member.awardsCount}", style = MaterialTheme.typography.titleSmall, color = if (dark) EmpyrGoldBright else cs.primary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = if (dark) EmpyrGoldBright else cs.primary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("${member.awardsCount}", style = MaterialTheme.typography.titleSmall, color = if (dark) EmpyrGoldBright else cs.primary)
+                }
             }
             Spacer(Modifier.height(14.dp))
             Text("ABOUT", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGold else cs.primary)

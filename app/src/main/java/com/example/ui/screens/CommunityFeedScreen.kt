@@ -70,6 +70,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.ui.draw.clip
@@ -1110,16 +1111,36 @@ fun CommunityFeedScreen(
             var zoomScale by remember(fullScreenImageIndex) { mutableStateOf(1f) }
             var panX by remember(fullScreenImageIndex) { mutableStateOf(0f) }
             var panY by remember(fullScreenImageIndex) { mutableStateOf(0f) }
-            val zoomState = rememberTransformableState { zoomChange, panChange, _ ->
-                zoomScale = (zoomScale * zoomChange).coerceIn(1f, 5f)
-                panX += panChange.x
-                panY += panChange.y
-            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 760.dp)
-                    .background(Color.Transparent, RoundedCornerShape(12.dp)),
+                    .background(Color.Transparent, RoundedCornerShape(12.dp))
+                    .pointerInput(fullScreenImageIndex, fullScreenBitmaps.size) {
+                        var swipeDistanceX = 0f
+                        detectTransformGestures { _, panChange, zoomChange, _ ->
+                            val nextScale = (zoomScale * zoomChange).coerceIn(1f, 5f)
+                            zoomScale = nextScale
+                            if (nextScale > 1f) {
+                                val maxPanX = size.width * (nextScale - 1f) / 2f
+                                val maxPanY = size.height * (nextScale - 1f) / 2f
+                                panX = (panX + panChange.x).coerceIn(-maxPanX, maxPanX)
+                                panY = (panY + panChange.y).coerceIn(-maxPanY, maxPanY)
+                            } else {
+                                zoomScale = 1f
+                                panX = 0f
+                                panY = 0f
+                                swipeDistanceX += panChange.x
+                            }
+                        }
+                        if (zoomScale <= 1f) {
+                            if (swipeDistanceX < -55f && fullScreenImageIndex < fullScreenBitmaps.lastIndex) {
+                                fullScreenImageIndex += 1
+                            } else if (swipeDistanceX > 55f && fullScreenImageIndex > 0) {
+                                fullScreenImageIndex -= 1
+                            }
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 if (bmp != null) {
@@ -1135,7 +1156,6 @@ fun CommunityFeedScreen(
                                 translationX = panX
                                 translationY = panY
                             }
-                            .transformable(zoomState)
                     )
                 }
                 if (fullScreenBitmaps.size > 1) {
