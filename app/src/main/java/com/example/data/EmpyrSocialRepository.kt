@@ -1013,7 +1013,8 @@ class EmpyrSocialRepository(
                     },
                     isPinned = p.optBoolean("isPinned", false),
                     pinnedByUid = cleanOptional(p.optString("pinnedByUid")),
-                    pinnedAt = p.optString("pinnedAt").toTimestampOrNull(),
+                    pinnedAt = p.optString("pinnedAt").toTimestampOrNull()
+                        ?: if (p.optBoolean("isPinned", false)) row.optString("created_at").toTimestampOrNull() else null,
                     createdAt = row.optString("created_at").toTimestampOrNull(),
                     editedAt = row.optString("edited_at").toTimestampOrNull()
                 ))
@@ -1076,16 +1077,29 @@ class EmpyrSocialRepository(
             ).optJSONObject(0)
             val historyVisibleFrom = participant?.optString("history_visible_from")
                 ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            val messageFilters = buildMap {
+                put("conversation_id", "eq.$convId")
+                historyVisibleFrom?.let { put("created_at", "gte.$it") }
+            }
             val rows = client.select(
                 "chat_messages",
-                buildMap {
-                    put("conversation_id", "eq.$convId")
-                    historyVisibleFrom?.let { put("created_at", "gte.$it") }
-                },
+                messageFilters,
                 order = "created_at.desc",
                 limit = 40
             )
-            return parseChatMessageRows(rows, participantNames, uid)
+            // Active pins can point to messages older than the latest 40. Load
+            // pinned rows separately so the header shortcut always reflects the
+            // latest active pin, while RLS and the user's history cutoff still apply.
+            val pinnedRows = client.select(
+                "chat_messages",
+                messageFilters + ("payload->>isPinned" to "eq.true"),
+                order = "created_at.desc",
+                limit = 1000
+            )
+            return (parseChatMessageRows(rows, participantNames, uid) +
+                parseChatMessageRows(pinnedRows, participantNames, uid))
+                .distinctBy { it.id }
+                .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
         }
 
         // Keep chat loading responsive: opening a thread gets 15 seconds;
