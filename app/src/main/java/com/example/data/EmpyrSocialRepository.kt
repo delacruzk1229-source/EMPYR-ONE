@@ -1042,8 +1042,6 @@ class EmpyrSocialRepository(
     }
 
     fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = kotlinx.coroutines.flow.channelFlow {
-        require(requireUserId() == uid) { "Please sign in to view messages." }
-        require(convId.matches(Regex("^[a-zA-Z0-9_-]{1,128}$"))) { "Conversation not found." }
         val client = SupabaseRestClient(auth)
         val realtimeConnected = kotlinx.coroutines.flow.MutableStateFlow(false)
 
@@ -1072,15 +1070,21 @@ class EmpyrSocialRepository(
             return parseChatMessageRows(rows, participantNames)
         }
 
+        suspend fun loadMessagesWithTimeout(): List<ChatMessage> =
+            kotlinx.coroutines.withTimeout(90_000L) { loadMessages() }
+
         var pendingReload: kotlinx.coroutines.Job? = null
         fun scheduleMessageReload() {
             pendingReload?.cancel()
             pendingReload = launch {
                 kotlinx.coroutines.delay(50L)
                 try {
-                    val messages = loadMessages()
+                    val messages = loadMessagesWithTimeout()
                     setMessageLoadError(convId, null)
                     send(messages)
+                } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                    setMessageLoadError(convId, IllegalStateException("Loading messages timed out. Please try again."))
+                    Log.w("EmpyrMessaging", "Realtime message reload timed out", timeout)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -1089,46 +1093,68 @@ class EmpyrSocialRepository(
                 }
             }
         }
-        // Start the realtime subscription immediately so incoming events are not missed
-        // while the initial history request is still in flight.
+
+        // Subscribe immediately, but keep subscription failures isolated from the
+        // initial history load so a Realtime problem cannot cancel the chat screen.
         val realtimeJob = launch {
-            realtimeClient.observeChanges(
-                listOf(
-                    RealtimeSubscription("conversations", "id=eq.$convId"),
-                    RealtimeSubscription("chat_messages", "conversation_id=eq.$convId")
-                )
-            ).collect { signal ->
-                when (signal) {
-                    RealtimeSignal.Connected -> {
-                        realtimeConnected.value = true
-                        scheduleMessageReload()
+            try {
+                realtimeClient.observeChanges(
+                    listOf(
+                        RealtimeSubscription("conversations", "id=eq.$convId"),
+                        RealtimeSubscription("chat_messages", "conversation_id=eq.$convId")
+                    )
+                ).collect { signal ->
+                    when (signal) {
+                        RealtimeSignal.Connected -> {
+                            realtimeConnected.value = true
+                            scheduleMessageReload()
+                        }
+                        RealtimeSignal.Changed -> scheduleMessageReload()
+                        RealtimeSignal.Disconnected -> realtimeConnected.value = false
                     }
-                    RealtimeSignal.Changed -> scheduleMessageReload()
-                    RealtimeSignal.Disconnected -> realtimeConnected.value = false
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("EmpyrMessaging", "Realtime subscription failed; polling will continue", error)
+                realtimeConnected.value = false
             }
         }
+
         val initialLoadJob = launch {
             try {
-                val messages = loadMessages()
+                require(requireUserId() == uid) { "Please sign in to view messages." }
+                require(convId.matches(Regex("^[a-zA-Z0-9_-]{1,128}$"))) { "Conversation not found." }
+                val messages = loadMessagesWithTimeout()
                 setMessageLoadError(convId, null)
                 send(messages)
+            } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                setMessageLoadError(convId, IllegalStateException("Loading messages timed out. Please pull to refresh and try again."))
+                Log.w("EmpyrMessaging", "Initial message load timed out", timeout)
+                send(emptyList())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 setMessageLoadError(convId, error)
                 Log.w("EmpyrMessaging", "Initial message load failed", error)
+                // Emit a terminal initial snapshot even on failure. This flips the
+                // ViewModel's loaded flag so the UI can show the error instead of
+                // spinning forever.
                 send(emptyList())
             }
         }
+
         val fallbackJob = launch {
             while (isActive) {
                 kotlinx.coroutines.delay(15_000L)
                 if (!realtimeConnected.value) {
                     try {
-                        val messages = loadMessages()
+                        val messages = loadMessagesWithTimeout()
                         setMessageLoadError(convId, null)
                         send(messages)
+                    } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                        setMessageLoadError(convId, IllegalStateException("Loading messages timed out. Please try again."))
+                        Log.w("EmpyrMessaging", "Message refresh timed out", timeout)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
@@ -1138,6 +1164,7 @@ class EmpyrSocialRepository(
                 }
             }
         }
+
         try {
             kotlinx.coroutines.awaitCancellation()
         } finally {
@@ -1147,6 +1174,7 @@ class EmpyrSocialRepository(
             pendingReload?.cancel()
         }
     }
+
     suspend fun openOrCreateConversation(
         myUid: String, myScreenName: String, myInitials: String, otherUid: String, otherScreenName: String,
         otherInitials: String, myPhotoData: String? = null, otherPhotoData: String? = null
