@@ -162,7 +162,7 @@ BEGIN
       'MESSAGE',
       false,
       jsonb_build_object(
-        'title', COALESCE(NULLIF(v_payload ->> 'groupName', ''), 'EMPYR CONNECT'),
+        'title', COALESCE(NULLIF(v_payload ->> 'groupName', ''), v_actor_name),
         'body', v_body,
         'targetRoute', 'chat',
         'targetId', p_conversation_id
