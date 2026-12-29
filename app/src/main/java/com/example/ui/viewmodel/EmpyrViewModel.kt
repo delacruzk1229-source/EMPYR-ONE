@@ -212,7 +212,8 @@ class EmpyrViewModel(
                         ?: return@filter true
                     val matchesPreview = server.lastMessage == preview.lastMessage &&
                         server.lastSenderUid == preview.lastSenderUid &&
-                        server.lastMessageAt == preview.lastMessageAt
+                        server.lastMessageAt == preview.lastMessageAt &&
+                        (currentUserId !in server.pinnedFor) == (currentUserId !in preview.pinnedFor)
                     val previewUpdatedAt = preview.updatedAt?.toDate()
                     val serverHasNewerUpdate = previewUpdatedAt != null &&
                         server.updatedAt?.toDate()?.after(previewUpdatedAt) == true
@@ -1132,8 +1133,30 @@ class EmpyrViewModel(
     }
 
     fun setConversationPinned(conv: Conversation, pinned: Boolean) {
-        runAction(if (pinned) "Conversation pinned." else "Conversation unpinned.") {
-            socialRepository.setConversationPinned(conv, pinned)
+        val uid = currentUserId
+        val updatedPinnedFor = (conv.pinnedFor.toMutableSet().apply {
+            if (pinned) add(uid) else remove(uid)
+        }).toList()
+        val optimistic = conv.copy(pinnedFor = updatedPinnedFor)
+        optimisticConversationPreviews.update { it + (conv.id to optimistic) }
+        viewModelScope.launch {
+            try {
+                socialRepository.setConversationPinned(conv, pinned).fold(
+                    onSuccess = {
+                        _statusMessage.tryEmit(if (pinned) "Conversation pinned." else "Conversation unpinned.")
+                    },
+                    onFailure = {
+                        optimisticConversationPreviews.update { it - conv.id }
+                        _statusMessage.tryEmit(friendlyDataSourceMessage(it))
+                    }
+                )
+            } catch (e: CancellationException) {
+                optimisticConversationPreviews.update { it - conv.id }
+                throw e
+            } catch (e: Exception) {
+                optimisticConversationPreviews.update { it - conv.id }
+                _statusMessage.tryEmit(friendlyDataSourceMessage(e))
+            }
         }
     }
 
