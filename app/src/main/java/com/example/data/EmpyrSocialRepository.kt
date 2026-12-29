@@ -973,6 +973,15 @@ class EmpyrSocialRepository(
                 val senderName = cleanOptional(p.optString("senderScreenName"))
                     ?: cleanOptional(participantNames.optString(senderUid))
                     ?: "Member"
+                val createdAt = row.optString("created_at").toTimestampOrNull()
+                val pinnedAt = p.optString("pinnedAt").toTimestampOrNull()
+                    ?: if (p.optBoolean("isPinned", false)) createdAt else null
+                val pinnedAtMillis = pinnedAt?.toDate()?.time
+                val nowMillis = System.currentTimeMillis()
+                val isPinnedAndActive = p.optBoolean("isPinned", false) &&
+                    pinnedAtMillis != null &&
+                    pinnedAtMillis <= nowMillis &&
+                    nowMillis - pinnedAtMillis < 24L * 60L * 60L * 1000L
                 add(ChatMessage(
                     id = row.optString("id"), conversationId = row.optString("conversation_id"),
                     participantUids = participants, senderUid = senderUid,
@@ -1011,11 +1020,10 @@ class EmpyrSocialRepository(
                             }
                         }
                     },
-                    isPinned = p.optBoolean("isPinned", false),
-                    pinnedByUid = cleanOptional(p.optString("pinnedByUid")),
-                    pinnedAt = p.optString("pinnedAt").toTimestampOrNull()
-                        ?: if (p.optBoolean("isPinned", false)) row.optString("created_at").toTimestampOrNull() else null,
-                    createdAt = row.optString("created_at").toTimestampOrNull(),
+                    isPinned = isPinnedAndActive,
+                    pinnedByUid = cleanOptional(p.optString("pinnedByUid")).takeIf { isPinnedAndActive },
+                    pinnedAt = pinnedAt,
+                    createdAt = createdAt,
                     editedAt = row.optString("edited_at").toTimestampOrNull()
                 ))
             }
