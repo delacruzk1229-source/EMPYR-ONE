@@ -640,8 +640,11 @@ fun ChatDetailScreen(
     val headerTitle = rawHeaderTitle.takeIf {
         it.isNotBlank() && !it.equals("null", ignoreCase = true)
     } ?: if (isGroupConversation) "Group Chat" else "Member"
+    val liveReceiptConversation by observeConversation(conversation.id)
+        .collectAsStateWithLifecycle(initialValue = null)
+    val receiptConversation = liveReceiptConversation ?: conversation
     val headerSubtitle = when {
-        isGroupConversation -> "${conversation.participantUids.size} members • Group chat"
+        isGroupConversation -> "${receiptConversation.participantUids.size} members • Group chat"
         isSelfConversation -> "Your private space"
         else -> "Private conversation"
     }
@@ -664,9 +667,6 @@ fun ChatDetailScreen(
     }
     val messagesLoaded by observeMessagesLoaded(conversation.id)
         .collectAsStateWithLifecycle(initialValue = false)
-    val liveReceiptConversation by observeConversation(conversation.id)
-        .collectAsStateWithLifecycle(initialValue = null)
-    val receiptConversation = liveReceiptConversation ?: conversation
     val messages by observeMessages(conversation.id)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val deletingInProgress by isDeletingMessage.collectAsStateWithLifecycle(initialValue = false)
@@ -1400,6 +1400,7 @@ fun ChatDetailScreen(
                         .background(Color.Transparent)
                         .pointerInput(viewingImageIndex, viewingImageGroup) {
                             var swipeDistanceX = 0f
+                            var swipeTriggered = false
                             detectTransformGestures { _, panChange, zoomChange, _ ->
                                 val nextScale = (zoomScale * zoomChange).coerceIn(1f, 5f)
                                 zoomScale = nextScale
@@ -1408,15 +1409,21 @@ fun ChatDetailScreen(
                                     val maxPanY = size.height * (nextScale - 1f) / 2f
                                     panX = (panX + panChange.x).coerceIn(-maxPanX, maxPanX)
                                     panY = (panY + panChange.y).coerceIn(-maxPanY, maxPanY)
+                                    swipeDistanceX = 0f
                                 } else {
                                     panX = 0f
                                     panY = 0f
-                                    swipeDistanceX += panChange.x
+                                    if (kotlin.math.abs(zoomChange - 1f) < 0.015f) {
+                                        swipeDistanceX += panChange.x
+                                        if (!swipeTriggered && swipeDistanceX < -72f && viewingImageIndex < viewingImageGroup.lastIndex) {
+                                            viewingImageIndex += 1
+                                            swipeTriggered = true
+                                        } else if (!swipeTriggered && swipeDistanceX > 72f && viewingImageIndex > 0) {
+                                            viewingImageIndex -= 1
+                                            swipeTriggered = true
+                                        }
+                                    }
                                 }
-                            }
-                            if (zoomScale <= 1f) {
-                                if (swipeDistanceX < -45f && viewingImageIndex < viewingImageGroup.lastIndex) viewingImageIndex += 1
-                                else if (swipeDistanceX > 45f && viewingImageIndex > 0) viewingImageIndex -= 1
                             }
                         },
                     contentAlignment = Alignment.Center
