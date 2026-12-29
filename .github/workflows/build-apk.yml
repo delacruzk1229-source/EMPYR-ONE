@@ -33,6 +33,29 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Restore exact Chisper notification sound
+        if: github.ref == 'refs/heads/release-candidate'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/res/raw
+          if [ ! -f app/src/main/res/raw/notification_two_tone_vibraphone.wav ]; then
+            curl --fail --silent --show-error --location --retry 3 \
+              "https://v3b.fal.media/files/b/0ab85092/jdl8J3JkjkBBsUwBVKJGF_notification-two-tone-vibraphone.wav" \
+              -o app/src/main/res/raw/notification_two_tone_vibraphone.wav
+            echo "41b6cf1fd81463eda8343fcfef08ca5c2f1d9bfd2a264f7575c3e41ae84426dc  app/src/main/res/raw/notification_two_tone_vibraphone.wav" | sha256sum --check
+            file app/src/main/res/raw/notification_two_tone_vibraphone.wav
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add app/src/main/res/raw/notification_two_tone_vibraphone.wav
+            git commit -m "Add supplied Chisper notification sound"
+            git push origin HEAD:${GITHUB_REF_NAME}
+          else
+            echo "Exact Chisper notification sound already versioned in the repository."
+          fi
+
+
       - name: Restore exact EMPYR CONNECT launcher artwork from Google Drive
         if: github.ref == 'refs/heads/supabase-android-migration' || github.ref == 'refs/heads/release-candidate'
         run: |
