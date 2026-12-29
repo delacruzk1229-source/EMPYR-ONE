@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -27,8 +29,8 @@ import com.google.firebase.messaging.FirebaseMessaging
 import java.security.MessageDigest
 
 object EmpyrNotificationHelper {
-    const val CHANNEL_GENERAL = "empyr_general_v2"
-    const val CHANNEL_MESSAGES = "empyr_messages_v2"
+    const val CHANNEL_GENERAL = "empyr_general_v3"
+    const val CHANNEL_MESSAGES = "empyr_messages_v3"
     private const val TAG = "EmpyrNotifications"
 
     fun ensureChannels(context: Context) {
@@ -38,8 +40,15 @@ object EmpyrNotificationHelper {
                 CHANNEL_GENERAL,
                 "EMPYR Updates & Announcements",
                 NotificationManager.IMPORTANCE_HIGH
-            ).apply {
+            .apply {
                 description = "Official EMPYR INTERNATIONAL announcements, events, and membership alerts."
+                setSound(
+                    Uri.parse("android.resource://${context.packageName}/${R.raw.notification_two_tone_vibraphone}"),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
             }
             val messages = NotificationChannel(
                 CHANNEL_MESSAGES,
@@ -47,6 +56,13 @@ object EmpyrNotificationHelper {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Direct messages and group chat alerts from approved members."
+                setSound(
+                    Uri.parse("android.resource://${context.packageName}/${R.raw.notification_two_tone_vibraphone}"),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
             }
             manager.createNotificationChannel(general)
             manager.createNotificationChannel(messages)
