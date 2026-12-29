@@ -48,16 +48,35 @@ class SharedMessagingRepository(
     fun observeConversations(uid: String): Flow<List<Conversation>> = flow {
         require(uid.isNotBlank()) { "A signed-in member is required." }
         while (true) {
+            // Deletion is stored on each conversation_participants row, never inferred
+            // from the legacy shared payload.deletedFor array.
+            val deletedConversationIds = requestJson(
+                path = "conversation_participants",
+                query = mapOf(
+                    "select" to "conversation_id,deleted_for",
+                    "user_id" to "eq.$uid",
+                ),
+            ).asArray().mapNotNull { item ->
+                val participant = item.asObjectOrNull() ?: return@mapNotNull null
+                participant.string("conversation_id")
+                    ?.takeIf { participant.boolean("deleted_for") == true }
+            }.toSet()
+            val conversations = requestJson(
+                path = "conversations",
+                query = mapOf(
+                    "select" to "*",
+                    "payload->participantUids" to "cs.{$uid}",
+                    "order" to "updated_at.desc",
+                ),
+            ).asArray().mapNotNull { item ->
+                item.asObjectOrNull()?.let(::toConversation)?.let { conversation ->
+                    conversation.copy(
+                        deletedFor = if (conversation.id in deletedConversationIds) listOf(uid) else emptyList()
+                    )
+                }
+            }
             emit(
-                requestJson(
-                    path = "conversations",
-                    query = mapOf(
-                        "select" to "*",
-                        "payload->participantUids" to "cs.{$uid}",
-                        "order" to "updated_at.desc",
-                    ),
-                ).asArray().mapNotNull { it.asObjectOrNull()?.let(::toConversation) }
-                    .filter { uid !in it.deletedFor }
+                conversations.filter { uid !in it.deletedFor }
                     .sortedByDescending { it.lastMessageAtEpochMillis ?: it.updatedAtEpochMillis ?: it.createdAtEpochMillis ?: 0L }
             )
             delay(POLL_INTERVAL_MS)
