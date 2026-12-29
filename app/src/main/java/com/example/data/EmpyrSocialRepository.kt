@@ -403,6 +403,7 @@ class EmpyrSocialRepository(
                             isLikedByCurrentUser = row.optString("id") in likedPostIds,
                             commentsCount = payload.optLong("commentsCount", 0L),
                             viewsCount = payload.optLong("viewsCount", 0L),
+                            reactions = payload.optJSONObject("reactions").toStringMap(),
                             status = row.optString("status", "PUBLISHED"),
                             createdAt = row.optString("created_at").toTimestampOrNull(),
                             updatedAt = row.optString("updated_at").toTimestampOrNull()
@@ -567,6 +568,27 @@ class EmpyrSocialRepository(
             Result.failure(e)
         }
     }
+    suspend fun toggleCommunityPostReaction(postId: String, emoji: String): Result<Unit> =
+        toggleCommunityReaction("toggle_empyr_community_post_reaction", "p_post_id", postId, emoji)
+
+    suspend fun toggleCommunityCommentReaction(commentId: String, emoji: String): Result<Unit> =
+        toggleCommunityReaction("toggle_empyr_community_comment_reaction", "p_comment_id", commentId, emoji)
+
+    private suspend fun toggleCommunityReaction(functionName: String, idParameter: String, itemId: String, emoji: String): Result<Unit> {
+        requireUserId()
+        if (itemId.isBlank() || emoji.isBlank() || emoji.length > 64 || emoji.any { it.isWhitespace() }) {
+            return Result.failure(IllegalArgumentException("Please choose a valid emoji reaction."))
+        }
+        return try {
+            SupabaseRestClient(auth).rpc(
+                functionName,
+                JSONObject().put(idParameter, itemId).put("p_emoji", emoji)
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Result.failure(e) }
+    }
+
     suspend fun toggleLike(post: CommunityPost): Result<Boolean> {
         requireUserId()
         return try {
@@ -609,6 +631,7 @@ class EmpyrSocialRepository(
                             authorInitials = payload.optString("authorInitials", "EM"),
                             authorPhotoData = payload.optString("authorPhotoData").takeIf { it.isNotBlank() },
                             body = payload.optString("body"),
+                            reactions = payload.optJSONObject("reactions").toStringMap(),
                             createdAt = row.optString("created_at").toTimestampOrNull()
                                 ?: payload.optString("createdAt").takeIf { it.isNotBlank() }?.toTimestampOrNull()
                         )
@@ -678,6 +701,18 @@ class EmpyrSocialRepository(
             Result.success(Unit)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { Result.failure(e) }
+    }
+
+    private fun JSONObject?.toStringMap(): Map<String, String> {
+        val source = this ?: JSONObject()
+        return buildMap {
+            val keys = source.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = source.optString(key)
+                if (key.isNotBlank() && value.isNotBlank() && !value.equals("null", ignoreCase = true)) put(key, value)
+            }
+        }
     }
 
     // --- PRIVATE MESSAGING (APPROVED MEMBERS ONLY; ENFORCED BY RULES) ---
