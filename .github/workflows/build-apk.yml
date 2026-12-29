@@ -19,6 +19,7 @@ on:
       - empyr-ui-polish-20261227
       - supabase-android-migration
       - release-candidate
+      - messaging-rebuild-audit
   workflow_dispatch:
 
 permissions:
