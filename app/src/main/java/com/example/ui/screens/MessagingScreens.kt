@@ -787,6 +787,25 @@ fun ChatDetailScreen(
             .distinctBy { it.id }
             .sortedBy { it.createdAt?.toDate()?.time ?: Long.MIN_VALUE }
     }
+
+    var pinExpiryTick by remember(conversation.id) { mutableStateOf(System.currentTimeMillis()) }
+    val activePinnedMessages = remember(allMessages, pinExpiryTick) {
+        allMessages.filter { message ->
+            val pinnedAtMillis = message.pinnedAt?.toDate()?.time
+            message.isPinned && pinnedAtMillis != null &&
+                pinExpiryTick - pinnedAtMillis < 24L * 60L * 60L * 1000L &&
+                pinExpiryTick >= pinnedAtMillis
+        }.sortedByDescending { it.pinnedAt?.toDate()?.time ?: 0L }
+    }
+    val latestPinnedMessage = activePinnedMessages.firstOrNull()
+    LaunchedEffect(allMessages, pinExpiryTick) {
+        val nextExpiry = activePinnedMessages.minOfOrNull {
+            (it.pinnedAt?.toDate()?.time ?: pinExpiryTick) + 24L * 60L * 60L * 1000L
+        } ?: return@LaunchedEffect
+        val waitMillis = (nextExpiry - System.currentTimeMillis()).coerceAtLeast(1L)
+        kotlinx.coroutines.delay(waitMillis)
+        pinExpiryTick = System.currentTimeMillis()
+    }
     val visibleMessages = remember(allMessages) {
         val firstVisibleImageByGroup = allMessages
             .filter { !it.imageGroupId.isNullOrBlank() && !it.imageBase64.isNullOrBlank() }
@@ -969,6 +988,35 @@ fun ChatDetailScreen(
                 }
             }
         )
+
+        latestPinnedMessage?.let { pinned ->
+            val pinnedByName = if (pinned.pinnedByUid == currentUserId) {
+                "You"
+            } else {
+                receiptConversation.participantNames[pinned.pinnedByUid].orEmpty().ifBlank { "A member" }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.surface)
+                    .clickable { pendingReplyScrollTarget = pinned.id }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    Icons.Default.PushPin,
+                    contentDescription = "Pinned message",
+                    tint = if (dark) EmpyrGoldBright else cs.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("Pinned message", style = MaterialTheme.typography.labelMedium, color = if (dark) EmpyrGoldBright else cs.primary)
+                    Text("$pinnedByName pinned a message", style = MaterialTheme.typography.bodySmall, color = cs.onSurface, maxLines = 1)
+                }
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Go to pinned message", tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            }
+        }
 
         if (isGroupConversation && canManageThisGroup) {
             Row(
@@ -1918,7 +1966,7 @@ fun ChatDetailScreen(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                listOf("👍", "❤️", "😂", "😮", "😢", "🙏").forEach { emoji ->
+                                listOf("❤️", "😂", "😮", "😢", "👍", "👎").forEach { emoji ->
                                     Box(
                                         modifier = Modifier.size(38.dp).clickable {
                                             chooseMessageReaction(actionMessage, emoji)
