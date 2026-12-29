@@ -790,15 +790,35 @@ fun CommunityFeedScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurface
                             )
-                            if (c.reactions.isNotEmpty()) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.combinedClickable(
+                                    enabled = isApprovedMember,
+                                    onClick = { reactionPeople = "❤️" to c.reactions.filterValues { it == "❤️" }.keys.toList() },
+                                    onLongClick = { reactingTarget = "comment" to c.id },
+                                    onDoubleClick = {
+                                        c.reactions[currentUserId]?.let { toggleCommentReaction(c, it) }
+                                    }
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (c.reactions.isEmpty()) {
+                                    Text("❤️ 0", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                                } else {
                                     c.reactions.values.groupingBy { it }.eachCount().forEach { (emoji, count) ->
                                         Text(
                                             "$emoji  $count",
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(18.dp))
                                                 .background(if (c.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
-                                                .combinedClickable(enabled = isApprovedMember, onClick = { toggleCommentReaction(c, emoji) }, onLongClick = { reactionPeople = emoji to c.reactions.filterValues { it == emoji }.keys.toList() })
+                                                .combinedClickable(
+                                                    enabled = isApprovedMember,
+                                                    onClick = { reactionPeople = emoji to c.reactions.filterValues { it == emoji }.keys.toList() },
+                                                    onLongClick = { reactingTarget = "comment" to c.id },
+                                                    onDoubleClick = {
+                                                        if (c.reactions[currentUserId] == emoji) toggleCommentReaction(c, emoji)
+                                                    }
+                                                )
                                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
                                             color = cs.onSurface
@@ -1252,7 +1272,14 @@ private fun CommunityPostCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(if (post.reactions[currentUserId] == emoji) cs.primary.copy(alpha = 0.18f) else cs.surfaceVariant.copy(alpha = 0.65f))
-                                .combinedClickable(enabled = canInteract, onClick = { onDismissQuickReactions(); onReact(emoji) }, onLongClick = { onShowReactionPeople(emoji, post.reactions.filterValues { it == emoji }.keys.toList()) })
+                                .combinedClickable(
+                                    enabled = canInteract,
+                                    onClick = { onDismissQuickReactions(); onShowReactionPeople(emoji, post.reactions.filterValues { it == emoji }.keys.toList()) },
+                                    onLongClick = onOpenReactionPicker,
+                                    onDoubleClick = {
+                                        if (post.reactions[currentUserId] == emoji) onReact(emoji)
+                                    }
+                                )
                                 .padding(horizontal = 9.dp, vertical = 5.dp),
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
                             color = cs.onSurface
@@ -1285,8 +1312,11 @@ private fun CommunityPostCard(
                         .clip(RoundedCornerShape(8.dp))
                         .combinedClickable(
                             enabled = canInteract && !isLikePending,
-                            onClick = onLike,
-                            onLongClick = onLongPressReaction
+                            onClick = { onShowReactionPeople("❤️", post.reactions.filterValues { it == "❤️" }.keys.toList()) },
+                            onLongClick = onLongPressReaction,
+                            onDoubleClick = {
+                                if (post.reactions[currentUserId] == "❤️") onLike()
+                            }
                         )
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 ) {
@@ -1339,7 +1369,7 @@ private fun CommunityReactionPeopleDialog(emoji: String, userIds: List<String>, 
         Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = cs.surface, tonalElevation = 8.dp) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("$emoji  Reactions", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                if (people.isEmpty()) Text("No reactions to show yet.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                if (people.isEmpty()) Text("No reactions yet.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 people.forEach { (_, member) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MemberAvatarBadge(initials = member?.avatarInitials ?: "EM", photoData = member?.photoData, size = 38.dp)

@@ -1299,8 +1299,11 @@ fun ChatDetailScreen(
                                         val reactedByMe = currentUserId in users
                                         Surface(
                                             modifier = Modifier.padding(end = 4.dp).combinedClickable(
-                                                onClick = { chooseMessageReaction(msg, emoji) },
-                                                onLongClick = { reactionPeopleMessage = emoji to users }
+                                                onClick = { reactionPeopleMessage = emoji to users },
+                                                onLongClick = { reactingMessage = msg; showAllReactionEmoji = false },
+                                                onDoubleClick = {
+                                                    if (reactedByMe) chooseMessageReaction(msg, emoji)
+                                                }
                                             ),
                                             shape = RoundedCornerShape(50),
                                             color = if (reactedByMe) EmpyrGold.copy(alpha = 0.22f) else cs.surfaceVariant,
@@ -1882,7 +1885,7 @@ private fun ChatReactionPeopleDialog(
         Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = cs.surface, tonalElevation = 8.dp) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("$emoji  Reactions", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                if (people.isEmpty()) Text("No reactions to show yet.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                if (people.isEmpty()) Text("No reactions yet.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 people.forEach { (uid, member) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MemberAvatarBadge(
