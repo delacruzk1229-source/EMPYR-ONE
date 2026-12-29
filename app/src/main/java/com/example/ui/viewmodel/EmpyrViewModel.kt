@@ -887,7 +887,12 @@ class EmpyrViewModel(
         socialRepository.fetchOlderMessages(currentUserId, conversationId, beforeCreatedAt)
 
     fun markConversationRead(conv: Conversation) {
-        viewModelScope.launch { socialRepository.markConversationRead(conv) }
+        val latestMessageAt = cachedChatMessages.value[conv.id]
+            ?.lastOrNull()?.createdAt
+            ?: conv.lastMessageAt
+        viewModelScope.launch {
+            socialRepository.markConversationRead(conv, latestMessageAt)
+        }
     }
 
     fun sendMessage(conv: Conversation, body: String) {
