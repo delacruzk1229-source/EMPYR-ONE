@@ -949,7 +949,7 @@ class EmpyrSocialRepository(
             pendingReload?.cancel()
         }
     }
-    private fun parseChatMessageRows(rows: org.json.JSONArray, participantNames: JSONObject): List<ChatMessage> {
+    private fun parseChatMessageRows(rows: org.json.JSONArray, participantNames: JSONObject, currentUserUid: String = ""): List<ChatMessage> {
         fun cleanOptional(value: String): String? =
             value.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
         return buildList {
@@ -969,7 +969,13 @@ class EmpyrSocialRepository(
                 add(ChatMessage(
                     id = row.optString("id"), conversationId = row.optString("conversation_id"),
                     participantUids = participants, senderUid = senderUid,
-                    senderScreenName = senderName, body = row.optString("body"),
+                    senderScreenName = senderName,
+                    body = p.optJSONObject("displayTextByUid")
+                        ?.optString(currentUserUid)
+                        ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                        ?: row.optString("body"),
+                    isSystemEvent = p.optString("messageType").equals("SYSTEM", ignoreCase = true),
+                    systemEventType = cleanOptional(p.optString("systemEventType")),
                     imageBase64 = cleanOptional(p.optString("imageBase64")),
                     imageGroupId = cleanOptional(p.optString("imageGroupId")),
                     replyToMessageId = cleanOptional(p.optString("replyToMessageId")),
@@ -1042,7 +1048,7 @@ class EmpyrSocialRepository(
             order = "created_at.desc",
             limit = 100
         )
-        return parseChatMessageRows(rows, participantNames)
+        return parseChatMessageRows(rows, participantNames, uid)
     }
 
     fun observeMessages(uid: String, convId: String): Flow<List<ChatMessage>> = kotlinx.coroutines.flow.channelFlow {
