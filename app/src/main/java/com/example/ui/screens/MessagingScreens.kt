@@ -201,7 +201,8 @@ fun MessagingInboxScreen(
     onPin: (Conversation, Boolean) -> Unit = { _, _ -> },
     onMarkRead: (Conversation) -> Unit = {},
     onBack: () -> Unit,
-    showBackButton: Boolean = true
+    showBackButton: Boolean = true,
+    canCreateGroup: Boolean = false
 ) {
     if (showBackButton) {
         BackHandler(onBack = onBack)
