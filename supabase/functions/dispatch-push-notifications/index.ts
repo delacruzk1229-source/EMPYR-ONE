@@ -107,9 +107,35 @@ async function fetchSourceRow(table: string, id: string, select: string): Promis
 }
 
 async function resolveNavigation(item: Record<string, unknown>): Promise<{ route: string; target_id: string } | null> {
-  const type = String(item.notification_type || "");
-  const table = String(item.source_table || "");
-  const sourceId = String(item.source_id || "");
+  const type = String(item.notification_type || "").trim().toLowerCase();
+  const table = String(item.source_table || "").trim();
+  const sourceId = String(item.source_id || "").trim();
+
+  // User-notification rows carry their own destination. Normalize chat routes to
+  // the deep-link route accepted by MainActivity, including legacy chat/<id> values.
+  if (table === "user_notifications") {
+    const row = await fetchSourceRow(table, sourceId, "payload");
+    const payload = row?.payload && typeof row.payload === "object"
+      ? row.payload as Record<string, unknown>
+      : {};
+    const rawRoute = String(payload.targetRoute || "").trim().replace(/^\\/+|\\/+$/g, "");
+    const payloadTarget = String(payload.targetId || "").trim();
+    const routeParts = rawRoute.split("/", 2);
+    const routeName = String(routeParts[0] || "").toLowerCase();
+    const routeTarget = String(routeParts[1] || "").split("?")[0];
+    const targetId = payloadTarget || routeTarget;
+    if ((routeName === "chat" || routeName === "message") && targetId) {
+      return { route: "message", target_id: targetId };
+    }
+    if ((routeName === "feed_post" || routeName === "post") && targetId) {
+      return { route: "feed_post", target_id: targetId };
+    }
+    if ((routeName === "announcements" || routeName === "announcement") && targetId) {
+      return { route: "announcements", target_id: targetId };
+    }
+    return null;
+  }
+
   if (type === "message" && table === "chat_messages") {
     const row = await fetchSourceRow(table, sourceId, "conversation_id");
     const conversationId = String(row?.conversation_id || "");
