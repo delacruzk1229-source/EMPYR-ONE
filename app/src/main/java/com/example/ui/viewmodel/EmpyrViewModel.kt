@@ -1138,7 +1138,7 @@ class EmpyrViewModel(
             if (pinned) add(uid) else remove(uid)
         }).toList()
         val optimistic = conv.copy(pinnedFor = updatedPinnedFor)
-        optimisticConversationPreviews.update { it + (conv.id to optimistic) }
+        optimisticConversationPreviews.value = optimisticConversationPreviews.value + (conv.id to optimistic)
         viewModelScope.launch {
             try {
                 socialRepository.setConversationPinned(conv, pinned).fold(
@@ -1146,7 +1146,7 @@ class EmpyrViewModel(
                         _statusMessage.tryEmit(if (pinned) "Conversation pinned." else "Conversation unpinned.")
                     },
                     onFailure = {
-                        optimisticConversationPreviews.update { it - conv.id }
+                        optimisticConversationPreviews.value = optimisticConversationPreviews.value - conv.id
                         _statusMessage.tryEmit(friendlyDataSourceMessage(it))
                     }
                 )
