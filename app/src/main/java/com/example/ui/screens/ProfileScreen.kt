@@ -149,6 +149,7 @@ fun ProfileScreen(
     var photoUploadProgress by remember { mutableStateOf(0) }
     var hasPhotoOverride by remember { mutableStateOf(false) }
     var displayedPhotoData by remember { mutableStateOf<String?>(null) }
+    var photoDataBeforeOverride by remember { mutableStateOf<String?>(null) }
     var showFullNameWarning by remember { mutableStateOf(false) }
     var cropPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var cropZoom by remember { mutableStateOf(1f) }
@@ -167,8 +168,15 @@ fun ProfileScreen(
     }
 
     val profile = (profileState as? UiState.Success)?.data
-    if (profile != null && hasPhotoOverride && profile.photoData == displayedPhotoData) {
+    // Keep the optimistic photo state until a server snapshot reflects this
+    // specific update. An older snapshot may already contain null (for deletion)
+    // or the previous URL, so matching the displayed value alone is not enough.
+    if (profile != null && hasPhotoOverride &&
+        profile.photoData == displayedPhotoData &&
+        profile.photoData != photoDataBeforeOverride
+    ) {
         hasPhotoOverride = false
+        photoDataBeforeOverride = null
     }
     val currentPhotoData = if (hasPhotoOverride) displayedPhotoData else profile?.photoData
     val activeRegs = (registrationsState as? UiState.Success)?.data.orEmpty()
@@ -270,8 +278,9 @@ fun ProfileScreen(
                                                                     uploadingPhoto = false
                                                                     deletingPhoto = false
                                                                     if (success) {
-                                                                        hasPhotoOverride = true
+                                                                        photoDataBeforeOverride = profile.photoData
                                                                         displayedPhotoData = null
+                                                                        hasPhotoOverride = true
                                                                         photoUploadProgress = 100
                                                                         onRefresh()
                                                                     } else photoUploadProgress = 0
@@ -657,8 +666,9 @@ fun ProfileScreen(
                                 uploadingPhoto = false
                                 deletingPhoto = false
                                 if (success) {
-                                    hasPhotoOverride = true
+                                    photoDataBeforeOverride = profile.photoData
                                     displayedPhotoData = encoded
+                                    hasPhotoOverride = true
                                     photoUploadProgress = 100
                                     onRefresh()
                                 } else photoUploadProgress = 0
