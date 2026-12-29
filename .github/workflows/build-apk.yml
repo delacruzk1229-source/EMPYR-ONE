@@ -237,10 +237,39 @@ jobs:
             gradle :app:testDebugUnitTest --no-daemon --no-configuration-cache
           fi
 
+      - name: Determine monotonic in-app update version
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST_URL="https://github.com/delacruzk1229-source/EMPYR-ONE/releases/download/latest/update.json"
+          CURRENT_VERSION=0
+          if PUBLISHED_MANIFEST="$(curl --fail --silent --show-error --location --retry 2 "${MANIFEST_URL}?version-check=$(date +%s%N)")"; then
+            CURRENT_VERSION="$(printf '%s' "$PUBLISHED_MANIFEST" | jq -er '.versionCode | numbers')"
+          elif [ "$GITHUB_REF" = "refs/heads/supabase-android-migration" ] || [ "$GITHUB_REF" = "refs/heads/release-candidate" ]; then
+            echo "::error::Cannot read the currently published update manifest; refusing to publish an APK with an unverified version."
+            exit 1
+          else
+            echo "Published manifest unavailable; audit-only build will use the workflow run number."
+          fi
+
+          NEXT_VERSION=$((CURRENT_VERSION + 1))
+          APP_VERSION_CODE="$GITHUB_RUN_NUMBER"
+          if [ "$APP_VERSION_CODE" -lt "$NEXT_VERSION" ]; then
+            APP_VERSION_CODE="$NEXT_VERSION"
+          fi
+          APP_VERSION_NAME="1.0.$APP_VERSION_CODE"
+          echo "APP_VERSION_CODE=$APP_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=$APP_VERSION_NAME" >> "$GITHUB_ENV"
+          echo "Installed app baseline supplied by release manifest: $CURRENT_VERSION"
+          echo "This APK will use versionCode=$APP_VERSION_CODE and versionName=$APP_VERSION_NAME"
+          {
+            echo "### In-app updater version"
+            echo "- Published baseline: $CURRENT_VERSION"
+            echo "- Candidate APK versionCode: $APP_VERSION_CODE"
+            echo "- Candidate APK versionName: $APP_VERSION_NAME"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build EMPYR CONNECT APK
-        env:
-          APP_VERSION_CODE: ${{ github.run_number }}
-          APP_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
@@ -258,9 +287,6 @@ jobs:
           ls -lh EMPYR-CONNECT.apk
 
       - name: Generate in-app update manifest
-        env:
-          APP_VERSION_CODE: ${{ github.run_number }}
-          APP_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           APK_SHA256=$(sha256sum EMPYR-CONNECT.apk | awk '{print $1}')
           cat > update.json <<EOF
