@@ -228,10 +228,13 @@ class EmpyrViewModel(
                         membershipMatches &&
                         (currentUserId !in server.pinnedFor) == (currentUserId !in preview.pinnedFor) &&
                         (currentUserId in server.archivedFor) == (currentUserId in preview.archivedFor)
-                    val previewUpdatedAt = preview.updatedAt?.toDate()
-                    val serverHasNewerUpdate = previewUpdatedAt != null &&
-                        server.updatedAt?.toDate()?.after(previewUpdatedAt) == true
-                    !matchesPreview && (!serverHasNewerUpdate || !membershipMatches)
+                    val previewMessageAt = preview.lastMessageAt?.toDate()
+                    val serverHasNewerMessage = previewMessageAt != null &&
+                        server.lastMessageAt?.toDate()?.after(previewMessageAt) == true
+                    // Do not discard a just-sent/deleted preview merely because an
+                    // unrelated conversation update has a newer updated_at timestamp.
+                    // Only a matching message snapshot or a genuinely newer message wins.
+                    !matchesPreview && (!serverHasNewerMessage || !membershipMatches)
                 }
                 if (remaining != overrides) optimisticConversationPreviews.value = remaining
             }
@@ -1036,15 +1039,27 @@ class EmpyrViewModel(
 
     fun sendMessage(conv: Conversation, body: String) {
         viewModelScope.launch {
-            socialRepository.sendMessage(conv, currentMemberName(), body)
-                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+            val clean = body.trim()
+            if (clean.isEmpty()) return@launch
+            val previous = optimisticConversationPreviews.value[conv.id]
+            updateOptimisticConversationPreview(conv, clean)
+            socialRepository.sendMessage(conv, currentMemberName(), clean)
+                .onFailure {
+                    restoreOptimisticConversationPreview(conv.id, previous)
+                    _statusMessage.tryEmit(friendlyDataSourceMessage(it))
+                }
         }
     }
 
     fun sendImageMessage(conv: Conversation, imageBase64: String) {
         viewModelScope.launch {
+            val previous = optimisticConversationPreviews.value[conv.id]
+            updateOptimisticConversationPreview(conv, "Photo")
             socialRepository.sendImageMessage(conv, currentMemberName(), imageBase64)
-                .onFailure { _statusMessage.tryEmit(friendlyDataSourceMessage(it)) }
+                .onFailure {
+                    restoreOptimisticConversationPreview(conv.id, previous)
+                    _statusMessage.tryEmit(friendlyDataSourceMessage(it))
+                }
         }
     }
 
@@ -1256,6 +1271,7 @@ class EmpyrViewModel(
             put(conv.id, get(conv.id).orEmpty() + message.id)
         }
 
+        val previousPreview = optimisticConversationPreviews.value[conv.id]
         if (isLatestMessage) {
             val latest = remainingMessages.lastOrNull()
             val latestImageGroupId = latest?.imageGroupId
@@ -1295,9 +1311,7 @@ class EmpyrViewModel(
                         if (remaining.isEmpty()) remove(conv.id) else put(conv.id, remaining)
                     }
                     if (isLatestMessage) {
-                        optimisticConversationPreviews.value = optimisticConversationPreviews.value.toMutableMap().apply {
-                            remove(conv.id)
-                        }
+                        restoreOptimisticConversationPreview(conv.id, previousPreview)
                     }
                     _statusMessage.tryEmit(friendlyDataSourceMessage(result.exceptionOrNull()!!))
                 } else {
