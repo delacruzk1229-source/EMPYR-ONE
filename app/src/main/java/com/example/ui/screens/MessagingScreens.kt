@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1372,7 +1373,7 @@ fun ChatDetailScreen(
                                     }
                                     if (showSeenReceipt && isGroupConversation) {
                                         Row(
-                                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                            modifier = Modifier.weight(1f).wrapContentWidth(Alignment.End, unbounded = true),
                                             horizontalArrangement = Arrangement.End,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
