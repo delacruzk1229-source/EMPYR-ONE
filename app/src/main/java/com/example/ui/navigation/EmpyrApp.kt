@@ -897,6 +897,32 @@ private fun AuthenticatedEmpyrShell(
                                 isRefreshing = isRefreshing,
                                 onRefresh = viewModel::triggerRefresh,
                                 onMarkRead = viewModel::markNotificationRead,
+                                onOpenNotification = { notification ->
+                                    val route = notification.targetRoute.trim().trim('/')
+                                    val target = notification.targetId.trim()
+                                    val routeParts = route.split('/', limit = 2)
+                                    val routeName = routeParts.firstOrNull()?.lowercase().orEmpty()
+                                    val routeTarget = routeParts.getOrNull(1)?.substringBefore('?').orEmpty()
+                                        .ifBlank { target }
+                                    when (routeName) {
+                                        "chat", "message" -> if (routeTarget.isNotBlank()) {
+                                            navController.navigate(EmpyrRoutes.chat(routeTarget)) {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                        "feed_post", "post" -> if (routeTarget.isNotBlank()) {
+                                            feedOpenPostId = routeTarget
+                                            if (currentRouteRef != EmpyrRoutes.MAIN) {
+                                                val returned = navController.popBackStack(EmpyrRoutes.MAIN, inclusive = false)
+                                                if (!returned) navController.navigate(EmpyrRoutes.MAIN) { launchSingleTop = true }
+                                            }
+                                            shellScope.launch { pagerState.scrollToPage(3) }
+                                        }
+                                        "announcements", "announcement" -> navController.navigate(EmpyrRoutes.ANNOUNCEMENTS) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
                                 onUpdatePreferences = viewModel::savePreferences,
                                 onBack = { navController.popBackStack() }
                             )

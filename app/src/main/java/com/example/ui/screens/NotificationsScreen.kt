@@ -41,6 +41,7 @@ fun NotificationsScreen(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onMarkRead: (String) -> Unit,
+    onOpenNotification: (EmpyrNotification) -> Unit,
     onUpdatePreferences: (UserPreferences) -> Unit,
     onBack: () -> Unit
 ) {
@@ -107,7 +108,10 @@ fun NotificationsScreen(
                     items(items, key = { it.id }) { n ->
                         EmpyrSurfaceCard(
                             featured = !n.read,
-                            onClick = { if (!n.read) onMarkRead(n.id) }
+                            onClick = {
+                                onOpenNotification(n)
+                                if (!n.read) onMarkRead(n.id)
+                            }
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(

@@ -1456,6 +1456,10 @@ class EmpyrSocialRepository(
                             body = payload.optString("body"),
                             category = row.optString("category", "SYSTEM"),
                             targetRoute = payload.optString("targetRoute", "dashboard"),
+                            targetId = payload.optString(
+                                "targetId",
+                                payload.optString("target_id", row.optString("source_id", ""))
+                            ),
                             read = row.optBoolean("read", false),
                             createdAt = row.optString("created_at").toTimestampOrNull()
                         )

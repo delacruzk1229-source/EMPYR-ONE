@@ -373,6 +373,7 @@ data class EmpyrNotification(
     val body: String = "",
     val category: String = "SYSTEM",
     val targetRoute: String = "dashboard",
+    val targetId: String = "",
     val read: Boolean = false,
     val createdAt: Timestamp? = null
 )
